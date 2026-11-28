@@ -18,7 +18,7 @@ import clubApi from '../services/clubApi';
 const AWARD_META = {
   champion: { emoji: '🏆', label: 'Champion' },
   sharpestPalate: { emoji: '🎯', label: 'Sharpest Palate' },
-  ironStomach: { emoji: '💪', label: 'Iron Stomach' },
+  steadyPalate: { emoji: '⚖️', label: 'Steady Palate' },
   mostImproved: { emoji: '📈', label: 'Most Improved' },
   precisionKing: { emoji: '👑', label: 'Precision King' },
 };

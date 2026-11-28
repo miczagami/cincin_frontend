@@ -1,6 +1,7 @@
 /**
  * What a label scan uploads. The API is answered here, so these tests need no backend.
- * The fixtures are JPEGs with GPS EXIF data, each a gold square centred on a merlot ground:
+ * The fixtures are JPEGs with GPS EXIF data, each a gold square centred on a merlot ground (the square spans
+ * the middle two thirds of the width):
  * label-with-gps.jpg is 2400×3200, small-label-with-gps.jpg is 600×800, and
  * sideways-label-with-gps.jpg is stored as 800×600 with an EXIF orientation that shows it upright at 600×800.
  */
@@ -44,28 +45,30 @@ async function scanFixture(page, fixture) {
   }, imageBase64);
   expect(result.success).toBe(true);
 
-  // The uploaded photo shows the whole label, scaled down rather than cropped: its centre is the gold square
-  const centre = await page.evaluate(async (imageBase64) => {
+  // The uploaded photo shows the whole label, scaled down rather than cropped: its centre is the
+  // gold square, and a point a tenth of the way in from the left is still the merlot ground
+  const [centre, side] = await page.evaluate(async (imageBase64) => {
     const bitmap = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${imageBase64}`)).blob());
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
     const context = canvas.getContext('2d');
     context.drawImage(bitmap, 0, 0);
-    const [r, g, b] = context.getImageData(bitmap.width / 2, bitmap.height / 2, 1, 1).data;
-    return { r, g, b };
+    const pixel = (x, y) => [...context.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3)];
+    return [pixel(bitmap.width / 2, bitmap.height / 2), pixel(bitmap.width / 10, bitmap.height / 2)];
   }, upload.imageBase64);
-  const centreIsGold = Math.abs(centre.r - 200) < 30 && Math.abs(centre.g - 160) < 30 && Math.abs(centre.b - 60) < 30;
+  const near = ([r, g, b], [R, G, B]) => Math.abs(r - R) < 30 && Math.abs(g - G) < 30 && Math.abs(b - B) < 30;
+  const looksScaled = near(centre, [200, 160, 60]) && near(side, [110, 30, 40]);
 
-  return { mimeType: upload.mimeType, ...inspectJpeg(Buffer.from(upload.imageBase64, 'base64')), centreIsGold };
+  return { mimeType: upload.mimeType, ...inspectJpeg(Buffer.from(upload.imageBase64, 'base64')), looksScaled };
 }
 
 test('a large photo is uploaded as a JPEG at most 1568 px on its long edge, without its EXIF data', async ({ page }) => {
-  expect(await scanFixture(page, 'label-with-gps.jpg')).toEqual({ mimeType: 'image/jpeg', width: 1176, height: 1568, hasExif: false, centreIsGold: true });
+  expect(await scanFixture(page, 'label-with-gps.jpg')).toEqual({ mimeType: 'image/jpeg', width: 1176, height: 1568, hasExif: false, looksScaled: true });
 });
 
 test('a small photo is uploaded at its own size, without its EXIF data', async ({ page }) => {
-  expect(await scanFixture(page, 'small-label-with-gps.jpg')).toEqual({ mimeType: 'image/jpeg', width: 600, height: 800, hasExif: false, centreIsGold: true });
+  expect(await scanFixture(page, 'small-label-with-gps.jpg')).toEqual({ mimeType: 'image/jpeg', width: 600, height: 800, hasExif: false, looksScaled: true });
 });
 
 test('a photo stored sideways is uploaded upright', async ({ page }) => {
-  expect(await scanFixture(page, 'sideways-label-with-gps.jpg')).toEqual({ mimeType: 'image/jpeg', width: 600, height: 800, hasExif: false, centreIsGold: true });
+  expect(await scanFixture(page, 'sideways-label-with-gps.jpg')).toEqual({ mimeType: 'image/jpeg', width: 600, height: 800, hasExif: false, looksScaled: true });
 });

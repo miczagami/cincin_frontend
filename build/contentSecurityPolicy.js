@@ -12,7 +12,8 @@ function parseUrl(name, url) {
     parsed = new URL(url);
   } catch { /* reported below */ }
   // "localhost:4000" parses too, with "localhost:" as its scheme
-  if (!['http:', 'https:', 'ws:', 'wss:'].includes(parsed?.protocol)) {
+  // The host goes into the policy as it is: a ; or , in it would end the directive or the policy
+  if (!['http:', 'https:', 'ws:', 'wss:'].includes(parsed?.protocol) || !/^[a-z0-9.-]+(:\d+)?$/i.test(parsed.host)) {
     throw new Error(`${name} must be a full URL, such as https://api.playcincin.com (got "${url}")`);
   }
   return parsed;
@@ -37,7 +38,7 @@ export function contentSecurityPolicy({ apiUrl, wsUrl, inlineStyles = [] } = {})
   const styleHashes = inlineStyles.map((css) => `'sha256-${createHash('sha256').update(css).digest('base64')}'`);
   return [
     "default-src 'self'",
-    `connect-src ${connect.join(' ')}`,
+    `connect-src ${[...new Set(connect)].join(' ')}`,
     // Google Fonts: the stylesheet in index.html, and the font files it loads
     ['style-src', "'self'", 'https://fonts.googleapis.com', ...styleHashes].join(' '),
     "font-src 'self' https://fonts.gstatic.com",
@@ -45,4 +46,11 @@ export function contentSecurityPolicy({ apiUrl, wsUrl, inlineStyles = [] } = {})
     // share cards are the app's own data: and blob: URLs
     "img-src 'self' https: data: blob:",
   ].join('; ');
+}
+
+/** The policy for a build with these VITE_ variables (`env`) and this index.html. */
+export function policyForBuild(env, indexHtml) {
+  // The critical CSS inlined in index.html, allowed by its hash
+  const inlineStyles = [...indexHtml.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(([, css]) => css);
+  return contentSecurityPolicy({ apiUrl: env.VITE_API_URL, wsUrl: env.VITE_WS_URL, inlineStyles });
 }

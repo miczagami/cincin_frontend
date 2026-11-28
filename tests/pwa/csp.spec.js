@@ -20,8 +20,9 @@ async function controllingWorker(page) {
 }
 
 /**
- * The CSP reports `page` raises from now on: Chromium logs each one to the page's console
- * ("[Report Only] Refused to … because it violates the following Content Security Policy directive").
+ * The CSP reports `page` raises from now on: Chromium logs each one to the page's console, as
+ * "Loading the … '…' violates the following Content Security Policy directive: … The policy is
+ * report-only, so the violation has been logged but no further action has been taken."
  */
 function cspReports(page) {
   const reports = [];
@@ -81,12 +82,45 @@ test('Settings raises no CSP reports', async ({ browser }) => {
   await page.context().close();
 });
 
+/**
+ * Let push registration run to the end in this browser: it has no push service, and the build's
+ * stand-in VAPID key isn't a real one, so the browser's subscribe fails before Firebase calls
+ * anything. This gives a stand-in subscription, and answers Firebase's two calls (installations,
+ * then the token) as Firebase would. The policy still checks each call before it is answered.
+ */
+async function registerForPushWithoutAPushService(context) {
+  await context.addInitScript(() => {
+    const subscription = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/stand-in',
+      expirationTime: null,
+      options: { applicationServerKey: new Uint8Array(65).buffer },
+      getKey: (name) => new Uint8Array(name === 'auth' ? 16 : 65).fill(1).buffer,
+      toJSON() { return { endpoint: this.endpoint, keys: { p256dh: 'AQ', auth: 'AQ' } }; },
+      unsubscribe: async () => true,
+    };
+    PushManager.prototype.getSubscription = async () => null;
+    PushManager.prototype.subscribe = async () => subscription;
+  });
+  await context.route('https://firebaseinstallations.googleapis.com/**', (route) => route.fulfill({
+    json: { fid: 'cStandInFid0000000000A', refreshToken: 'stand-in', authToken: { token: 'stand-in', expiresIn: '604800s' } },
+    headers: { 'access-control-allow-origin': '*' },
+  }));
+  await context.route('https://fcmregistrations.googleapis.com/**', (route) => route.fulfill({
+    json: { token: 'stand-in-fcm-token' },
+    headers: { 'access-control-allow-origin': '*' },
+  }));
+}
+
 test('the installed app (its worker, push and an offline reload) raises no CSP reports', async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
   const reports = cspReports(page);
   await page.context().grantPermissions(['notifications']);
+  await registerForPushWithoutAPushService(page.context());
+  const firebaseCalled = page.waitForRequest('https://fcmregistrations.googleapis.com/**');
   const push = page.waitForEvent('console', { predicate: (message) => message.text().startsWith('[Push]'), timeout: 20_000 });
   await page.reload();
+  // Registering for push reaches both Firebase origins, under the policy
+  await firebaseCalled;
   await push;
   expect(await controllingWorker(page)).toBe('/sw.js');
   // The worker answers pages from its precached index.html: they carry the policy too

@@ -59,14 +59,17 @@ Both should print the policy.
 | `img-src` | `'self'`, `https:`, `data:`, `blob:` | Bottle and avatar images are URLs from the API, on hosts nothing fixes. Scan previews and share cards are the app's own `blob:` and `data:` URLs. |
 
 `tests/pwa/csp.spec.js` checks that signing up, scanning and playing, Settings and the installed
-app raise no reports in the page under this policy, and that pages the worker serves carry it. It
+app raise no reports in the page under this policy (push registration included: the test stands in
+for the browser's push service so Firebase's calls run under the policy), and that pages the worker
+serves carry it. It
 doesn't see the worker's own console: the worker's fetches (the API, through Workbox) were checked
 by hand for #41, as was a multi-device game over `wss://`.
 
 ## Reports
 
-There is no reporting endpoint yet, so reports only appear in each player's browser console:
-`[Report Only] Refused to …`. When Sentry is added (cincin_frontend#43), point the policy at
+There is no reporting endpoint yet, so reports only appear in each player's browser console.
+Search it for `Content Security Policy`: Chromium logs each report as "… violates the following
+Content Security Policy directive … The policy is report-only …". When Sentry is added (cincin_frontend#43), point the policy at
 Sentry's security endpoint with `report-uri`, and `report-to` alongside it, so reports reach the
 team. Then leave it in report-only mode long enough to see real players' reports: at least a few
 weeks after launch.

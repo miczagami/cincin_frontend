@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { contentSecurityPolicy } from '../../build/contentSecurityPolicy.js';
+import { contentSecurityPolicy, policyForBuild } from '../../build/contentSecurityPolicy.js';
 
 /** The policy's sources for `directive`, as a list. */
 function sources(policy, directive) {
@@ -64,4 +64,27 @@ test('a socket URL given as wss:// also allows its https:// origin, for Socket.i
 test('a host and port with no scheme (localhost:4000) is not a full URL either', () => {
   assert.throws(() => contentSecurityPolicy({ wsUrl: 'localhost:4000' }),
     (error) => ['VITE_WS_URL', '"localhost:4000"'].every((part) => error.message.includes(part)));
+  assert.throws(() => contentSecurityPolicy({ apiUrl: 'ftp://api.playcincin.com' }), (error) => error.message.includes('VITE_API_URL'));
+});
+
+test("a build's policy follows its own VITE_API_URL and VITE_WS_URL, and allows index.html's inline styles", () => {
+  const policy = policyForBuild(
+    { VITE_API_URL: 'https://api-preview.example.test', VITE_WS_URL: 'https://ws-preview.example.test' },
+    '<html><head><style></style></head></html>',
+  );
+  const connect = sources(policy, 'connect-src');
+  for (const origin of ['https://api-preview.example.test', 'wss://ws-preview.example.test']) assert.ok(connect?.includes(origin), `connect-src: ${connect}`);
+  // SHA-256 of the empty <style> block
+  assert.ok(sources(policy, 'style-src')?.includes("'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='"));
+});
+
+test('an API and socket on the same host list each source once', () => {
+  const connect = sources(contentSecurityPolicy(PRODUCTION), 'connect-src');
+  assert.deepEqual(connect.filter((source, i) => connect.indexOf(source) !== i), []);
+});
+
+test('a URL whose host would rewrite the policy (a ; or , in it) is not a full URL', () => {
+  for (const apiUrl of ['https://api.playcincin.com;script-src', 'https://api.a.com,evil.com']) {
+    assert.throws(() => contentSecurityPolicy({ apiUrl }), (error) => error.message.includes('VITE_API_URL'), apiUrl);
+  }
 });

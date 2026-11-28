@@ -21,9 +21,9 @@ test('the built app names no cincin.app link', () => {
 });
 
 /** The built _headers file as rules: each path with its header lines (Sevalla's syntax). */
-function headerRules(dir = PWA_OUT_DIR) {
+function headerRules() {
   const rules = [];
-  for (const line of fs.readFileSync(path.join(dir, '_headers'), 'utf8').split('\n')) {
+  for (const line of fs.readFileSync(path.join(PWA_OUT_DIR, '_headers'), 'utf8').split('\n')) {
     if (line.startsWith('/')) rules.push({ path: line.trim(), headers: [] });
     else if (line.includes(':') && !line.trim().startsWith('#')) {
       const [name, ...value] = line.split(':');

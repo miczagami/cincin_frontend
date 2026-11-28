@@ -8,7 +8,7 @@ import path from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
-import { contentSecurityPolicy } from './build/contentSecurityPolicy.js';
+import { policyForBuild } from './build/contentSecurityPolicy.js';
 
 const CSP_HEADER = 'Content-Security-Policy-Report-Only';
 
@@ -39,10 +39,7 @@ function contentSecurityPolicyHeader(policy) {
 }
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), 'VITE_');
-  // The critical CSS inlined in index.html, allowed by its hash
-  const inlineStyles = [...fs.readFileSync('index.html', 'utf8').matchAll(/<style>([\s\S]*?)<\/style>/g)].map(([, css]) => css);
-  const policy = contentSecurityPolicy({ apiUrl: env.VITE_API_URL, wsUrl: env.VITE_WS_URL, inlineStyles });
+  const policy = policyForBuild(loadEnv(mode, process.cwd(), 'VITE_'), fs.readFileSync('index.html', 'utf8'));
   return {
     plugins: [
       react(),

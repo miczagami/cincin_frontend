@@ -1,5 +1,6 @@
 /**
- * What a label scan uploads. The API is answered here, so these tests need no backend.
+ * What a label scan uploads. The scan API is answered here, so only the camera test, which signs in,
+ * needs the backend.
  * The fixtures are JPEGs with GPS EXIF data, each a gold square centred on a merlot ground (the square spans
  * the middle two thirds of the width):
  * label-with-gps.jpg is 2400×3200, small-label-with-gps.jpg is 600×800, and
@@ -7,6 +8,7 @@
  */
 import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
+import { signIn, BOTTLE, BOTTLE_ID } from './helpers';
 
 const FIXTURES = new URL('../fixtures/', import.meta.url);
 
@@ -28,6 +30,23 @@ function inspectJpeg(bytes) {
   throw new Error('No frame header in the uploaded JPEG');
 }
 
+/**
+ * Whether the uploaded photo shows the whole label, scaled down rather than cropped or blank: its centre
+ * is the gold label, and a point a tenth of the way in from the left is still the merlot ground.
+ */
+async function showsWholeLabel(page, imageBase64) {
+  const [centre, side] = await page.evaluate(async (imageBase64) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${imageBase64}`)).blob());
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const context = canvas.getContext('2d');
+    context.drawImage(bitmap, 0, 0);
+    const pixel = (x, y) => [...context.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3)];
+    return [pixel(bitmap.width / 2, bitmap.height / 2), pixel(bitmap.width / 10, bitmap.height / 2)];
+  }, imageBase64);
+  const near = ([r, g, b], [R, G, B]) => Math.abs(r - R) < 30 && Math.abs(g - G) < 30 && Math.abs(b - B) < 30;
+  return near(centre, [200, 160, 60]) && near(side, [110, 30, 40]);
+}
+
 /** Scan the fixture through the scan store and return what reached POST /scan/label. */
 async function scanFixture(page, fixture) {
   let upload;
@@ -45,20 +64,7 @@ async function scanFixture(page, fixture) {
   }, imageBase64);
   expect(result.success).toBe(true);
 
-  // The uploaded photo shows the whole label, scaled down rather than cropped: its centre is the
-  // gold square, and a point a tenth of the way in from the left is still the merlot ground
-  const [centre, side] = await page.evaluate(async (imageBase64) => {
-    const bitmap = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${imageBase64}`)).blob());
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-    const context = canvas.getContext('2d');
-    context.drawImage(bitmap, 0, 0);
-    const pixel = (x, y) => [...context.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3)];
-    return [pixel(bitmap.width / 2, bitmap.height / 2), pixel(bitmap.width / 10, bitmap.height / 2)];
-  }, upload.imageBase64);
-  const near = ([r, g, b], [R, G, B]) => Math.abs(r - R) < 30 && Math.abs(g - G) < 30 && Math.abs(b - B) < 30;
-  const looksScaled = near(centre, [200, 160, 60]) && near(side, [110, 30, 40]);
-
-  return { mimeType: upload.mimeType, ...inspectJpeg(Buffer.from(upload.imageBase64, 'base64')), looksScaled };
+  return { mimeType: upload.mimeType, ...inspectJpeg(Buffer.from(upload.imageBase64, 'base64')), looksScaled: await showsWholeLabel(page, upload.imageBase64) };
 }
 
 test('a large photo is uploaded as a JPEG at most 1568 px on its long edge, without its EXIF data', async ({ page }) => {
@@ -71,4 +77,38 @@ test('a small photo is uploaded at its own size, without its EXIF data', async (
 
 test('a photo stored sideways is uploaded upright', async ({ page }) => {
   expect(await scanFixture(page, 'sideways-label-with-gps.jpg')).toEqual({ mimeType: 'image/jpeg', width: 600, height: 800, hasExif: false, looksScaled: true });
+});
+
+test('a label photographed with the camera is uploaded resized and without EXIF data, then confirmed', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  // The camera is a 2400×1350 stream of a gold label on a merlot ground
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 2400, height: 1350 });
+      const context = canvas.getContext('2d');
+      const paint = () => {
+        context.fillStyle = 'rgb(110, 30, 40)';
+        context.fillRect(0, 0, 2400, 1350);
+        context.fillStyle = 'rgb(200, 160, 60)';
+        context.fillRect(600, 300, 1200, 750);
+      };
+      paint();
+      setInterval(paint, 100);
+      return canvas.captureStream(10);
+    };
+  });
+  let upload;
+  await page.route('**/api/scan/label', async (route) => {
+    upload = route.request().postDataJSON();
+    await route.fulfill({ json: { scanId: BOTTLE_ID, confidence: 0.9, bottle: { id: BOTTLE_ID, name: BOTTLE }, alternatives: [] } });
+  });
+
+  await page.goto('/scan');
+  await expect.poll(() => page.locator('video').evaluate((v) => v.videoWidth)).toBe(2400);
+  await page.locator('button:has(> div.rounded-full.bg-white)').click();
+
+  await expect(page).toHaveURL(/\/scan\/confirm/);
+  await expect(page.getByText(BOTTLE).first()).toBeVisible();
+  expect({ mimeType: upload.mimeType, ...inspectJpeg(Buffer.from(upload.imageBase64, 'base64')), looksScaled: await showsWholeLabel(page, upload.imageBase64) })
+    .toEqual({ mimeType: 'image/jpeg', width: 1568, height: 882, hasExif: false, looksScaled: true });
 });

@@ -86,9 +86,7 @@
       "shareResults": "Share Results", "whatsNext": "What's next?",
       "newSeasonSame": "Start New Season (Same Settings)",
       "newSeasonModify": "Start New Season (Modify Settings)",
-      "archiveClub": "Archive Club (Read-Only)",
-      "champion": "Champion", "sharpestPalate": "Sharpest Palate",
-      "mostImproved": "Most Improved", "precisionKing": "Precision King", "steadyPalate": "Steady Palate"
+      "archiveClub": "Archive Club (Read-Only)"
     },
     "approval": { "approve": "Approve", "reject": "Reject", "playedBy": "Played by {{name}}", "players": "{{count}} players", "score": "Score: {{score}}" }
   },

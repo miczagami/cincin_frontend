@@ -88,3 +88,8 @@ test('a URL whose host would rewrite the policy (a ; or , in it) is not a full U
     assert.throws(() => contentSecurityPolicy({ apiUrl }), (error) => error.message.includes('VITE_API_URL'), apiUrl);
   }
 });
+
+test("a full URL whose host a CSP can't name (an IPv6 address) says that, not that the URL is incomplete", () => {
+  assert.throws(() => contentSecurityPolicy({ apiUrl: 'http://[::1]:4000' }),
+    (error) => error.message.includes('VITE_API_URL') && error.message.includes("can't appear in a Content-Security-Policy") && !error.message.includes('full URL'));
+});

@@ -12,9 +12,13 @@ function parseUrl(name, url) {
     parsed = new URL(url);
   } catch { /* reported below */ }
   // "localhost:4000" parses too, with "localhost:" as its scheme
-  // The host goes into the policy as it is: a ; or , in it would end the directive or the policy
-  if (!['http:', 'https:', 'ws:', 'wss:'].includes(parsed?.protocol) || !/^[a-z0-9.-]+(:\d+)?$/i.test(parsed.host)) {
+  if (!['http:', 'https:', 'ws:', 'wss:'].includes(parsed?.protocol)) {
     throw new Error(`${name} must be a full URL, such as https://api.playcincin.com (got "${url}")`);
+  }
+  // The host goes into the policy as it is: a ; or , in it would end the directive or the policy,
+  // and a CSP source has no way to write an IPv6 address
+  if (!/^[a-z0-9.-]+(:\d+)?$/i.test(parsed.host)) {
+    throw new Error(`${name}'s host can't appear in a Content-Security-Policy: use a host name or IPv4 address of letters, digits, . and - (got "${url}")`);
   }
   return parsed;
 }

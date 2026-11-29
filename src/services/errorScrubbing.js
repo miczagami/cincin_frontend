@@ -103,8 +103,11 @@ const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // one word or two apart ("Phone number"), and what separates it from its value, with any opening
 // quote. Two words are read as classifyWrittenKey says. The separator stops at the end of its line.
 const KEY = /(?<![\w-])([\w-]+)(?:[ \t]+([\w-]+))?(["']?[ \t]*[=:][ \t]*["']?)/g;
-// The rest of a line
+// The rest of a line, and the break after it
 const LINE = /[^\r\n]*/y;
+const LINE_BREAK = /\r\n?|\n/y;
+// What a line that goes on to the next ends with
+const OPENERS = new Set([',', '[', '{', '(']);
 // A token of one word followed by the next parameter of a link (?token=abc&page=2)
 const QUERY_TOKEN = /[^\s&]*(?=&[\w.[\]-]+=)/y;
 // What scrubbing leaves in place of a value. Scrubbed again (an error can wrap a scrubbed message),
@@ -132,15 +135,42 @@ function classifyWrittenKey(first, second) {
   };
 }
 
-/** Where the value of a key that starts at `start` ends. */
+const lineEnd = (text, from) => {
+  LINE.lastIndex = from;
+  return from + LINE.exec(text)[0].length;
+};
+/** The last character of text[from, to) but for spaces and tabs, or '' when there is none. */
+const lastCharacter = (text, from, to) => {
+  let at = to;
+  while (at > from && (text[at - 1] === ' ' || text[at - 1] === '\t')) at -= 1;
+  return at > from ? text[at - 1] : '';
+};
+
+/**
+ * Where the value of a key that starts at `start` ends: at the end of its line, or, when it is
+ * empty there or ends with a comma or an opening bracket, at the end of the last line it goes on
+ * to. It goes on to each next line that starts with a space, a tab or a "-", and to the line after
+ * one that ends with a comma or an opening bracket; a blank line between changes neither.
+ */
 function valueEnd(text, start, kind) {
   if (kind.token) {
     QUERY_TOKEN.lastIndex = start;
     if (QUERY_TOKEN.test(text)) return QUERY_TOKEN.lastIndex;
   }
-  LINE.lastIndex = start;
-  LINE.test(text);
-  return LINE.lastIndex;
+  let end = lineEnd(text, start);
+  const last = lastCharacter(text, start, end);
+  if (last !== '' && !OPENERS.has(last)) return end;
+  let opened = last !== ''; // the line before ends with a comma or an opening bracket
+  for (;;) {
+    LINE_BREAK.lastIndex = end;
+    const lineBreak = LINE_BREAK.exec(text);
+    if (!lineBreak) return end;
+    const from = end + lineBreak[0].length;
+    if (!opened && !/[ \t-]/.test(text[from] ?? '')) return end;
+    end = lineEnd(text, from);
+    const character = lastCharacter(text, from, end);
+    if (character !== '') opened = OPENERS.has(character);
+  }
 }
 
 /** `text` with the value of each sensitive key filtered, from its separator to the end of its line. */

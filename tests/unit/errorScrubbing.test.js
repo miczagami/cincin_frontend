@@ -116,6 +116,25 @@ for (const [text, expected] of [
   });
 }
 
+// A value that is empty on its line, or ends with a comma or an opening bracket, goes on to the
+// lines after it that start with a space, a tab or a "-" (as a YAML list does), and to the line
+// after any of them that ends with a comma or an opening bracket, up to the first line that doesn't
+for (const [text, expected] of [
+  ['Join failed: names=Jane Citizen,\nBob Smith; then\nRetry 2 of game=g-42', 'Join failed: names=[Filtered]\nRetry 2 of game=g-42'],
+  ['Join failed: names:\n  - Jane Citizen\n  - Bob Smith\nRetry 2 of game=g-42', 'Join failed: names:[Filtered]\nRetry 2 of game=g-42'],
+  ['Join failed: names: \r\n  - Jane Citizen\r\n  - Bob Smith\r\nRetry 2', 'Join failed: names: [Filtered]\r\nRetry 2'],
+  ['Join failed: names=[\nJane Citizen,\nBob Smith]\nRetry 2 of game=g-42', 'Join failed: names=[Filtered]\nRetry 2 of game=g-42'],
+  ['Join failed: names=(Jane,\n\nBob Smith)\nRetry 2', 'Join failed: names=[Filtered]\nRetry 2'],
+  ['Join failed: {\n  "names": [\n    "Jane Citizen",\n    "Bob Smith"\n  ],\n  "game": "g-42"\n}', 'Join failed: {\n  "names": [Filtered]\n}'],
+  // A value that ends its line, and a key with nothing after it but an unindented line, go no further
+  ['Join failed: name=Jane Citizen\n  at join (game.js:1)', 'Join failed: name=[Filtered]\n  at join (game.js:1)'],
+  ['Invite failed for email:\nRetry 2 of game=g-42', 'Invite failed for email:\nRetry 2 of game=g-42'],
+]) {
+  test(`${JSON.stringify(text)} is filtered with the lines its value goes on to`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
 // Payment details and passwords, written with spaces, run to the end of the line as a name does
 for (const [shape, text, expected] of [
   ['a bare card number in groups', 'Stripe 402: cardNumber=4242 4242 4242 4242 end', 'Stripe 402: cardNumber=[Filtered]'],

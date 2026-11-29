@@ -30,8 +30,9 @@ const SPONSORED = {
   subtitle: 'Can you pick the pepper and plum?',
   imageUrl: null,
   bottle: { id: 'b-1', name: 'Coastal Shiraz', producer: 'Example Estate', imageUrl: null, category: 'RED_WINE' },
+  // A row written before sponsor copy review (cincin_backend#15) could carry this badge: Home never shows it
   badgeText: 'Double Points',
-  doublePoints: true,
+  bonusPoints: 10,
   brandName: 'Example Estate',
 };
 

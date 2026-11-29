@@ -71,6 +71,8 @@ function endExpiredSession() {
     sessionEnding = (async () => {
       await endSessionOnDevice();
       window.location.href = '/auth';
+      // Going Back before /auth has loaded cuts that load off, and nothing here works signed out
+      window.addEventListener('popstate', () => { window.location.href = '/auth'; });
     })();
   }
   return sessionEnding;

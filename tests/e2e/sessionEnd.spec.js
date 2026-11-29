@@ -31,3 +31,31 @@ test('a session that ends as the app starts goes to sign-in on a fresh page, not
   release();
   await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
 });
+
+test('going Back while the sign-in screen loads after the session ended still lands on sign-in', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await page.goto('/profile');
+  const settings = page.getByText('Settings', { exact: true });
+  await expect(settings).toBeVisible();
+  await page.route('**/api/auth/refresh', (route) => route.fulfill({ status: 401, json: { error: 'Invalid refresh token' } }));
+  // Hold the first load of the sign-in page, so Back can cut it off
+  let asked;
+  const leaving = new Promise((resolve) => { asked = resolve; });
+  let held = false;
+  await page.route((url) => url.pathname === '/auth', async (route) => {
+    if (route.request().isNavigationRequest() && !held) {
+      held = true;
+      asked();
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+    await route.continue().catch(() => {});
+  });
+
+  await page.evaluate(() => sessionStorage.setItem('cin_access_token', 'expired'));
+  await settings.click();
+  await leaving;
+  // Back cuts the held load off, which Playwright reports as the back navigation failing
+  await page.goBack({ waitUntil: 'commit' }).catch(() => {});
+
+  await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
+});

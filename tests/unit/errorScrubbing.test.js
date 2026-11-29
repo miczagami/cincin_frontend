@@ -574,7 +574,7 @@ test('an object key with an index or a path is read as its name and what the ind
 for (const key of ['spinner', 'pinot', 'mobileApp', 'mobile_os', 'phoneModel', 'telemetry', 'accountType', 'hotpot',
   'fileName', 'modelName', 'eventName', 'bottleName', 'bottleNames', 'fileNames', 'modelNames', 'eventNames', 'file_names', 'namespace',
   'errorCode', 'statusCode', 'status_code', 'httpCode', 'gameCode', 'countryCode', 'keyCode', 'primaryKey', 'foreignKey', 'sortKey',
-  'cacheKey', 'accountTypes', 'phoneModels', 'keyboard', 'codec']) {
+  'cacheKey', 'accountTypes', 'phoneModels', 'keyboard', 'codec', 'className', 'class_name', 'pathname', 'pathNames']) {
   test(`a value under ${key} is kept, in text and under an object key`, () => {
     assert.equal(scrubbed(`Render (${key}=on, attempt 2)`), `Render (${key}=on, attempt 2)`);
     assert.deepEqual(scrubEvent({ extra: { [key]: 'on' } }).extra, { [key]: 'on' });

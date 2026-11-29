@@ -28,7 +28,7 @@ const SENSITIVE = new RegExp(`${SENSITIVE_WORDS.join('|')}|(?:code|key)(?:id|has
 // Keys that hold a sensitive word but are known to be no one's data, each the whole key, with or
 // without an s
 const NOT_SENSITIVE = new Set([
-  'bottlenames', 'filenames', 'modelnames', 'eventnames', 'namespace', 'mobileapp', 'mobileos', 'phonemodel', 'telemetry', 'spinner',
+  'bottlenames', 'filenames', 'modelnames', 'eventnames', 'classname', 'pathname', 'namespace', 'mobileapp', 'mobileos', 'phonemodel', 'telemetry', 'spinner',
   'pinot', 'accounttype', 'hotpot', 'errorcode', 'statuscode', 'httpcode', 'gamecode', 'countrycode', 'keycode', 'primarykey',
   'foreignkey', 'sortkey', 'cachekey',
 ]);

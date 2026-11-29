@@ -16,7 +16,7 @@ const FILTERED = '[Filtered]';
 // Personal data, payment details and passwords: written bare in text, their values can hold spaces.
 const PERSONAL_KEYS = [
   '^name$', 'firstname', 'lastname', 'fullname', 'displayname', 'givenname', 'familyname', 'surname', 'nickname', 'username',
-  '^dob', 'dateofbirth', 'birth', 'phone', '^mobile', '^cell(?:no|number)?$', '^tel(?:no|number)?$', 'address',
+  '^dob', 'dateofbirth', 'birth', 'phone', '^cell(?:no|number)?$', '^tel(?:no|number)?$', 'address',
 ];
 const PAYMENT_KEYS = ['^card', 'cardnumber', 'ccnum', '^pan$', 'cvc', 'cvv', 'expiry', 'iban', 'accountnumber', 'bankaccount', 'bsb', 'sortcode', 'routingnumber'];
 const PASSWORD_KEYS = ['passw', 'pwd', 'secret'];
@@ -32,20 +32,33 @@ const SENSITIVE_KEY = new RegExp([...SPACED_VALUE_KEYS, ...TOKEN_KEYS].join('|')
 // form or one of the family's other spellings ("pinnumber", "userpin"). Their values can hold spaces.
 const SPACED_VALUE_FAMILIES = [
   { forms: ['pin', 'pin code', 'pin no', 'pin number'], spellings: ['userpin'] },
-].map(({ forms, spellings }) => ({
-  forms: forms.map((form) => form.split(' ')),
-  spellings: new Set([...forms.map((form) => form.replace(/ /g, '')), ...spellings]),
-}));
+  { forms: ['mobile', 'mobile no', 'mobile number'], spellings: ['contactmobile'] }, // a mobilephone is a phone
+].map(({ forms, spellings }) => {
+  const words = forms.map((form) => form.split(' '));
+  return {
+    forms: words,
+    spellings: new Set([...forms.map((form) => form.replace(/ /g, '')), ...spellings]),
+    // The forms' first words, one of which each form and spelling holds: a key with none is no key
+    // of the family, which most keys aren't, so is told quickly
+    mentioned: new RegExp([...new Set(words.map(([first]) => first))].join('|')),
+  };
+});
 
+const normaliseKey = (key) => key.toLowerCase().replace(/[-_\s]/g, '');
 /** A key's words: apart at "-", "_", spaces and a capital after a small letter ("userPin", "userPIN"). */
 const keyWords = (key) => key.replace(/([a-z\d])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z\d]+/).filter(Boolean);
 const endsWith = (words, form) => form.every((word, i) => words[words.length - form.length + i] === word);
+// Only a key's last words are matched to a form, so only its end is split into words: a long key
+// costs no more than a short one. Longer than any form, with the space or "_" between its words.
+const KEY_END = 32;
 const inFamily = (key, families) => {
-  const words = keyWords(key);
-  return families.some((family) => family.spellings.has(words.join('')) || family.forms.some((form) => endsWith(words, form)));
+  const normalised = normaliseKey(key);
+  const candidates = families.filter((family) => family.mentioned.test(normalised));
+  if (candidates.length === 0) return false;
+  const words = keyWords(key.slice(-KEY_END));
+  return candidates.some((family) => family.spellings.has(normalised) || family.forms.some((form) => endsWith(words, form)));
 };
 
-const normaliseKey = (key) => key.toLowerCase().replace(/[-_\s]/g, '');
 const isSensitiveKey = (key) => SENSITIVE_KEY.test(normaliseKey(key)) || inFamily(key, SPACED_VALUE_FAMILIES);
 /** Whether a bare value under `key` can hold spaces, so runs to a delimiter, not to the end of a word. */
 const hasSpacedValue = (key) => SPACED_VALUE_KEY.test(normaliseKey(key)) || inFamily(key, SPACED_VALUE_FAMILIES);

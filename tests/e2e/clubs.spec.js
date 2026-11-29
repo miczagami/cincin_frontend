@@ -140,8 +140,8 @@ test('the club screen, opened from a link, has a back arrow to the Clubs list', 
 });
 
 /** A new club of the host's whose first season has ended; returns the club and that season. */
-async function clubWithEndedSeason(page, name = `Ended Club ${Date.now()}`) {
-  const club = await api(page, 'POST', '/clubs', { name, seasonType: 'ROLLING' });
+async function clubWithEndedSeason(page, { name = `Ended Club ${Date.now()}`, seasonName } = {}) {
+  const club = await api(page, 'POST', '/clubs', { name, seasonName, seasonType: 'ROLLING' });
   const [season] = club.seasons;
   await api(page, 'POST', `/clubs/${club.id}/seasons/${season.id}/end`);
   return { club, season };
@@ -192,4 +192,37 @@ test("What's Next? has a back arrow to the season's results", async ({ browser }
 
   await expect(page.getByText('Final Standings')).toBeVisible();
   await expect(page).toHaveURL((url) => url.pathname === `/clubs/${club.id}/season-end/${season.id}`);
+});
+
+test('season results, opened from a link, name the club and the season', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const { club } = await clubWithEndedSeason(page, { seasonName: 'Harvest Season' });
+  const [season] = club.seasons;
+
+  await page.goto(`/clubs/${club.id}/season-end/${season.id}`);
+
+  await expect(page.getByText(new RegExp(`${club.name}.*Harvest Season`))).toBeVisible();
+});
+
+test("season results opened while the app still holds another club never name that club", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const { club } = await clubWithEndedSeason(page, { seasonName: 'Harvest Season' });
+  const [season] = club.seasons;
+  await page.goto(`/clubs/${(await seededClub(page)).id}`);
+  await expect(page.getByRole('heading', { name: 'Friday Night Vino' })).toBeVisible();
+  // The results' own club is slow to come, until the test lets it through
+  let letThrough;
+  const held = new Promise((resolve) => { letThrough = resolve; });
+  await page.route(`**/api/clubs/${club.id}`, async (route) => { await held; await route.continue(); });
+
+  // In-app navigation, so the app still holds Friday Night Vino
+  await page.evaluate((path) => {
+    window.history.pushState({}, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, `/clubs/${club.id}/season-end/${season.id}`);
+
+  await expect(page.getByText('Harvest Season')).toBeVisible();
+  await expect(page.getByText('Friday Night Vino')).toHaveCount(0);
+  letThrough();
+  await expect(page.getByText(new RegExp(`${club.name}.*Harvest Season`))).toBeVisible();
 });

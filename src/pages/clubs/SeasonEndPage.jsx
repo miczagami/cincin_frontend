@@ -242,7 +242,12 @@ export default function SeasonEndPage() {
     const lb = seasonData?.leaderboard || leaderboard;
     return (
       <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
-        <ScreenHeader title="Season Complete! 🏆" back="Club" onBack={() => navigate(`/clubs/${clubId}`)} />
+        <ScreenHeader
+          title="Season Complete! 🏆"
+          subtitle={[clubName, shownSeason?.name].filter(Boolean).join(' · ')}
+          back="Club"
+          onBack={() => navigate(`/clubs/${clubId}`)}
+        />
 
         {/* Awards */}
         {seasonData?.awards?.length > 0 && (

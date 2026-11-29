@@ -19,6 +19,13 @@ const test = base.extend({
   },
 });
 
+/** The player is on the sign-in screen, signed out, with no tokens left on the device. */
+async function signedOut(page) {
+  await expect(page).toHaveURL(/\/auth$/);
+  await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
+  expect(await page.evaluate(() => [sessionStorage.getItem('cin_access_token'), sessionStorage.getItem('cin_refresh_token')])).toEqual([null, null]);
+}
+
 /** The access token stops working, as one does when it expires. */
 async function expireAccessToken(page) {
   await page.evaluate(() => sessionStorage.setItem('cin_access_token', 'expired'));
@@ -33,8 +40,37 @@ test("when the session can't be refreshed, the player is signed out and the work
   // The app calls the API (/users/me) as it starts
   await page.reload();
 
-  await expect(page).toHaveURL(/\/auth$/);
-  await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
+  await signedOut(page);
   await page.context().unrouteAll({ behavior: 'ignoreErrors' });
   expect(await servedOffline(page, theirs)).toEqual([]);
+});
+
+test('calls that find the session expired at the same time share one refresh, and one trip to the sign-in screen', async ({ player: page }) => {
+  await page.goto('/profile');
+  const settings = page.getByText('Settings', { exact: true });
+  await expect(settings).toBeVisible();
+  // Settings makes both calls as it opens
+  const atOnce = ['/api/subscription/status', '/api/users/me'];
+  // The refresh isn't answered until the app has had both turned away, so both are waiting on it
+  const turnedAway = atOnce.map((path) => page.waitForEvent('requestfinished', {
+    predicate: async (request) => new URL(request.url()).pathname === path && (await request.response())?.status() === 401,
+  }));
+  const refreshes = [];
+  await page.context().route('**/api/auth/refresh', async (route) => {
+    refreshes.push(route.request().url());
+    await Promise.all(turnedAway);
+    await route.fulfill({ status: 401, json: { error: 'Invalid refresh token' } });
+  });
+  // Each time the app sends the browser to sign-in (a second one would cancel the first and start over)
+  const toSignIn = [];
+  page.on('request', (request) => {
+    if (request.isNavigationRequest() && new URL(request.url()).pathname === '/auth') toSignIn.push(request.url());
+  });
+
+  await expireAccessToken(page);
+  await settings.click();
+
+  await signedOut(page);
+  expect(refreshes).toHaveLength(1);
+  expect(toSignIn).toHaveLength(1);
 });

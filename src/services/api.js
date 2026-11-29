@@ -52,11 +52,19 @@ function refreshSession() {
 }
 
 // The server won't renew the session: it ends as a logout does (authStore.logout), taking the
-// player's tokens and the worker's cached API responses with it, then goes to sign-in
-async function endExpiredSession() {
-  clearAuth();
-  try { await clearPlayerCaches(); } catch {}
-  window.location.href = '/auth';
+// player's tokens and the worker's cached API responses with it, then goes to sign-in. Calls
+// that shared the failed refresh share this too, so the app goes to sign-in once.
+let sessionEnding = null;
+
+function endExpiredSession() {
+  if (!sessionEnding) {
+    sessionEnding = (async () => {
+      clearAuth();
+      try { await clearPlayerCaches(); } catch {}
+      window.location.href = '/auth';
+    })();
+  }
+  return sessionEnding;
 }
 
 // 401s from these mean bad credentials, not an expired session

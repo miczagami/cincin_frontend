@@ -90,27 +90,29 @@ const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // one word or as up to five apart ("Phone number", "Password (old)", "Name of guest"), and what
 // separates it from its value (=, :, =>, ->, %3D, %3A, or the word is, was or on), with any
 // quotes or backticks, escaped or not; or, after a key of a number, the space before a number
-// (captured). A word holds a letter, so is no part of a number, and can have a path or indexes after its name
-// (user.name, names[1], names.1, name[first]), digits and a dot before it (2.phone), or a closing
-// square bracket after it, as a word in square brackets has ([password], and what scrubbing put in
-// place of a value, as in "Password for [email]:", is read from its name). After the first, a word
-// can be one in round brackets, with no separator or digit in them ("Password (old)"). The words are read as classifyWrittenKey says. A key starts after no
-// word, or after a dot that follows no word: a path written from its middle ($.names, [0].name,
+// (captured). A word holds a letter, so is no part of a number, and can have a path or indexes
+// after its name (user.name, names[1], names.1, name[first]), indexes or digits and a dot before it
+// ([0].name, 2.phone), or a closing square bracket after it, as a word in square brackets has
+// ([password], and what scrubbing put in place of a value, as in "Password for [email]:", is read
+// from its name). After the first, a word can be one in round brackets, with no separator or digit
+// in them ("Password (old)"). The words are read as classifyWrittenKey says. A key starts after no
+// word or index, or after a dot that follows none: a path written from its middle ($.names,
 // guests.[0].name) is read from its last name, and "Retrying...token=" as "token", but the "name"
-// of "user.name" is no key of its own. The separator can be on the line after its key, and its
-// value starts on the separator's line.
+// of "user.name" or "guests[0].name" is no key of its own, nor is anything inside an index written
+// as in a URL. So each run of a path is read once, from its start. The separator can be on the
+// line after its key, and its value starts on the separator's line.
 // Any space but a line break
 const SPACE = String.raw`[^\S\r\n]`;
 // An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D, as in a URL
-const KEY_INDEX = String.raw`(?:\[|%5[Bb])${SPACE}*(?:"[^"\r\n\]]*"|'[^'\r\n\]]*'|[\w.-]*)${SPACE}*(?:\]|%5[Dd])`;
-const KEY_WORD = String.raw`(?:\d+\.)?[\d-]*[A-Za-z_][\w-]*(?:\.[\w-]+|${KEY_INDEX})*\]?`;
+const KEY_INDEX = String.raw`(?:\[|%5[Bb])${SPACE}*(?:(?:"[^"\r\n\]]*"|'[^'\r\n\]]*'|[\w.-]+)${SPACE}*)?(?:\]|%5[Dd])`;
+const KEY_WORD = String.raw`(?:\d*\.?${KEY_INDEX})*\.?(?:\d+\.)?[\d-]*[A-Za-z_][\w-]*(?:\.?${KEY_INDEX}|\.[\w-]+)*\]?`;
 // A quote, a backtick or either escaped once or more (JSON written in a string: {\"name\":\"Jane\"})
 const QUOTE = String.raw`(?:\\*["'\`])?`;
 // The words that separate a key from its value as a separator does ("password was hunter2")
 const WORD_SEPARATOR = String.raw`(?:[Ii][Ss]|[Ww][Aa][Ss]|[Oo][Nn])`;
 const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)`;
 const KEY = new RegExp(
-  String.raw`(?<![\w-]|[\w-]\.)(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4})(?:${QUOTE}\s*(?:=>|->|[=:]|%3[AaDd])${SPACE}*${QUOTE}|${SPACE}+${WORD_SEPARATOR}${SPACE}+|(\.?${SPACE}+)(?=[#(]?\+?\d|\[phone\]))`,
+  String.raw`(?<![\w\]-]|[\w\]-]\.|%(?=5[BbDd]))(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4})(?:${QUOTE}\s*(?:=>|->|[=:]|%3[AaDd])${SPACE}*${QUOTE}|${SPACE}+${WORD_SEPARATOR}${SPACE}+|(\.?${SPACE}+)(?=[#(]?\+?\d|\[phone\]))`,
   'g',
 );
 // The rest of a line, and the break after it

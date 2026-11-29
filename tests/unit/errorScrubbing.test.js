@@ -577,6 +577,9 @@ for (const [text, expected] of [
   ['x .name=Jane Citizen', 'x .name=[Filtered]'],
   ['[0].name: Jane Citizen', '[0].name: [Filtered]'],
   ['guests.[0].name=Jane Citizen', 'guests.[0].name=[Filtered]'],
+  ['x.[0].name=Jane Citizen', 'x.[0].name=[Filtered]'],
+  ['body.guests[0].name: Jane Citizen', 'body.guests[0].name: [Filtered]'],
+  ['a[ 0 ].name: Jane Citizen', 'a[ 0 ].name: [Filtered]'],
   ['.displayName: Jane Citizen', '.displayName: [Filtered]'],
   ['Retry 2.phone: 0412 345 678', 'Retry 2.phone: [Filtered]'],
   ['Retry 2[0].name: Jane Citizen', 'Retry 2[0].name: [Filtered]'],
@@ -1054,6 +1057,14 @@ test('scrubbing takes time in proportion to the text: twice as much text that de
       'many separators written as in a URL': long('a%3D'),
       'many keys, each with a word separating it from its value': long('name is a, '),
       'many words in brackets, each cut off': long('a (b c d '),
+      // Indexes and paths that alternate, each a place a key could start
+      'a path of many names, each with an index': `a${long('.b[0]')}`,
+      'a path of many indexes, each with a name': `a${long('[b].c')}`,
+      'a path of many names, each with an index written as in a URL': `a${long('.b%5B0%5D')}`,
+      'a key of many indexes of words written as in a URL': `a${long('%5Bb%5D')}`,
+      'many indexes with spaces in them, each before a name': `a${long('[ 0 ].b')}`,
+      'an index of spaces that never closes': `a[${long(' ')}`,
+      'an index of tabs that never closes': `a[${long('\t')}`,
     };
   };
   const secondsToScrub = (text) => {

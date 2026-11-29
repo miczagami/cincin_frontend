@@ -58,13 +58,17 @@ const classifyReadings = (readings) => {
 };
 // An index after a key's name: [], [1], ['1'], .1
 const INDEX = /\[[^\][]*\]|\.\d+/g;
+/** `key` with the square brackets written as in a URL (%5B, %5D) written as brackets. */
+const withBrackets = (key) => key.replace(/%5B/gi, '[').replace(/%5D/gi, ']');
+/** The name of a word of a key: its first run of word characters and dashes. */
+const nameOf = (word) => word.match(/[\w-]+/)?.[0] ?? '';
 /**
  * The ways one key is read: whole, without its indexes, and as each name in it, so the names of
  * an index or a path count too (name[first], user[name], user.email).
  */
 const keyReadings = (written) => {
-  if (/^[\w-]+$/.test(written)) return [written];
-  const key = written.replace(/%5B/gi, '[').replace(/%5D/gi, ']');
+  if (/^[\w-]+$/.test(written)) return [written]; // one word, as most keys are
+  const key = withBrackets(written);
   return [key.replace(INDEX, ''), ...(key.match(/[\w-]+/g) ?? [])];
 };
 const classifyKey = (key) => classifyReadings(keyReadings(key));
@@ -135,12 +139,10 @@ const NOT_A_KEY = classifyReadings([]);
  * sensitive key alone ("bottle names" is read as "names", though bottleNames is no key).
  */
 function classifyWrittenKey(written) {
-  if (/^[\w-]+$/.test(written)) return classifyKey(written); // one word, as most keys are
   // Spaces in an index part no words
-  const words = written.replace(/%5B/gi, '[').replace(/%5D/gi, ']')
-    .replace(/\[[^\][]*\]/g, (index) => index.replace(/\s+/g, '')).split(/[^\S\r\n]+/);
+  const words = withBrackets(written).replace(/\[[^\][]*\]/g, (index) => index.replace(/\s+/g, '')).split(/[^\S\r\n]+/);
   if (words.length === 1) return classifyKey(written);
-  const names = words.map((word) => word.match(/[\w-]+/)?.[0] ?? '');
+  const names = words.map(nameOf);
   const isEnding = (i) => KEY_ENDINGS.has(names[i].toLowerCase());
   const lastIsKey = !isEnding(names.length - 1) && classifyKey(words[words.length - 1]).sensitive;
   if (!lastIsKey && isException(normaliseKey(names.join('')))) return NOT_A_KEY;

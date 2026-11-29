@@ -121,9 +121,16 @@ for (const [shape, text, expected] of [
   });
 }
 
-// A key written as two words apart is read as the two joined, however many spaces part them
+// A key of two words written apart is read as the two joined, however many spaces part them
 for (const [shape, text, expected] of [
   ['a phone number', 'SMS failed: Phone number: +61 412 345 678; retrying', 'SMS failed: Phone number: [Filtered]; retrying'],
+  ['a cell number', 'SMS failed: cell number: +61 412 345 678; retrying', 'SMS failed: cell number: [Filtered]; retrying'],
+  ['a tel no', 'SMS failed: Tel no: +61 412 345 678; retrying', 'SMS failed: Tel no: [Filtered]; retrying'],
+  ['a cell no', 'SMS failed: Cell no: +61 412 345 678; retrying', 'SMS failed: Cell no: [Filtered]; retrying'],
+  ['a tel number', 'SMS failed: tel number: +61 412 345 678; retrying', 'SMS failed: tel number: [Filtered]; retrying'],
+  ['a card number', 'Stripe 402: Card number: 4242 4242 4242 4242; retrying', 'Stripe 402: Card number: [Filtered]; retrying'],
+  ['a birth date', 'Sign-up failed: Birth date: 12 April 1990; retrying', 'Sign-up failed: Birth date: [Filtered]; retrying'],
+  ['an API key, one word as a token is', 'Upload failed: API key: k3y and more', 'Upload failed: API key: [Filtered] and more'],
   ['a bank account', 'Payout failed: Bank account: 12 3456 7890; retrying', 'Payout failed: Bank account: [Filtered]; retrying'],
   ['a sort code', 'Payout failed: Sort code: 20 00 00; retrying', 'Payout failed: Sort code: [Filtered]; retrying'],
   ['a routing number', 'Payout failed: Routing number = 011 000 015; retrying', 'Payout failed: Routing number = [Filtered]; retrying'],
@@ -145,6 +152,8 @@ for (const [key, value] of [
   ['pinno', '1234'],
   ['userpin', '1234'],
   ['loginPin', '1234'],
+  ['userPINCode', '1234'],
+  ['userPINNumber', '1234'],
   ['pin', '12 34'],
   ['contactMobile', '+61 412 345 678'],
   ['Mobile number', '+61 412 345 678'],
@@ -161,6 +170,17 @@ for (const [key, value] of [
   ['otp', '123456'],
   ['smsOtp', '123456'],
   ['otp_code', '123456'],
+  ['guestName', 'Jane Citizen'],
+  ['playerName', 'Jane Citizen'],
+  ['hostName', 'Jane Citizen'],
+  ['accountName', 'Jane Citizen'],
+  ['memberName', 'Jane Citizen'],
+  ['player_name', 'Jane Citizen'],
+  ['guestname', 'Jane Citizen'],
+  ['guestPlayerNames', 'Jane Citizen'],
+  ['guestNames', 'Jane Citizen'],
+  ['playerNames', 'Jane Citizen'],
+  ['guestplayernames', 'Jane Citizen'],
 ]) {
   test(`a value under ${key} is filtered, in text and under an object key`, () => {
     assert.equal(scrubbed(`Declined (${key}=${value}, attempt 2)`), `Declined (${key}=[Filtered], attempt 2)`);
@@ -170,12 +190,17 @@ for (const [key, value] of [
 }
 
 // Keys that only look like a sensitive one: their values stay, in text and under an object key
-for (const key of ['spin', 'spinner', 'pinot', 'mobileApp', 'mobile_os', 'cellular', 'telemetry', 'accountType', 'hotpot']) {
+for (const key of ['spin', 'spinner', 'pinot', 'mobileApp', 'mobile_os', 'cellular', 'telemetry', 'accountType', 'hotpot',
+  'fileName', 'modelName', 'eventName', 'bottleName', 'bottleNames']) {
   test(`a value under ${key} is kept, in text and under an object key`, () => {
     assert.equal(scrubbed(`Render (${key}=on, attempt 2)`), `Render (${key}=on, attempt 2)`);
     assert.deepEqual(scrubEvent({ extra: { [key]: 'on' } }).extra, { [key]: 'on' });
   });
 }
+
+test("the guests' names a game is started with are filtered, every one", () => {
+  assert.deepEqual(scrubEvent({ extra: { game: { guestPlayerNames: ['Jane Citizen', 'Guesty'], rounds: 3 } } }).extra, { game: { guestPlayerNames: '[Filtered]', rounds: 3 } });
+});
 
 test("keys that only start with mobile keep their values, and each other's", () => {
   const text = 'Startup (mobileApp=v2 mobile_os=iOS cellular=4g)';
@@ -190,6 +215,42 @@ test('a key that only has pin, tel or cell inside a longer word is kept, as is a
 test('the word before a key is not part of it when the two together are no key', () => {
   assert.equal(scrubbed('Refund failed for account name=Jane Citizen'), 'Refund failed for account name=[Filtered]');
 });
+
+// A word before a key that makes no key with it, a token word among them, leaves the key's value
+// to be read as the key alone reads it: a name, phone or date of birth runs to the next delimiter
+for (const [text, expected] of [
+  ['Join failed (session name: Jane Citizen)', 'Join failed (session name: [Filtered])'],
+  ['invalid email name=Jane Citizen', 'invalid email name=[Filtered]'],
+  ['Session tel: +61 412 345 678', 'Session tel: [Filtered]'],
+  ['Cookie dob=12 April 1990', 'Cookie dob=[Filtered]'],
+]) {
+  test(`"${text}" is filtered to the next delimiter, so no part of the value is left`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
+// Two words make one key only when they are a key of two words ("phone number"): a sensitive word
+// before an ordinary one is ordinary text, and is kept
+for (const text of [
+  'Session expired: please sign in again',
+  'Password reset: link expired',
+  'Email delivery: failed',
+  'Email sent: ok',
+  'Token refresh: 401',
+  'Token refresh: timed out',
+  'Address lookup: no results',
+  'Address book: 3 entries',
+  'Card declined: insufficient funds',
+  'Phone verified: false',
+  'Wrong password attempts: 3',
+  'card game: poker',
+  'card type: visa',
+  'dob check: passed',
+]) {
+  test(`"${text}" is kept as it is`, () => {
+    assert.equal(scrubbed(text), text);
+  });
+}
 
 test('addresses joined into one run are filtered whole, the last as well as the first', () => {
   for (const joiner of ['+', '-', '_', '%', '.']) {
@@ -209,6 +270,13 @@ test('a JWT whose header holds "-eyJ" is filtered whole, header and all', () => 
 test('a token is one word: what follows it is left', () => {
   assert.equal(scrubbed('Refresh failed (token=abc123 expired)'), 'Refresh failed (token=[Filtered] expired)');
   assert.equal(scrubbed('Sign-in failed (otp=123456 expired)'), 'Sign-in failed (otp=[Filtered] expired)');
+});
+
+test('a token of digits in groups is filtered whole, every group of it', () => {
+  // As a card number in free text would be, which a one-time code written as a card's digits is
+  assert.equal(scrubbed('Sign-in failed (otp=4242 4242 4242 4242, attempt 2)'), 'Sign-in failed (otp=[Filtered], attempt 2)');
+  // Its last group runs on to the end of its word, as a token does
+  assert.equal(scrubbed('Sign-in failed (otp=123 456abc, attempt 2)'), 'Sign-in failed (otp=[Filtered], attempt 2)');
 });
 
 test('a card number in free text is filtered in groups of any spacing, from 13 to 19 digits', () => {
@@ -281,6 +349,9 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'many keys whose words make a PIN': long('userPin=1 '),
     'many mobile numbers that never end': `contactMobile=${long('+61 4 ')}`,
     'many account numbers': long('acct_no=12 3456; '),
+    'a token of digits in groups that never ends': `otp=${long('1 ')}x`,
+    'many tokens of digits in groups': long('otp=1 2-3x '),
+    'many keys of two words that are no key of two words': long('Token refresh: '),
   };
   for (const [name, text] of Object.entries(texts)) {
     const started = performance.now();

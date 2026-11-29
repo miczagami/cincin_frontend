@@ -30,9 +30,10 @@ const SENSITIVE_KEY = new RegExp([...SPACED_VALUE_KEYS, ...TOKEN_KEYS].join('|')
 // "spin", a "pinot"). A key is in a family when its last words are one of the family's forms
 // ("userPin" ends in "pin", "pin_no" is "pin no"), or when, run together in lower case, it is a
 // form or one of the family's other spellings ("pinnumber", "userpin").
-const wordFamilies = (families) => families.map(({ forms, spellings = [] }) => {
+const wordFamilies = ({ spaced }, families) => families.map(({ forms, spellings = [] }) => {
   const words = forms.map((form) => form.split(' '));
   return {
+    spaced,
     forms: words,
     spellings: new Set([...forms.map((form) => form.replace(/ /g, '')), ...spellings]),
     // The forms' first words, one of which each form and spelling holds: a key with none is no key
@@ -40,34 +41,55 @@ const wordFamilies = (families) => families.map(({ forms, spellings = [] }) => {
     mentioned: new RegExp([...new Set(words.map(([first]) => first))].join('|')),
   };
 });
-// Their values can hold spaces
-const SPACED_VALUE_FAMILIES = wordFamilies([
-  { forms: ['pin', 'pin code', 'pin no', 'pin number'], spellings: ['userpin'] },
-  { forms: ['mobile', 'mobile no', 'mobile number'], spellings: ['contactmobile'] }, // a mobilephone is a phone
-  // An account number and a bank account are payment keys of their own
-  { forms: ['account', 'account no', 'acct', 'acct no'] },
-]);
-// A one-time code is one word, as a token is
-const FAMILIES = [...SPACED_VALUE_FAMILIES, ...wordFamilies([{ forms: ['otp', 'otp code'] }])];
+// Those whose values can hold spaces come first, so a key in one of them and in a one-word family
+// as well is read as spaced
+const FAMILIES = [
+  ...wordFamilies({ spaced: true }, [
+    { forms: ['pin', 'pin code', 'pin no', 'pin number'], spellings: ['userpin'] },
+    { forms: ['mobile', 'mobile no', 'mobile number'], spellings: ['contactmobile'] }, // a mobilephone is a phone
+    // An account number and a bank account are payment keys of their own
+    { forms: ['account', 'account no', 'acct', 'acct no'] },
+    // The names the app gives players, guests and hosts (guestPlayerNames). A fileName, a modelName
+    // or a bottle's name is no person's.
+    {
+      forms: ['player name', 'player names', 'guest name', 'guest names', 'host name', 'account name', 'member name'],
+      spellings: ['guestplayernames'],
+    },
+  ]),
+  // A one-time code is one word, as a token is
+  ...wordFamilies({ spaced: false }, [{ forms: ['otp', 'otp code'] }]),
+];
 
 const normaliseKey = (key) => key.toLowerCase().replace(/[-_\s]/g, '');
-/** A key's words: apart at "-", "_", spaces and a capital after a small letter ("userPin", "userPIN"). */
-const keyWords = (key) => key.replace(/([a-z\d])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z\d]+/).filter(Boolean);
+/**
+ * A key's words: apart at "-", "_", spaces, a capital after a small letter ("userPin", "userPIN")
+ * and a capitalised word after a capital ("userPINCode").
+ */
+const keyWords = (key) => key.replace(/([a-z\d](?=[A-Z])|[A-Z](?=[A-Z][a-z]))/g, '$1 ').toLowerCase().split(/[^a-z\d]+/).filter(Boolean);
 const endsWith = (words, form) => form.every((word, i) => words[words.length - form.length + i] === word);
 // Only a key's last words are matched to a form, so only its end is split into words: a long key
 // costs no more than a short one. Longer than any form, with the space or "_" between its words.
 const KEY_END = 32;
-const inFamily = (key, families) => {
-  const normalised = normaliseKey(key);
-  const candidates = families.filter((family) => family.mentioned.test(normalised));
-  if (candidates.length === 0) return false;
-  const words = keyWords(key.slice(-KEY_END));
-  return candidates.some((family) => family.spellings.has(normalised) || family.forms.some((form) => endsWith(words, form)));
+/** The family `key` is in, or undefined. */
+const familyOf = (key, normalised) => {
+  const candidates = FAMILIES.filter((family) => family.mentioned.test(normalised));
+  let words; // split only when no spelling is the key, as most keys of a family are
+  return candidates.find((family) => family.spellings.has(normalised)
+    || family.forms.some((form) => endsWith(words ??= keyWords(key.slice(-KEY_END)), form)));
 };
 
-const isSensitiveKey = (key) => SENSITIVE_KEY.test(normaliseKey(key)) || inFamily(key, FAMILIES);
-/** Whether a bare value under `key` can hold spaces, so runs to a delimiter, not to the end of a word. */
-const hasSpacedValue = (key) => SPACED_VALUE_KEY.test(normaliseKey(key)) || inFamily(key, SPACED_VALUE_FAMILIES);
+/**
+ * Whether the value under `key` is sensitive, and whether, written bare in text, it can hold spaces,
+ * so runs to a delimiter, not to the end of a word.
+ */
+const classifyKey = (key) => {
+  const normalised = normaliseKey(key);
+  const family = familyOf(key, normalised);
+  return {
+    sensitive: SENSITIVE_KEY.test(normalised) || family !== undefined,
+    spaced: SPACED_VALUE_KEY.test(normalised) || family?.spaced === true,
+  };
+};
 
 // Each pattern starts a match only where its text can start (after a character that couldn't be
 // part of it), so a long run of the characters it reads is read once, not once from each position
@@ -83,14 +105,16 @@ const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9
 const JWT = /(?<![\w-])(?=([\w-]*?)\beyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
-// one word or two apart ("Phone number"), and what separates it from its value. A key of two words
-// is read as the two joined, and else as its last word alone ("failed name=...").
+// one word or two apart ("Phone number"), and what separates it from its value. Two words are read
+// as classifyWrittenKey says.
 const KEY = /(?<![\w-])([\w-]+)(?:[ \t]+([\w-]+))?(["']?\s*[=:]\s*)/g;
 // A quoted value runs to its closing quote (an escaped one doesn't close it)
 const QUOTED = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
 // A bare token is one word. It stops at ? and #, so a URL's query string is read as key=value
-// pairs of its own.
-const TOKEN_VALUE = new RegExp(`${QUOTED}|[^"'&?#\\s,;)}\\]]+`, 'y');
+// pairs of its own. Digits in groups are one token, the last group running on to the end of its
+// word, so a one-time code written as a card's digits goes whole, as the card would.
+const TOKEN_CHAR = String.raw`[^"'&?#\s,;)}\]]`;
+const TOKEN_VALUE = new RegExp(`${QUOTED}|\\d+(?:[ -]\\d+)+${TOKEN_CHAR}*|${TOKEN_CHAR}+`, 'y');
 // A bare name, date of birth, card number or password can hold spaces ("name=Jane Citizen"), so
 // it runs on to a delimiter that plainly ends a value, or the end of the line: the rest of a
 // sentence may go with it, but never a surname or the rest of a card number. An object under such
@@ -103,6 +127,36 @@ const SPACED_VALUE = new RegExp(`${QUOTED}|${OBJECT}|[^&,;})\\n]+`, 'y');
 const MARKER = /(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]/iy;
 const quotedAs = (value, replacement) => (/^["']/.test(value) ? `${value[0]}${replacement}${value[0]}` : replacement);
 
+// Keys of two words, as a key written in text as two words apart is read when its words end with
+// one ("Phone number: ..."): any other two words are read as the last word alone, so neither
+// "Session expired: ..." nor "card game: ..." is a key. The families' keys of two words are among
+// them. Those whose last word is a key of its own need no place here: a name (first name, guest
+// name) or a bank account is read by its last word, as a date of birth is by "birth".
+const TWO_WORD_KEYS = [
+  'phone number', 'cell number', 'cell no', 'tel number', 'tel no', 'card number', 'account number', 'sort code',
+  'routing number', 'birth date', 'api key',
+  ...FAMILIES.flatMap(({ forms }) => forms.filter((form) => form.length === 2).map((form) => form.join(' '))),
+].map((form) => ({ words: form.split(' '), kind: classifyKey(form) }));
+// The words keys of two words end with: two words whose last ends with none of them are no key of
+// two words, as most aren't, so are told quickly
+const TWO_WORD_KEY_END = new RegExp(`(?:${[...new Set(TWO_WORD_KEYS.map(({ words }) => words[1]))].join('|')})$`);
+const NOT_SENSITIVE = { sensitive: false, spaced: false };
+
+/**
+ * How a key written in text is read: as its one word, or, written as two words, as the two joined
+ * when they end with a key of two words, and as the last word alone. Either reading with a spaced
+ * value makes the value spaced, so "session name=Jane Citizen" loses the surname as
+ * "name=Jane Citizen" does.
+ */
+function classifyWrittenKey(first, second) {
+  if (second === undefined) return classifyKey(first);
+  const last = classifyKey(second);
+  if (!TWO_WORD_KEY_END.test(normaliseKey(second))) return last;
+  const words = keyWords(`${first.slice(-KEY_END)} ${second.slice(-KEY_END)}`);
+  const joined = TWO_WORD_KEYS.find((key) => endsWith(words, key.words))?.kind ?? NOT_SENSITIVE;
+  return { sensitive: joined.sensitive || last.sensitive, spaced: joined.spaced || last.spaced };
+}
+
 /** `text` with the value of each sensitive key filtered. */
 function scrubKeyValues(text) {
   let out = '';
@@ -110,11 +164,11 @@ function scrubKeyValues(text) {
   KEY.lastIndex = 0;
   for (let match = KEY.exec(text); match; match = KEY.exec(text)) {
     const [, first, second] = match;
-    const key = (second === undefined ? [first] : [`${first} ${second}`, second]).find(isSensitiveKey);
-    if (!key) continue; // its value may hold keys of its own, as a URL does
+    const kind = classifyWrittenKey(first, second);
+    if (!kind.sensitive) continue; // its value may hold keys of its own, as a URL does
     MARKER.lastIndex = KEY.lastIndex;
     if (MARKER.test(text)) continue;
-    const valuePattern = hasSpacedValue(key) ? SPACED_VALUE : TOKEN_VALUE;
+    const valuePattern = kind.spaced ? SPACED_VALUE : TOKEN_VALUE;
     valuePattern.lastIndex = KEY.lastIndex;
     const value = valuePattern.exec(text)?.[0];
     if (!value) continue;
@@ -166,7 +220,7 @@ function scrubValue(value, depth = 0) {
   if (Array.isArray(value)) return value.map((item) => scrubValue(item, depth + 1));
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [
     key,
-    isSensitiveKey(key) ? FILTERED : scrubValue(item, depth + 1),
+    classifyKey(key).sensitive ? FILTERED : scrubValue(item, depth + 1),
   ]));
 }
 
@@ -187,7 +241,7 @@ function scrubRequest(request) {
   // Cookies, bodies and the query string are dropped whole
   const { cookies, data, query_string, ...rest } = request;
   const headers = rest.headers && Object.fromEntries(Object.entries(rest.headers)
-    .filter(([name]) => !isSensitiveKey(name))
+    .filter(([name]) => !classifyKey(name).sensitive)
     .map(([name, value]) => [name, scrubText(value)]));
   return { ...rest, url: scrubUrl(rest.url), ...(headers && { headers }) };
 }

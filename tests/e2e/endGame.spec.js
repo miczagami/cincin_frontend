@@ -17,15 +17,16 @@ async function hostAtTurn(browser, beforeOpen = async () => {}) {
   return { page, game };
 }
 
+/** Fail an end as the API answers a fault in production. */
+const failEnd = (route) => route.fulfill({ status: 500, json: { error: 'Internal server error' } });
+
 /** Start a pass-the-phone game as the host, with its first end failing; open it at the host's turn. */
 function gameWhoseFirstEndFails(browser) {
   return hostAtTurn(browser, async (page) => {
-    // The first end fails as the API answers a fault in production
     let ends = 0;
     await page.route('**/api/games/*/end', (route) => {
       ends += 1;
-      if (ends === 1) return route.fulfill({ status: 500, json: { error: 'Internal server error' } });
-      return route.continue();
+      return ends === 1 ? failEnd(route) : route.continue();
     });
   });
 }
@@ -99,24 +100,35 @@ test('after a click on the end-game dialog\'s text, Shift+Tab still keeps focus 
   await expect(dialog.locator(':focus')).toHaveCount(1);
 });
 
-/** Hold each end the host asks for until the test lets it go: returns the ends asked for, and a release for each. */
+/**
+ * Hold each end the host asks for until the test lets it go: returns the ends asked for, each of
+ * which the test fails or lets through to the API.
+ */
 function holdEnds(page) {
   const held = [];
-  page.route('**/api/games/*/end', (route) => new Promise((release) => held.push({ route, release })));
+  page.route('**/api/games/*/end', (route) => new Promise((release) => held.push({
+    fail: async () => { await failEnd(route); release(); },
+    pass: async () => { await route.continue(); release(); },
+  })));
   return held;
 }
 
-test('a second failed end is shown afresh: the failure goes while the end is tried again, then comes back', async ({ browser }) => {
+/**
+ * Start a game as the host with each end held (holdEnds), open the end-game dialog and ask for an
+ * end; returns once the API has it.
+ */
+async function askToEnd(browser) {
   let held;
-  const { page } = await hostAtTurn(browser, async (p) => { held = holdEnds(p); });
+  const { page, game } = await hostAtTurn(browser, async (p) => { held = holdEnds(p); });
   const { dialog, end } = await openEndGame(page);
-  const fail = async (i) => {
-    await expect.poll(() => held.length).toBe(i + 1);
-    await held[i].route.fulfill({ status: 500, json: { error: 'Internal server error' } });
-    held[i].release();
-  };
-  await end.click();
-  await fail(0);
+  await end.press('Enter');
+  await expect.poll(() => held.length).toBe(1);
+  return { page, game, dialog, end, held };
+}
+
+test('a second failed end is shown afresh: the failure goes while the end is tried again, then comes back', async ({ browser }) => {
+  const { dialog, end, held } = await askToEnd(browser);
+  await held[0].fail();
   await expect(dialog.getByRole('alert')).toHaveText(FAILED);
 
   await end.click();
@@ -124,7 +136,8 @@ test('a second failed end is shown afresh: the failure goes while the end is tri
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   const pending = dialog.getByRole('button', { name: 'Ending…' });
   await expect(pending).toBeDisabled();
-  await fail(1);
+  await expect.poll(() => held.length).toBe(2);
+  await held[1].fail();
   await expect(dialog.getByRole('alert')).toHaveText(FAILED);
   await expect(end).toBeEnabled();
 });
@@ -137,8 +150,7 @@ test('a double tap on End Game asks the API to end the game once', async ({ brow
   await end.dblclick();
 
   await expect.poll(() => held.length).toBe(1);
-  await held[0].route.continue();
-  held[0].release();
+  await held[0].pass();
   await expect(page).toHaveURL(new RegExp(`/game/results/${game.id}`));
   expect(held.length).toBe(1);
 });
@@ -186,14 +198,9 @@ function countGuesses(page) {
 }
 
 test('while its end is pending, the end-game dialog keeps focus, and nothing typed reaches the guess behind it', async ({ browser }) => {
-  let held;
-  const { page } = await hostAtTurn(browser, async (p) => { held = holdEnds(p); });
+  const { page, dialog, held } = await askToEnd(browser);
   const guesses = countGuesses(page);
-  const { dialog, end } = await openEndGame(page);
 
-  await end.press('Enter');
-
-  await expect.poll(() => held.length).toBe(1);
   const pending = dialog.getByRole('button', { name: 'Ending…' });
   await expect(pending).toBeFocused();
   await expectTabToStayIn(page, dialog);
@@ -205,15 +212,10 @@ test('while its end is pending, the end-game dialog keeps focus, and nothing typ
 });
 
 test('after a failed end, focus is back on End Game and stays inside the end-game dialog', async ({ browser }) => {
-  let held;
-  const { page } = await hostAtTurn(browser, async (p) => { held = holdEnds(p); });
+  const { page, dialog, end, held } = await askToEnd(browser);
   const guesses = countGuesses(page);
-  const { dialog, end } = await openEndGame(page);
-  await end.press('Enter');
-  await expect.poll(() => held.length).toBe(1);
 
-  await held[0].route.fulfill({ status: 500, json: { error: 'Internal server error' } });
-  held[0].release();
+  await held[0].fail();
 
   await expect(dialog.getByRole('alert')).toHaveText(FAILED);
   await expect(end).toBeFocused();
@@ -224,57 +226,67 @@ test('after a failed end, focus is back on End Game and stays inside the end-gam
 });
 
 test('an end that fails after Escape closed the end-game dialog leaves no failure in it when it opens again', async ({ browser }) => {
-  let held;
-  const { page } = await hostAtTurn(browser, async (p) => { held = holdEnds(p); });
-  let { dialog, end } = await openEndGame(page);
-  await end.press('Enter');
-  await expect.poll(() => held.length).toBe(1);
+  const { page, dialog, held } = await askToEnd(browser);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 
   // After a failed end the app asks the game for its state, then settles on the failure
   const stateAsked = page.waitForResponse(/\/api\/games\/[^/]+\/state$/);
-  await held[0].route.fulfill({ status: 500, json: { error: 'Internal server error' } });
-  held[0].release();
+  await held[0].fail();
   await stateAsked;
-  ({ dialog, end } = await openEndGame(page));
+  const reopened = await openEndGame(page);
 
-  await expect(end).toBeEnabled();
-  await expect(dialog.getByText(FAILED)).toHaveCount(0);
+  await expect(reopened.end).toBeEnabled();
+  await expect(reopened.dialog.getByText(FAILED)).toHaveCount(0);
 });
-
-/** Open the end-game dialog and ask for an end, held: returns the dialog and the held ends. */
-async function askToEnd(browser) {
-  let held;
-  const { page } = await hostAtTurn(browser, async (p) => { held = holdEnds(p); });
-  const { dialog, end } = await openEndGame(page);
-  await end.press('Enter');
-  await expect.poll(() => held.length).toBe(1);
-  const failEnd = async () => {
-    await held[0].route.fulfill({ status: 500, json: { error: 'Internal server error' } });
-    held[0].release();
-  };
-  return { page, dialog, failEnd };
-}
 
 const FAILED_TOAST = "The game couldn't be ended. Try again from End Game.";
 
 test('an end that fails after Escape closed the end-game dialog says so in a toast', async ({ browser }) => {
-  const { page, dialog, failEnd } = await askToEnd(browser);
+  const { page, dialog, held } = await askToEnd(browser);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 
-  await failEnd();
+  await held[0].fail();
 
   await expect(toast(page, FAILED_TOAST)).toHaveCount(1);
   await expect(page).toHaveURL(/\/game\/play\//);
 });
 
 test('an end that fails with the end-game dialog open says so in the dialog, with no toast', async ({ browser }) => {
-  const { page, dialog, failEnd } = await askToEnd(browser);
+  const { page, dialog, held } = await askToEnd(browser);
 
-  await failEnd();
+  await held[0].fail();
 
   await expect(dialog.getByRole('alert')).toHaveText(FAILED);
   await expect(toast(page, FAILED_TOAST)).toHaveCount(0);
+});
+
+test('an end that fails once the host has opened the end-game dialog again says so in the dialog, with no toast', async ({ browser }) => {
+  const { page, dialog, held } = await askToEnd(browser);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  const reopened = await openEndGame(page);
+
+  await held[0].fail();
+
+  await expect(reopened.dialog.getByRole('alert')).toHaveText(FAILED);
+  await expect(toast(page, FAILED_TOAST)).toHaveCount(0);
+});
+
+test('a failed end\'s toast goes when the host tries again from End Game, and is not on the results', async ({ browser }) => {
+  const { page, game, dialog, held } = await askToEnd(browser);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await held[0].fail();
+  await expect(toast(page, FAILED_TOAST)).toBeVisible();
+
+  const { end } = await openEndGame(page);
+  await end.click();
+  await expect.poll(() => held.length).toBe(2);
+  await held[1].pass();
+
+  await expect(page).toHaveURL(new RegExp(`/game/results/${game.id}`));
+  // Gone at once, not when its few seconds are up
+  await expect(toast(page, FAILED_TOAST)).toHaveCount(0, { timeout: 500 });
 });

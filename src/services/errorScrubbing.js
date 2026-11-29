@@ -81,14 +81,33 @@ const classifyKey = (key) => classifyReadings(keyReadings(key));
 // An address joined on to the one before ("jane@x.com+bob@y.com") can't start a match of its own,
 // as the lookbehind reads the text as it was, so a match runs on to the end of the run, up to its
 // last ".tld". That tail can't fail, so it reads the run once.
-const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9._%+@-]*\.[A-Z]{2,})?/gi;
+// The @ can be written as in a URL (%40).
+const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+(?:@|%40)[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9._%+@-]*\.[A-Z]{2,})?/gi;
 // A JWT starts at the first "eyJ" of its run of word characters and dashes that follows no letter
 // (its header can hold "-eyJ" too, and a number can be glued on before it), so a match starts only
 // where a run starts: the lookahead finds that first "eyJ", and what comes before it in the run is
-// kept. A run with no token in it is read once, not once from
-// each "eyJ" in it.
+// kept. A run with no token in it is read once, not once from each "eyJ" in it.
 const JWT = /(?<![\w-])(?=([\w-]*?)(?<![A-Za-z_])eyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /(?<![A-Z])(Bearer|Basic)\s+[\w.~+/=-]+/gi;
+// A private key (or any block in PEM), from its BEGIN line to its END line, or to the end of the
+// text when it has none
+const PEM = /-----BEGIN [A-Z0-9 ]*-----(?:(?!-----END )[\s\S])*(?:-----END [A-Z0-9 ]*-----)?/g;
+// Stripe's secret and webhook keys, and its customer, payment method, payment and checkout IDs
+const STRIPE_KEY = /(?<![\w-])(?:(?:sk|rk|pk)_(?:live|test)|whsec)_\w+/g;
+const STRIPE_ID = /(?<![\w-])(?:cus|pm|pi|seti|acct|cs_(?:live|test))_\w{6,}/g;
+// Slack's and GitHub's tokens
+const SERVICE_TOKEN = /(?<![\w-])(?:xox[abposr]-[\w-]+|gh[pousr]_\w{20,}|github_pat_\w+)/g;
+// The password of a link's user: scheme://user:password@host. It runs to the last @ before the
+// link's path, as a password can hold an @.
+const LINK_PASSWORD = /(?<![\w+.-])([A-Za-z][\w+.-]*:\/\/[^\s:@/]*:)[^\s/]*@/g;
+// A part of a path of 20 or more word characters or dashes, after a part that names a reset, a
+// verification, an invite, a token or a magic link: the token the link carries
+const PATH_TOKEN = /\/([\w-]{20,})(?=[/?#\s]|$)/g;
+const PATH_TOKEN_PART = /reset|verif|invite|token|magic/i;
+// A one-time code before the words that name it ("482913 is your verification code")
+const NAMED_CODE = /(?<![\w-])\d{4,8}(?=[^\S\r\n]+is[^\S\r\n]+your[^\S\r\n]+(?:[\w-]+[^\S\r\n]+){0,3}(?:code|otp|pin|passcode|password)\b)/gi;
+// Who is signed in, to the end of the line
+const SIGNED_IN = /\b((?:signed|logged)[^\S\r\n]+in[^\S\r\n]+as[^\S\r\n]+)[^\r\n]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
 // one word or as up to five apart ("Phone number", "Password (old)", "Name of guest"), and what
 // separates it from its value (=, :, =>, ->, %3D, %3A, or the word is, was or on), with any
@@ -127,7 +146,7 @@ const QUERY_TOKEN = /[^\s&]*(?=&[\w.[\]-]+=)/y;
 // What scrubbing leaves in place of a value. Scrubbed again (an error can wrap a scrubbed message),
 // a value that is only a marker stays as it is. A phone number under a key goes as the key's
 // value does, as one after a phone word goes with the rest of its line.
-const MARKER = /^(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]$/;
+const MARKER = /^(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban|stripe key|stripe id)\]$/;
 
 // The words a key written as words apart can end with ("Phone no:", "Secret key:"), which are no
 // key alone
@@ -223,16 +242,40 @@ function scrubKeyValues(text) {
   return out + text.slice(copied);
 }
 
-// 1990-04-12 (with or without a time), 12/04/1990, 12.4.1990, 12-04-1990, no part of a longer number
-const DATE = /(?<!\d)(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})(?!\d)/g;
-// 13 to 19 digits, in groups or not, that are no part of a longer number; replaced only when the
-// Luhn check says it's a card number
-const CARD = /(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)/g;
-const IBAN = /(?<![A-Za-z])[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,3})?[A-Za-z0-9]*/g;
-// A + or a 0 and 8 to 12 more digits, or an area code in brackets and 8 to 12 more, in groups or
-// not, that is no part of a longer number. It can be glued on to a word ("guest_0412 345 678"), and
-// one that starts with a + to a number before it.
-const PHONE = /(?:(?<!\+)\+|(?<![\d+])(?:\(\d{1,4}\)|0))(?:[ -]?\d){8,12}(?!\d)/g;
+// 1990-04-12 (with or without a time), 1990/04/12, 12/04/1990, 12.4.1990, 12-04-1990, no part of a
+// longer number, and 12 April 1990, 12th April 1990, 12-Apr-1990, April 12, 1990
+const MONTH = String.raw`(?<![A-Za-z])(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]{0,6}\.?`;
+const DAY = String.raw`\d{1,2}(?:st|nd|rd|th)?`;
+const DATE = new RegExp(
+  String.raw`(?<!\d)(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|\d{4}[/.]\d{1,2}[/.]\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|${DAY}[ -]${MONTH}[ -]\d{4})(?!\d)|${MONTH} ${DAY},? \d{4}(?!\d)`,
+  'gi',
+);
+// What can be written between the groups of a card or phone number: a space, a no-break space or a
+// dash of any kind
+const GROUP = String.raw`[ \u00a0\u2009\u202f\u2010-\u2013-]`;
+// 13 to 19 digits, in groups or not (of spaces, dashes or dots), that are no part of a longer
+// number; replaced only when the Luhn check says it's a card number
+const CARD = new RegExp(String.raw`(?<!\d)\d(?:(?:${GROUP}|\.)?\d){12,18}(?!\d)`, 'g');
+// Two letters, two digits and 11 to 31 letters or digits, in groups of four or not, of spaces or
+// dashes, all in capitals or all in lower case; replaced only when it holds 4 digits or more. It
+// takes the rest of its run of letters and digits, so IBANs glued together go as one.
+const IBAN = /(?<![A-Za-z])(?:[A-Z]{2}\d{2}(?:[ -]?[A-Z0-9]{4}){2,7}(?:[ -]?[A-Z0-9]{1,3})?|[a-z]{2}\d{2}(?:[ -]?[a-z0-9]{4}){2,7}(?:[ -]?[a-z0-9]{1,3})?)[A-Za-z0-9]*/g;
+// A + and 8 to 12 more digits, or a 0 and 8 to 12 more, or an area code in brackets and 7 to 12
+// more, in groups (of spaces, one or two, or dashes) or not, that is no part of a longer number. A
+// country code can come before an area code in brackets (+1 (202) 555-0123, +61 (0) 412 345 678),
+// or be in brackets itself ((+61) 412 345 678). Or groups of dots (0412.345.678), or no + before
+// the country code of Australia, New Zealand, the UK or North America (61412345678). It can be
+// glued on to a word ("guest_0412 345 678"), and one that starts with a + to a number before it.
+const G = `${GROUP}{0,2}`;
+const PHONE = new RegExp(String.raw`(?:${[
+  String.raw`(?<!\+)\+\d{1,3}${G}\(\d{1,4}\)(?:${G}\d){6,10}`,
+  String.raw`(?<!\+)\+(?:${G}\d){8,12}`,
+  String.raw`(?<![\d+])\(\+\d{1,3}\)(?:${G}\d){7,11}`,
+  String.raw`(?<![\d+])\(\d{1,4}\)(?:${G}\d){7,12}`,
+  String.raw`(?<![\d+])0(?:${G}\d){8,12}`,
+  String.raw`(?<![\d+.])(?:\+\d{1,3}|0\d{1,4})(?:\.\d{2,4}){2,4}`,
+  String.raw`(?<![\d+.])(?:(?:61|64|44)\d{8,11}|1[2-9]\d{2}[2-9]\d{6})`,
+].join('|')})(?!\d)`, 'g');
 // A number of four digits or more glued to a word a number can follow ("phone0412345678",
 // "pin1234", "account_12 3456", "code482913"), or of three to a card's security code word
 // ("cvc123"), and the rest of its line. Words that only end with one are read so too ("hotel2024").
@@ -251,6 +294,11 @@ function passesLuhn(digits) {
   return sum % 10 === 0;
 }
 
+/** A token-like part of a path, filtered when the part before it names a token's link. */
+const pathTokenFiltered = (match, token, at, text) => {
+  const before = text.slice(Math.max(0, at - 64), at);
+  return PATH_TOKEN_PART.test(before.slice(before.lastIndexOf('/') + 1)) ? `/${FILTERED}` : match;
+};
 const cardFiltered = (match) => (passesLuhn(match.replace(/\D/g, '')) ? '[card]' : match);
 
 /**
@@ -262,16 +310,24 @@ const cardFiltered = (match) => (passesLuhn(match.replace(/\D/g, '')) ? '[card]'
  */
 export function scrubWholeText(text) {
   const withShapesFiltered = text
+    .replace(PEM, FILTERED)
+    .replace(LINK_PASSWORD, `$1${FILTERED}@`)
+    .replace(STRIPE_KEY, '[stripe key]')
+    .replace(STRIPE_ID, '[stripe id]')
+    .replace(SERVICE_TOKEN, FILTERED)
+    .replace(PATH_TOKEN, pathTokenFiltered)
     .replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`)
     .replace(JWT, (_, before) => `${before}${FILTERED}`)
     .replace(EMAIL, '[email]')
-    .replace(IBAN, '[iban]')
+    .replace(IBAN, (match) => ((match.match(/\d/g) ?? []).length >= 4 ? '[iban]' : match))
     .replace(DATE, '[date]')
     .replace(CARD, cardFiltered)
     .replace(GLUED_NUMBER, FILTERED)
     .replace(PHONE, '[phone]')
     // A card number a phone number was glued to, now apart from it
-    .replace(CARD, cardFiltered);
+    .replace(CARD, cardFiltered)
+    .replace(NAMED_CODE, FILTERED)
+    .replace(SIGNED_IN, `$1${FILTERED}`);
   return scrubKeyValues(withShapesFiltered);
 }
 

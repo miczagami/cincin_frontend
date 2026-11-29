@@ -154,7 +154,8 @@ for (const [text, expected] of [
   ['password: \nhunter2', 'password: [Filtered]'], // R189 (QA round 9)
   ['Login failed. password:\nhunter2\nretry', 'Login failed. password:[Filtered]\nretry'], // R190 (QA round 9)
   ['Validation failed\nname:\nJane Citizen\nphone:\n0412 345 678', 'Validation failed\nname:[Filtered]\nphone:[Filtered]'],
-  ['secret:\nsk_live_abc123', 'secret:[Filtered]'],
+  // A Stripe key is filtered as one wherever it is
+  ['secret:\nsk_live_abc123', 'secret:\n[stripe key]'],
   // After blank lines, or lines of spaces
   ['Join failed: password:\n\n  hunter2', 'Join failed: password:[Filtered]'],
   ['password:\n\nhunter2', 'password:[Filtered]'], // R188 (QA round 9)
@@ -551,6 +552,94 @@ for (const [text, expected] of [
   });
 }
 
+// Shapes filtered anywhere in text, written as players and providers write them
+for (const [text, expected] of [
+  // Phone numbers with a country code, an area code in brackets, dots, double spaces, no-break
+  // spaces or dashes of any kind between the groups
+  ['Call +61 (0) 412 345 678 now', 'Call [phone] now'],
+  ['Call (+61) 412 345 678 now', 'Call [phone] now'],
+  ['Call +1 (555) 123-4567 now', 'Call [phone] now'],
+  ['Call +1 (202) 555-0123 now', 'Call [phone] now'],
+  ['Call (202) 555-0123 now', 'Call [phone] now'],
+  ['Call 0412.345.678 now', 'Call [phone] now'],
+  ['Call +61.412.345.678 now', 'Call [phone] now'],
+  ['Call 0412  345  678 now', 'Call [phone] now'],
+  ['Call 0412 345 678 now', 'Call [phone] now'],
+  ['Call 0412–345–678 now', 'Call [phone] now'],
+  // Or a country code with no +: Australia's, New Zealand's, the UK's and North America's
+  ['SMS to 61412345678 failed', 'SMS to [phone] failed'],
+  ['SMS to 6421234567 failed', 'SMS to [phone] failed'],
+  ['SMS to 447911123456 failed', 'SMS to [phone] failed'],
+  ['SMS to 14155552671 failed', 'SMS to [phone] failed'],
+  // Card numbers in groups of dots or no-break spaces, an Amex's of 15 digits
+  ['Paid with 4242.4242.4242.4242 today', 'Paid with [card] today'],
+  ['Paid with 4242 4242 4242 4242 today', 'Paid with [card] today'],
+  ['Paid with 378282246310005', 'Paid with [card]'],
+  ['Paid with 4111-1111-1111-1111', 'Paid with [card]'],
+  ['Paid with 4242424242424242 today', 'Paid with [card] today'],
+  // IBANs in lower case, or in groups of dashes, are filtered whole
+  ['Pay to de89370400440532013000 now', 'Pay to [iban] now'],
+  ['Pay to de89 3704 0044 0532 0130 00 now', 'Pay to [iban] now'],
+  ['Pay to DE89-3704-0044-0532-0130-00 now', 'Pay to [iban] now'],
+  ['Pay to GB82-WEST-1234-5698-7654-32 now', 'Pay to [iban] now'],
+  ['Pay to GB33 BUKB 2020 1555 5555 55 now', 'Pay to [iban] now'],
+  // Dates with the year first, and with the month's name
+  ['Age check failed for 1990/04/12', 'Age check failed for [date]'],
+  ['Age check failed for 1990.04.12', 'Age check failed for [date]'],
+  ['Age check failed for 12 April 1990', 'Age check failed for [date]'],
+  ['Age check failed for April 12, 1990', 'Age check failed for [date]'],
+  ['Age check failed for 12-Apr-1990', 'Age check failed for [date]'],
+  ['Age check failed for 12th April 1990', 'Age check failed for [date]'],
+  ['Age check failed for Apr 12, 1990', 'Age check failed for [date]'],
+  ['born 1990-05-14', 'born [date]'],
+  ['born 14.05.1990', 'born [date]'],
+  ['born 05/14/1990', 'born [date]'],
+  // An email written as in a URL
+  ['GET /api/invites/jane%40example.com failed', 'GET /api/invites/[email] failed'],
+  // Stripe's secret keys, as the backend writes them, and its customer, payment and checkout IDs
+  ['Stripe error: sk_live_51HxYzAbCdEf123456', 'Stripe error: [stripe key]'],
+  ['Stripe error: rk_live_abc123', 'Stripe error: [stripe key]'],
+  ['Stripe error: whsec_abc123def', 'Stripe error: [stripe key]'],
+  ['Stripe: No such customer: cus_N1234567890; then', 'Stripe: No such customer: [stripe id]; then'],
+  ['Stripe: pm_1N2b3c4d5e6f failed', 'Stripe: [stripe id] failed'],
+  // Slack and GitHub tokens, and a private key from its BEGIN line to its END line
+  ['Slack: xoxb-1234-5678-abcdef failed', 'Slack: [Filtered] failed'],
+  ['GitHub: ghp_abcdefghijklmnopqrstuvwxyz0123456789 failed', 'GitHub: [Filtered] failed'],
+  ['-----BEGIN RSA PRIVATE KEY-----\nMIIEvQIBADANBgkq\n-----END RSA PRIVATE KEY-----\nnext', '[Filtered]\nnext'],
+  ['Key: -----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkq\nhkiG9w0BAQEFAASC', 'Key: [Filtered]'],
+  // A password in a link, after its user
+  ['Connect failed: postgresql://cincin:s3cret@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]@db:5432/x'],
+  ['Connect failed: redis://:s3cret@redis:6379', 'Connect failed: redis://:[Filtered]@redis:6379'],
+  ['Connect failed: postgresql://user:p@ss@db/x', 'Connect failed: postgresql://user:[Filtered]@db/x'],
+  // A token-like part of a path after a reset, verify, invite, token or magic part
+  ['pathname=/auth/reset-password/abcdefghij0123456789xyz', 'pathname=/auth/reset-password/[Filtered]'],
+  ['GET /verify/abcdefghij0123456789xyz failed', 'GET /verify/[Filtered] failed'],
+  ['GET /api/invites/abcdefghij0123456789xyz/accept failed', 'GET /api/invites/[Filtered]/accept failed'],
+  ['GET /auth/magic/abcdefghij0123456789xyz failed', 'GET /auth/magic/[Filtered] failed'],
+  // A one-time code before the words that name it, and the name of who is signed in
+  ['482913 is your verification code', '[Filtered] is your verification code'],
+  ['Sync failed: signed in as Jane Citizen', 'Sync failed: signed in as [Filtered]'],
+]) {
+  test(`${JSON.stringify(text)} is scrubbed of the shapes in it`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
+// Shapes like these that are no one's data are kept
+for (const text of [
+  'GET /api/games/abcdefghijklmnopqrstuvwxyz failed',
+  'Took 0.412345678s',
+  'Order 1234567890 shipped',
+  'Retry 2 of game=g-42 at 1732870000001 (status: 503)',
+  'Build 1.2.3.4 failed',
+  'Join failed: ab12 cdef ghij',
+  'Mayday at 12 then',
+]) {
+  test(`"${text}" is kept as it is`, () => {
+    assert.equal(scrubbed(text), text);
+  });
+}
+
 // A key with an index or a path after it is read by its name and by what the index or path names
 for (const [text, expected] of [
   ['Join failed: guestPlayerNames[]=Jane Citizen&guestPlayerNames[]=Bob Smith', 'Join failed: guestPlayerNames[]=[Filtered]'],
@@ -732,7 +821,7 @@ for (const [text, expected] of [
   ['Join failed (session name: Jane Citizen)', 'Join failed (session name: [Filtered]'],
   ['invalid email name=Jane Citizen', 'invalid email name=[Filtered]'],
   ['Session tel: +61 412 345 678', 'Session tel: [Filtered]'],
-  ['Cookie dob=12 April 1990', 'Cookie dob=[Filtered]'],
+  ['Cookie dob=12 April 1990', 'Cookie dob=[date]'],
 ]) {
   test(`"${text}" is filtered to the end of its line, so no part of the value is left`, () => {
     assert.equal(scrubbed(text), expected);
@@ -1116,6 +1205,27 @@ test('scrubbing takes time in proportion to the text: twice as much text that de
       'an index of no-break spaces that never closes': `names[${long('\u00a0')}`,
       'an index written as in a URL of spaces that never closes': `names%5B${long(' ')}`,
       'an index of spaces that never closes, in a message': `Error a[${long(' ')}`,
+      // Shapes written as players and providers write them
+      'many private key blocks that never end': long('-----BEGIN X-----'),
+      'a private key block of many ends that are not ends': `-----BEGIN X-----${long('-----END')}`,
+      'many token parts of a path': long('/token/a'),
+      'a token part of a path that never ends': `/token/${long('a')}!`,
+      'many long parts of a path': long('/aaaaaaaaaaaaaaaaaaaaaa'),
+      'many numbers before words that could name a code': long('1234 is your a b c '),
+      'many days and months with no year': long('12 April '),
+      'many months and days with no year': long('April 12, '),
+      'many words shaped like an IBAN in lower case': long('ab12 cdef '),
+      'an IBAN that never ends': `AB12${long('CDEF')}`,
+      'many country codes before a bracket': long('+1 ('),
+      'many country codes in brackets': long('(+61) '),
+      'a phone number of dots that never ends': long('0412.'),
+      'many numbers that start with a country code': long('6141 '),
+      'many Stripe keys with no key': long('sk_live_'),
+      'many Slack tokens with no token': long('xoxb-'),
+      'many words of who is signed in': long('signed in as '),
+      "a link's password that never ends": `a://b:${long('c')}`,
+      'many links with a password and no host': long('a://:b'),
+      'many emails written as in a URL with no domain': long('a%40'),
     };
   };
   // Read whole, with no cut, as in an event a text is read up to the length it is cut to

@@ -390,6 +390,14 @@ for (const [text, expected] of [
   ['Declined: wrong pin 1234 entered', 'Declined: wrong pin [Filtered]'],
   ['SMS failed: cell 0412 345 678', 'SMS failed: cell [Filtered]'],
   ['Payout failed: acct 12 3456', 'Payout failed: acct [Filtered]'],
+  ['SMS failed: phone (02) 9876 5432, retrying', 'SMS failed: phone [Filtered]'],
+  // Or glued to the word, with or without a "-", "_" or "#"
+  ['SMS failed: phone0412345678', 'SMS failed: phone[Filtered]'],
+  ['SMS failed: Mobile+61412345678 then', 'SMS failed: Mobile[Filtered]'],
+  ['Declined: pin1234 entered', 'Declined: pin[Filtered]'],
+  ['Payout failed: account_12 3456 7890', 'Payout failed: account_[Filtered]'],
+  ['Payout failed: acct#12345678', 'Payout failed: acct#[Filtered]'],
+  ['SMS failed: phoneNo0412345678', 'SMS failed: phoneNo[Filtered]'],
   // Words whose last is a key are read as each of them too, so a phone word among them counts
   ['SMS failed: phone name 0412 345 678', 'SMS failed: phone name [Filtered]'],
   // A number after any other word is kept, as one after a key that is no one's data
@@ -398,8 +406,34 @@ for (const [text, expected] of [
   ['Render failed: phoneModel 7', 'Render failed: phoneModel 7'],
   ['Upgrade failed: Account type 2', 'Upgrade failed: Account type 2'],
   ['Login failed: password 3 times', 'Login failed: password 3 times'],
+  ['Render failed: iPhone15 Pro', 'Render failed: iPhone15 Pro'],
+  ['Render failed: iPhone123 Pro', 'Render failed: iPhone123 Pro'],
 ]) {
   test(`"${text}" is filtered from a number after a phone, account or PIN word`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
+// A phone number anywhere in text, with no key before it: a + or a 0 and 8 to 12 more digits, or an
+// area code in brackets and 8 more, in groups or not
+for (const [text, expected] of [
+  ['Call guest on 0412 345 678 now', 'Call guest on [phone] now'],
+  ['Call guest on 0412345678', 'Call guest on [phone]'],
+  ['Call guest on +61 412 345 678', 'Call guest on [phone]'],
+  ['Call guest on +61-412-345-678', 'Call guest on [phone]'],
+  ['Call guest on +441234567890', 'Call guest on [phone]'],
+  ['Reach Jane on (02) 9876 5432 today', 'Reach Jane on [phone] today'],
+  ['Reach Jane on 02 9876 5432', 'Reach Jane on [phone]'],
+  // Digits that are no phone number are kept: too few, part of a longer number or a word
+  ['Retry 2 of game=g-42 at 1732870000001 (status: 503)', 'Retry 2 of game=g-42 at 1732870000001 (status: 503)'],
+  ['Bottle 0412 345', 'Bottle 0412 345'],
+  ['Order 1234567890 shipped', 'Order 1234567890 shipped'],
+  ['Order 012345678901234 shipped', 'Order 012345678901234 shipped'],
+  ['Order +4412345678902 shipped', 'Order +4412345678902 shipped'],
+  ['Build v0412345678', 'Build v0412345678'],
+  ['Took 0.412345678s', 'Took 0.412345678s'],
+]) {
+  test(`${JSON.stringify(text)} is scrubbed of the phone numbers in it`, () => {
     assert.equal(scrubbed(text), expected);
   });
 }
@@ -647,6 +681,8 @@ test('an object written under a personal key is filtered, with the rest of its l
 test('what scrubbing put in place of a value is left as it is, with nothing stray beside it', () => {
   assert.equal(scrubbed('Invite failed for email=jane@example.com'), 'Invite failed for email=[email]');
   assert.equal(scrubbed('401 with authorization: Bearer abc.def'), '401 with authorization: Bearer [Filtered]');
+  // As one scrub leaves a phone number, scrubbed again
+  assert.equal(scrubbed('SMS failed: mobile: [phone]'), 'SMS failed: mobile: [phone]');
 });
 
 test("a token of one word in a link is filtered up to the link's next parameter, and no further", () => {
@@ -780,6 +816,12 @@ test('scrubbing takes time in proportion to the text: twice as much text that de
       'many JSON paths with no separator': long('$.a '),
       'a key of many indexes with no separator': `names${long('[1]')}`,
       'a run of digits with no letter': long('1'),
+      'a run of zeros': long('0'),
+      'many short numbers that each start a phone number': long('+1 '),
+      'many area codes': long('(1) '),
+      'many short numbers glued to a phone word': long('phone1 '),
+      'a long number glued to a phone word': `phone${long('1')}`,
+      'many PINs glued to their word': long('pin1234\n'),
       'many words before a number that are not keys of a number': long('game 1 '),
       'many words of three before a number': long('a b c 1 '),
     };

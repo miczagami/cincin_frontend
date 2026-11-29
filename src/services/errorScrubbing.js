@@ -88,7 +88,7 @@ const KEY_WORD = String.raw`(?:\d+\.)?[\d-]*[A-Za-z_][\w-]*(?:\.[\w-]+|\[["']?[\
 // Any space but a line break
 const SPACE = String.raw`[^\S\r\n]`;
 const KEY = new RegExp(
-  String.raw`(?<![\w-]|[\w-]\.)(${KEY_WORD}(?:${SPACE}+${KEY_WORD}){0,2})(?:["']?\s*[=:]${SPACE}*["']?|(\.?${SPACE}+)(?=#?\+?\d))`,
+  String.raw`(?<![\w-]|[\w-]\.)(${KEY_WORD}(?:${SPACE}+${KEY_WORD}){0,2})(?:["']?\s*[=:]${SPACE}*["']?|(\.?${SPACE}+)(?=[#(]?\+?\d))`,
   'g',
 );
 // The rest of a line, and the break after it
@@ -100,7 +100,7 @@ const OPENERS = new Set([',', '[', '{', '(']);
 const QUERY_TOKEN = /[^\s&]*(?=&[\w.[\]-]+=)/y;
 // What scrubbing leaves in place of a value. Scrubbed again (an error can wrap a scrubbed message),
 // a value that is only a marker stays as it is.
-const MARKER = /^(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]$/;
+const MARKER = /^(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban|phone)\]$/;
 
 // The words a key written as words apart can end with ("Phone no:", "Secret key:")
 const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'word', 'date', 'day', 'id']);
@@ -191,6 +191,12 @@ const DATE = /\b(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|\d{1,2}[/.-]\d{1,2}[/.-]\d{4
 // 13 to 19 digits, in groups or not; replaced only when the Luhn check says it's a card number
 const CARD = /\b\d(?:[ -]?\d){12,18}\b/g;
 const IBAN = /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,3})?\b/g;
+// A + or a 0 and 8 to 12 more digits, or an area code in brackets and 8 to 12 more, in groups or
+// not, that is no part of a word or a longer number
+const PHONE = /(?<![\w+])(?:\+|\(\d{1,4}\)|0)(?:[ -]?\d){8,12}(?!\d)/g;
+// A number of four digits or more glued to a phone, PIN or account word ("phone0412345678",
+// "pin1234", "account_12 3456"), and the rest of its line
+const GLUED_NUMBER = /(?<=(?:phone|mobile|tel|cell|pin|account|acct)(?:no|num|number|nr)?[-_#]?)\+?\d(?:[ -]?\d){3}[^\r\n]*/gi;
 
 function passesLuhn(digits) {
   let sum = 0;
@@ -203,8 +209,9 @@ function passesLuhn(digits) {
 }
 
 /**
- * `text` with every email, token, date, card number and sensitive key=value replaced. The shapes
- * go first, so keys are read in text as a second scrub would read them.
+ * `text` with every email, token, date, card number, phone number and sensitive key=value
+ * replaced. The shapes a key can hold go first, so keys are read in text as a second scrub would
+ * read them; phone numbers go last, as the number after a phone word goes with the rest of its line.
  */
 function scrubText(text) {
   if (typeof text !== 'string') return text;
@@ -214,8 +221,9 @@ function scrubText(text) {
     .replace(EMAIL, '[email]')
     .replace(DATE, '[date]')
     .replace(CARD, (match) => (passesLuhn(match.replace(/\D/g, '')) ? '[card]' : match))
-    .replace(IBAN, '[iban]');
-  return scrubKeyValues(withShapesFiltered);
+    .replace(IBAN, '[iban]')
+    .replace(GLUED_NUMBER, FILTERED);
+  return scrubKeyValues(withShapesFiltered).replace(PHONE, '[phone]');
 }
 
 /** A URL without its query string or fragment, where tokens and Stripe session IDs travel. */

@@ -33,15 +33,24 @@ const NOT_SENSITIVE = new Set([
 ]);
 // Keys of tokens, whose values are one word: in a link, one is followed by the link's next parameter
 const TOKEN = /token|auth|cookie|session|signature|secret|otp|(?:code|key)$/;
+// Keys of numbers, which can be written straight after the key with no separator ("phone 0412 345 678")
+const NUMBER = /phone|mobile|cell|tel|account|acct|pin/;
 
 const normaliseKey = (key) => key.toLowerCase().replace(/[-_\s]/g, '');
 const isException = (normalised) => NOT_SENSITIVE.has(normalised) || NOT_SENSITIVE.has(`${normalised}s`)
   || (normalised.endsWith('s') && NOT_SENSITIVE.has(normalised.slice(0, -1)));
 
-/** Whether the value under each of `readings` (the ways a key can be read) is sensitive, and whether it is a token's. */
+/**
+ * Whether the value under each of `readings` (the ways a key can be read) is sensitive, and
+ * whether it is a token's or a number's.
+ */
 const classifyReadings = (readings) => {
   const sensitive = readings.map(normaliseKey).filter((key) => !isException(key) && SENSITIVE.test(key));
-  return { sensitive: sensitive.length > 0, token: sensitive.some((key) => TOKEN.test(key)) };
+  return {
+    sensitive: sensitive.length > 0,
+    token: sensitive.some((key) => TOKEN.test(key)),
+    number: sensitive.some((key) => NUMBER.test(key)),
+  };
 };
 // An index after a key's name: [], [1], ['1'], .1
 const INDEX = /\[[^\][]*\]|\.\d+/g;
@@ -67,11 +76,15 @@ const JWT = /(?<![\w-])(?=([\w-]*?)\beyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
 // one word or as two or three apart ("Phone number"), and what separates it from its value, with
-// any opening quote. A word can have a path or indexes after its name (user.name, names[1],
-// names.1, name[first]). Its words are read as writtenKeyReadings says. The separator stops at the
-// end of its line.
-const KEY_WORD = String.raw`[\w-]+(?:\.[\w-]+|\[["']?[\w.-]*["']?\])*`;
-const KEY = new RegExp(String.raw`(?<![\w.-])(${KEY_WORD}(?:[ \t]+${KEY_WORD}){0,2})["']?[ \t]*[=:][ \t]*["']?`, 'g');
+// any opening quote; or, after a key of a number, the space before a number (captured). A word
+// holds a letter, so is no part of a number, and can have a path or indexes after its name
+// (user.name, names[1], names.1, name[first]). Its words are read as writtenKeyReadings says. The
+// separator stops at the end of its line.
+const KEY_WORD = String.raw`[\d-]*[A-Za-z_][\w-]*(?:\.[\w-]+|\[["']?[\w.-]*["']?\])*`;
+const KEY = new RegExp(
+  String.raw`(?<![\w.-])(${KEY_WORD}(?:[ \t]+${KEY_WORD}){0,2})(?:["']?[ \t]*[=:][ \t]*["']?|(\.?[ \t]+)(?=#?\+?\d))`,
+  'g',
+);
 // The rest of a line, and the break after it
 const LINE = /[^\r\n]*/y;
 const LINE_BREAK = /\r\n?|\n/y;
@@ -147,7 +160,9 @@ function scrubKeyValues(text) {
   KEY.lastIndex = 0;
   for (let match = KEY.exec(text); match; match = KEY.exec(text)) {
     const kind = classifyReadings(writtenKeyReadings(match[1]));
-    if (!kind.sensitive) continue; // its value may hold keys of its own, as a URL does
+    const beforeNumber = match[2] !== undefined;
+    // A value of a key that isn't sensitive may hold keys of its own, as a URL does
+    if (!kind.sensitive || (beforeNumber && !kind.number)) continue;
     const start = KEY.lastIndex;
     const end = valueEnd(text, start, kind);
     MARKER.lastIndex = start;

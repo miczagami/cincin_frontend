@@ -297,6 +297,28 @@ for (const [text, expected] of [
   });
 }
 
+// A number written straight after a phone, mobile, cell, tel, account or PIN word, with no
+// separator, is filtered from the number to the end of its line
+for (const [text, expected] of [
+  ['SMS failed: phone 0412 345 678', 'SMS failed: phone [Filtered]'],
+  ['SMS failed to mobile +61 412 345 678, retrying', 'SMS failed to mobile [Filtered]'],
+  ['SMS failed: Phone no 0412 345 678', 'SMS failed: Phone no [Filtered]'],
+  ['SMS failed: Phone no. 0412 345 678', 'SMS failed: Phone no. [Filtered]'],
+  ['SMS failed: homeTel 0412 345 678', 'SMS failed: homeTel [Filtered]'],
+  ['Payout failed: account 12 3456 7890', 'Payout failed: account [Filtered]'],
+  ['Payout failed: account #12 3456', 'Payout failed: account [Filtered]'],
+  ['Declined: wrong pin 1234 entered', 'Declined: wrong pin [Filtered]'],
+  // A number after any other word is kept, as one after a key that is no one's data
+  ['Retry 2 of game=g-42', 'Retry 2 of game=g-42'],
+  ['Checkout failed: card declined 3 times', 'Checkout failed: card declined 3 times'],
+  ['Render failed: phoneModel 7', 'Render failed: phoneModel 7'],
+  ['Upgrade failed: Account type 2', 'Upgrade failed: Account type 2'],
+]) {
+  test(`"${text}" is filtered from a number after a phone, account or PIN word`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
 // A key with an index or a path after it is read by its name and by what the index or path names
 for (const [text, expected] of [
   ['Join failed: guestPlayerNames[]=Jane Citizen&guestPlayerNames[]=Bob Smith', 'Join failed: guestPlayerNames[]=[Filtered]'],

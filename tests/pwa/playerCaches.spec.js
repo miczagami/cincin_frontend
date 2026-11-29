@@ -56,8 +56,9 @@ test("Settings' Clear cache empties every API cache the worker keeps", async ({ 
 
   await page.goto('/settings');
   await page.getByText('Clear cache', { exact: true }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Cache cleared.' })).toHaveCount(1);
 
-  await expect.poll(() => servedOffline(page, everything)).toEqual([]);
+  expect(await servedOffline(page, everything)).toEqual([]);
 });
 
 test('Clear cache also empties the bottles saved on the device for offline play', async ({ player: page }) => {

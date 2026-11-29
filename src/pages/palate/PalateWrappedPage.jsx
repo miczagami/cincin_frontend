@@ -5,15 +5,14 @@
  * 1080×1920, and shared as a PNG where the browser can share files, or as a link otherwise.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import usePalateStore from '../../context/palateStore';
 import { ScreenHeader, Button, Card, Spinner } from '../../components/ui';
 import { SHARE_URL } from '../../services/shareLinks';
 import { wrappedStats, wrappedHighlights } from '../../utils/wrappedSummary';
 import { wrappedCard, wrappedShareText } from '../../utils/shareCards';
-import { cardImage } from '../../utils/cardCanvas';
-import { shareImage } from '../../utils/shareImage';
+import { useCardImage } from '../../hooks/useCardImage';
 
 const HIGHLIGHT_TONES = { good: 'text-cin-green', bad: 'text-cin-red', plain: 'text-cin-cream' };
 
@@ -24,7 +23,6 @@ export default function PalateWrappedPage() {
     generateWrapped, clearError,
   } = usePalateStore();
 
-  const [cardBlob, setCardBlob] = useState(null);
   const [isSharing, setIsSharing] = useState(false);
   const [shareSuccess, setShareSuccess] = useState(null);
 
@@ -35,37 +33,28 @@ export default function PalateWrappedPage() {
   }, [generateWrapped]);
 
   // Draw the card when the month arrives, so a tap on Share has it ready
-  useEffect(() => {
-    if (!wrapped) return undefined;
-    let cancelled = false;
-    setCardBlob(null);
-    cardImage(wrappedCard(wrapped))
-      .then((blob) => { if (!cancelled) setCardBlob(blob); })
-      .catch((err) => console.error('Wrapped card failed:', err));
-    return () => { cancelled = true; };
-  }, [wrapped]);
+  const card = useMemo(() => (wrapped ? wrappedCard(wrapped) : null), [wrapped]);
+  const { ready: cardReady, share } = useCardImage(card);
 
   const handleShare = useCallback(async () => {
-    if (!cardBlob || !wrapped) return;
+    if (!cardReady || !wrapped) return;
     setIsSharing(true);
     setShareSuccess(null);
     try {
-      const outcome = await shareImage({
-        blob: cardBlob,
+      const outcome = await share({
         fileName: 'cincin-palate-wrapped.png',
         title: 'My CinCin Palate DNA',
         text: wrappedShareText(wrapped),
         link: SHARE_URL,
       });
-      if (outcome === 'image' || outcome === 'link') setShareSuccess('shared');
-      if (outcome === 'copied') setShareSuccess('copied');
+      if (outcome === 'shared' || outcome === 'copied') setShareSuccess(outcome);
     } catch (err) {
       console.error('Share failed:', err);
       setShareSuccess('error');
     } finally {
       setIsSharing(false);
     }
-  }, [cardBlob, wrapped]);
+  }, [cardReady, share, wrapped]);
 
   // ── Copy link fallback ──
   const handleCopyLink = useCallback(() => {
@@ -149,7 +138,7 @@ export default function PalateWrappedPage() {
       <div className="mt-6 space-y-3">
         <Button
           onClick={handleShare}
-          disabled={isSharing || !cardBlob}
+          disabled={isSharing || !cardReady}
         >
           {isSharing ? 'Preparing...' : 'Share as Image'}
         </Button>

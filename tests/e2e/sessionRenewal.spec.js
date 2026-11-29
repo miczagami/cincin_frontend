@@ -34,6 +34,26 @@ test('a renewal whose answer is slow to arrive keeps the player signed in', asyn
   expect(renewed.status()).toBe(200);
 });
 
+test('a renewal slow to answer as the app starts keeps the player signed in', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const page = await signIn(browser, 'host@test.com');
+  await openProfile(page);
+  // The server renews the session at once; its answer reaches the app 20s later
+  await page.route('**/api/auth/refresh', async (route) => {
+    const response = await route.fetch();
+    await new Promise((resolve) => setTimeout(resolve, 20_000));
+    await route.fulfill({ response });
+  }, { times: 1 });
+
+  await expireAccessToken(page);
+  // The app calls the API (/users/me) as it starts
+  await page.reload();
+
+  await expect(page.getByRole('button', { name: 'Edit Profile' })).toBeVisible({ timeout: 30_000 });
+  const renewed = await page.request.post('/api/auth/refresh', { data: { refreshToken: (await deviceTokens(page))[1] } });
+  expect(renewed.status()).toBe(200);
+});
+
 test('a renewal that answers after Log Out has finished leaves no tokens on the device', async ({ browser }) => {
   test.setTimeout(90_000);
   const page = await signIn(browser, 'host@test.com');

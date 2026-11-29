@@ -47,11 +47,10 @@ let refreshInFlight = null;
 class SessionRefused extends Error {
   constructor(message, refreshToken) {
     super(message);
-    this.refreshToken = refreshToken;
+    // Whether the refused session was still the one on this device (not ended, nor another
+    // player's since). Settled as the refusal arrives, so every call that shared it reads the same
+    this.onDevice = sessionStorage.getItem('cin_refresh_token') === refreshToken;
   }
-
-  /** Whether the refused session is still the one on this device (not ended, nor another player's since). */
-  get onDevice() { return sessionStorage.getItem('cin_refresh_token') === this.refreshToken; }
 }
 
 function refreshSession() {
@@ -111,8 +110,9 @@ api.interceptors.response.use(
       original._retry = true;
       try {
         // A call waits the usual time for the renewal. The logout waits for it to the end, so that
-        // it can still end the renewed session on the server (Log Out itself doesn't wait for it)
-        const { accessToken, onDevice } = await (LOGOUT.test(original.url || '') ? refreshSession() : Promise.race([
+        // it can still end the renewed session on the server (Log Out itself doesn't wait for it),
+        // and so does a call that asks to (waitsOutRenewal): giving up on it would sign the player out
+        const { accessToken, onDevice } = await (LOGOUT.test(original.url || '') || original.waitsOutRenewal ? refreshSession() : Promise.race([
           refreshSession(),
           new Promise((_, reject) => setTimeout(() => reject(new Error('Session renewal is taking too long')), API_TIMEOUT_MS)),
         ]));
@@ -168,7 +168,7 @@ export const auth = {
   refresh: (data) => api.post('/auth/refresh', data),
   logout: () => api.post('/auth/logout'),
   /** Current user's profile (backend serves this at /users/me) */
-  me: () => api.get('/users/me'),
+  me: (config) => api.get('/users/me', config),
   forgotPassword: (email) => api.post('/auth/password-reset/request', { email }),
   resetPassword: ({ token, newPassword }) => api.post('/auth/password-reset', { token, newPassword }),
   changePassword: ({ currentPassword, newPassword }) =>

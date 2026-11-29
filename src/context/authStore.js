@@ -32,7 +32,8 @@ const useAuthStore = create((set, get) => ({
     // Before the profile call: a tab starting signed out meanwhile must leave this player's caches alone
     holdPlayerCaches();
     try {
-      const user = await authApi.me();
+      // Its failure signs the player out, so it waits out a renewal the server may be slow to answer
+      const user = await authApi.me({ waitsOutRenewal: true });
       set({ user, token, isAuthenticated: true, ageVerified: user.ageVerified || false, isLoading: false });
     } catch {
       // Signed out on this device, so the player's cached API responses go with the tokens

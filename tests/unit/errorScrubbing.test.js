@@ -225,7 +225,8 @@ for (const [text, expected] of [
   ['Join failed: the name was Jane Citizen', 'Join failed: the name was [Filtered]'],
   ['Join failed: Name Is Jane Citizen', 'Join failed: Name Is [Filtered]'],
   ['Refresh failed: token on abc123', 'Refresh failed: token on [Filtered]'],
-  ['Join failed: guest name on the list was Jane Citizen', 'Join failed: guest name on the list was [Filtered]'],
+  // The first separator word goes with the key, the rest with the value
+  ['Join failed: guest name on the list was Jane Citizen', 'Join failed: guest name on [Filtered]'],
   // As part of a word, it is no separator
   ['Login failed: password isolated', 'Login failed: password isolated'],
   // After a key that is no one's data, the rest is read for keys
@@ -608,6 +609,49 @@ for (const text of [
 ]) {
   test(`"${text}" is kept as it is, as no key of personal data`, () => {
     assert.equal(scrubbed(text), text);
+  });
+}
+
+// More separators between a key and its value: a fullwidth colon, a dash, a bar, a tilde, the end
+// of an XML element's tag, the words are, were, set to, changed to and updated to, and a
+// separator word at the end of its line, whose value is on the next
+for (const [text, expected] of [
+  ['name：Jane Citizen', 'name：[Filtered]'],
+  ['name — Jane Citizen', 'name — [Filtered]'],
+  ['name – Jane Citizen', 'name – [Filtered]'],
+  ['displayName—Jane Citizen', 'displayName—[Filtered]'],
+  ['name - Jane Citizen', 'name - [Filtered]'],
+  ['name | Jane Citizen', 'name | [Filtered]'],
+  ['name ~ Jane Citizen', 'name ~ [Filtered]'],
+  ['<password>hunter2</password>', '<password>[Filtered]'],
+  ['<displayName>Jane Citizen</displayName>', '<displayName>[Filtered]'],
+  ['Names are Jane Citizen and Bob Smith', 'Names are [Filtered]'],
+  ['Names were Jane Citizen, Bob Smith', 'Names were [Filtered]'],
+  ['Display name set to Jane Citizen', 'Display name set to [Filtered]'],
+  ['Name changed to Jane Citizen', 'Name changed to [Filtered]'],
+  ['Guest name updated to "Jane Citizen"', 'Guest name updated to "[Filtered]'],
+  ['Your password is\nhunter2', 'Your password is[Filtered]'],
+  // The first separator word goes with the key, so a second scrub reads the key as the first did
+  ['Phone on record 0412 345 678', 'Phone on [Filtered]'],
+  ['Phone on file 0412 345 678', 'Phone on [Filtered]'],
+  ['pin on card 1234', 'pin on [Filtered]'],
+  // Keys of a plural in brackets, a star, a number or a key in round brackets
+  ['Guest name(s): Jane Citizen, Bob Smith', 'Guest name(s): [Filtered]'],
+  ['Name*: Jane Citizen', 'Name*: [Filtered]'],
+  ['Name #2: Jane Citizen', 'Name #2: [Filtered]'],
+  ['Guest name 2: Jane Citizen', 'Guest name 2: [Filtered]'],
+  ['(name): Jane Citizen', '(name): [Filtered]'],
+  // Quotes written as in HTML, a JavaScript string or a URL, and separators written as in a URL twice
+  ['&quot;displayName&quot;:&quot;Jane Citizen&quot;', '&quot;displayName&quot;:&quot;[Filtered]'],
+  ['&#34;displayName&#34;:&#34;Jane Citizen&#34;', '&#34;displayName&#34;:&#34;[Filtered]'],
+  ['{\\u0022displayName\\u0022:\\u0022Jane Citizen\\u0022}', '{\\u0022displayName\\u0022:\\u0022[Filtered]'],
+  ['GET /api/x?data=%7B%22displayName%22%3A%22Jane%20Citizen%22%7D', 'GET /api/x?data=%7B%22displayName%22%3A%22[Filtered]'],
+  ['data=%7B%22password%22%3A%22hunter2%22%7D', 'data=%7B%22password%22%3A%22[Filtered]'],
+  ['%22name%22%3A%22Jane%20Citizen%22', '%22name%22%3A%22[Filtered]'],
+  ['name%253DJane', 'name%253D[Filtered]'],
+]) {
+  test(`"${text}" is filtered after its separator`, () => {
+    assert.equal(scrubbed(text), expected);
   });
 }
 
@@ -1285,6 +1329,21 @@ test('scrubbing takes time in proportion to the text: twice as much text that de
       "a link's password that never ends": `a://b:${long('c')}`,
       'many links with a password and no host': long('a://:b'),
       'many emails written as in a URL with no domain': long('a%40'),
+      // Separators and keys as written in more places
+      'many keys before a dash with spaces around it': long('name - '),
+      'many words before a bar': long('a | '),
+      'many keys of a numbered name with no separator': long('Name #2 '),
+      'many words each before a number': long('a 1 '),
+      'many words after a quote written as in a URL': long('%22a'),
+      'many words after a quote written as in HTML': long('&quot;a'),
+      'many words after a quote written as in a JavaScript string': long('\\u0022a'),
+      'many words after a bracket written as in a URL': long('%5Ba'),
+      'many words before a set with no to': long('a set '),
+      'many keys changed to nothing': long('Name changed '),
+      'many plural keys with no separator': long('name(s)'),
+      'many words with a star': long('a*'),
+      'many words before the end of a tag': long('a>'),
+      'many words before a separator word at the end of a line': long('a is\n'),
     };
   };
   // Read whole, with no cut, as in an event a text is read up to the length it is cut to

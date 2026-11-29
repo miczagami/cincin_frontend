@@ -138,14 +138,33 @@ const SIGNED_IN = /\b((?:signed|logged)[^\S\r\n]+in[^\S\r\n]+as[^\S\r\n]+)[^\r\n
 const SPACE = String.raw`[^\S\r\n]`;
 // An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D, as in a URL
 const KEY_INDEX = String.raw`(?:\[|%5[Bb])${SPACE}*(?:(?:"[^"\r\n\]]*"|'[^'\r\n\]]*'|[\w.-]+)${SPACE}*)?(?:\]|%5[Dd])`;
-const KEY_WORD = String.raw`(?:\d*\.?${KEY_INDEX})*\.?(?:\d+\.)?(?:[Aa]\/[Cc]|[\d-]*[A-Za-z_][\w-]*)(?:\.?${KEY_INDEX}|\.[\w-]+)*\]?`;
-// A quote, a backtick or either escaped once or more (JSON written in a string: {\"name\":\"Jane\"})
-const QUOTE = String.raw`(?:\\*["'\`])?`;
-// The words that separate a key from its value as a separator does ("password was hunter2")
-const WORD_SEPARATOR = String.raw`(?:[Ii][Ss]|[Ww][Aa][Ss]|[Oo][Nn])`;
-const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)`;
+const KEY_WORD = String.raw`(?:\d*\.?${KEY_INDEX})*\.?(?:\d+\.)?(?:[Aa]\/[Cc]|[\d-]*[A-Za-z_][\w-]*)(?:\.?${KEY_INDEX}|\.[\w-]+)*(?:\]|%5[Dd])?(?:\(s\)|\*|\))?`;
+// A quote, a backtick or either escaped once or more (JSON written in a string: {\"name\":\"Jane\"}),
+// or a quote written as in HTML (&quot;, &#34;), a JavaScript string (\u0022) or a URL (%22)
+const QUOTE = String.raw`(?:\\*["'\`]|&quot;|&apos;|&#3[49];|\\u002[27]|%2[27])?`;
+/** `word` matched in any case. */
+const anyCase = (word) => word.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`);
+// The words that separate a key from its value as a separator does ("password was hunter2", "Name
+// changed to Jane"), at the end of a line too, when the value is on the next
+const WORD_SEPARATOR = String.raw`(?:${['is', 'was', 'on', 'are', 'were'].map(anyCase).join('|')}|(?:${['set', 'changed', 'updated'].map(anyCase).join('|')})${SPACE}+${anyCase('to')})`;
+// After the first, a word of a key can be one in round brackets with no separator or digit in it
+// ("Password (old)"), or a number of one or two digits ("Guest name 2", "Name #2")
+const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)|#?\d{1,2}`;
+// What separates a key from its value: =, :, =>, ->, a fullwidth colon, a dash, the end of an XML
+// element's tag, %3D or %3A (written as in a URL once or twice), with any quotes; a -, | or ~ with
+// spaces around it; a separator word; or, after a key of a number, the space before a number that
+// is no word of the key (captured)
+const SEPARATOR = [
+  String.raw`${QUOTE}\s*(?:=>|->|[=:\uff1a>\u2013\u2014]|%(?:25)?3[AaDd])${SPACE}*${QUOTE}`,
+  String.raw`${SPACE}+[-|~]${SPACE}+${QUOTE}`,
+  String.raw`${SPACE}+${WORD_SEPARATOR}(?:${SPACE}+${QUOTE}|(?=[\r\n]|$))`,
+  String.raw`(\.?${SPACE}+)(?=[#(]?\+?\d|\[phone\])(?!#?\d{1,2}${SPACE}*[:=])`,
+].join('|');
+// A key starts after no word, or after a quote written as in a URL or a JavaScript string, or an
+// opening square bracket written as in a URL. Its words are read up to the first separator, so a
+// second scrub reads the key the first read ("Phone on record [Filtered]" is read as "Phone on").
 const KEY = new RegExp(
-  String.raw`(?<![\w\]-]|[\w\]-]\.|%(?=5[BbDd]))(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4})(?:${QUOTE}\s*(?:=>|->|[=:]|%3[AaDd])${SPACE}*${QUOTE}|${SPACE}+${WORD_SEPARATOR}${SPACE}+|(\.?${SPACE}+)(?=[#(]?\+?\d|\[phone\]))`,
+  String.raw`(?<![\w\]-](?<!%2[27]|\\u002[27]|%5[Bb])|[\w\]-]\.|%(?=5[BbDd]|2[27]))(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${SEPARATOR})`,
   'g',
 );
 // The rest of a line

@@ -226,3 +226,23 @@ test("season results opened while the app still holds another club never name th
   letThrough();
   await expect(page.getByText(new RegExp(`${club.name}.*Harvest Season`))).toBeVisible();
 });
+
+/** React's warnings that a component passed a prop the DOM doesn't know, logged from now on. */
+function unknownPropWarnings(page) {
+  const warnings = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && msg.text().includes('does not recognize the')) warnings.push(msg.text());
+  });
+  return warnings;
+}
+
+test("a rolling club's screen, opened by its admin, logs no unknown-prop warning", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const club = await api(page, 'POST', '/clubs', { name: `Rolling Club ${Date.now()}`, seasonType: 'ROLLING' });
+  const warnings = unknownPropWarnings(page);
+
+  await page.goto(`/clubs/${club.id}`);
+
+  await expect(page.getByRole('button', { name: 'End Season & See Results' })).toBeVisible();
+  expect(warnings).toEqual([]);
+});

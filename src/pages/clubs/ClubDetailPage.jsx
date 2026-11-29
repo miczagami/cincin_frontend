@@ -307,7 +307,6 @@ export default function ClubDetailPage() {
       {isAdmin && currentSeason?.seasonType === 'ROLLING' && (
         <Button
           variant="outline"
-          fullWidth
           onClick={() => navigate(`/clubs/${clubId}/season-end`)}
           className="mt-4"
         >

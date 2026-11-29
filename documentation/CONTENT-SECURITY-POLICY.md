@@ -70,10 +70,14 @@ by hand for #41, as was a multi-device game over `wss://`.
 
 There is no reporting endpoint yet, so reports only appear in each player's browser console.
 Search it for `Content Security Policy`: Chromium logs each report as "… violates the following
-Content Security Policy directive … The policy is report-only …". When Sentry is added (cincin_frontend#43), point the policy at
-Sentry's security endpoint with `report-uri`, and `report-to` alongside it, so reports reach the
-team. Then leave it in report-only mode long enough to see real players' reports: at least a few
-weeks after launch.
+Content Security Policy directive … The policy is report-only …".
+
+Sentry is in the app (cincin_frontend#43), but the policy doesn't report to it yet, on purpose:
+every report a browser sends would count against the Sentry free plan's monthly event quota,
+which the app's errors need. Sending reports there is a follow-up step, for when the quota has
+room for them: point the policy at the `cincin-app` project's security endpoint with `report-uri`, and
+`report-to` alongside it, so reports reach the team. Then leave it in report-only mode long enough
+to see real players' reports: at least a few weeks after launch.
 
 ## Moving to enforcing mode
 

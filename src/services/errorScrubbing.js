@@ -12,22 +12,70 @@
 
 const FILTERED = '[Filtered]';
 
-// Keys whose values are personal or secret, compared lower-case with -, _ and spaces removed
-const SENSITIVE_KEY = new RegExp([
-  'e?mail', 'token', 'secret', 'passw', 'authoriz', 'cookie', 'session', 'signature', 'apikey',
+// Keys whose values are personal or secret, compared lower-case with -, _ and spaces removed.
+// Personal data first: written bare in text, its values can hold spaces.
+const PERSONAL_KEYS = [
   '^name$', 'firstname', 'lastname', 'fullname', 'displayname', 'givenname', 'familyname', 'surname', 'nickname', 'username',
   '^dob', 'dateofbirth', 'birth', 'phone', 'address',
+];
+const SECRET_KEYS = [
+  'e?mail', 'token', 'secret', 'passw', 'authoriz', 'cookie', 'session', 'signature', 'apikey',
   '^card', 'cardnumber', 'ccnum', '^pan$', 'cvc', 'cvv', 'expiry', 'iban', 'accountnumber',
-].join('|'));
+];
+const PERSONAL_KEY = new RegExp(PERSONAL_KEYS.join('|'));
+const SENSITIVE_KEY = new RegExp([...PERSONAL_KEYS, ...SECRET_KEYS].join('|'));
 
-const isSensitiveKey = (key) => SENSITIVE_KEY.test(key.toLowerCase().replace(/[-_\s]/g, ''));
+const normaliseKey = (key) => key.toLowerCase().replace(/[-_\s]/g, '');
+const isSensitiveKey = (key) => SENSITIVE_KEY.test(normaliseKey(key));
+const isPersonalKey = (key) => PERSONAL_KEY.test(normaliseKey(key));
 
-const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
-const JWT = /\beyJ[\w-]+\.[\w-]+(?:\.[\w-]*)?/g;
+// Each pattern starts a match only where its text can start (after a character that couldn't be
+// part of it), so a long run of the characters it reads is read once, not once from each position
+// in it: the browser scrubs on the main thread.
+const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+// The first part stops before a "-eyJ", where the next token can start
+const JWT = /\beyJ(?:\w|-(?!eyJ))+\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
-// key=value and "key": "value", as in query strings, logged objects and JSON
-// (a value stops at ? and #, so a URL's query string is read as key=value pairs of its own)
-const KEY_VALUE = /([A-Za-z][\w-]*)(["']?\s*[=:]\s*["']?)([^"'&?#\s,;)}\]]+)/g;
+// key=value and "key": "value", as in query strings, logged objects and JSON: a key and what
+// separates it from its value
+const KEY = /(?<![\w-])([\w-]+)(["']?\s*[=:]\s*)/g;
+// A quoted value runs to its closing quote (an escaped one doesn't close it)
+const QUOTED = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
+// A bare secret is one word. It stops at ? and #, so a URL's query string is read as key=value
+// pairs of its own.
+const SECRET_VALUE = new RegExp(`${QUOTED}|[^"'&?#\\s,;)}\\]]+`, 'y');
+// A bare name or date of birth can hold spaces ("name=Jane Citizen"), so it runs on to a delimiter
+// that plainly ends a value, or the end of the line: the rest of a sentence may go with it, but
+// never a surname. An object under a personal key ("address": {...}) goes whole, with one level of
+// objects inside it; one never closed runs to the end of the text.
+const OBJECT = String.raw`\{(?:[^{}]|\{[^{}]*\})*\}?`;
+const PERSONAL_VALUE = new RegExp(`${QUOTED}|${OBJECT}|[^&,;})\\n]+`, 'y');
+// What scrubbing leaves in place of a value. Scrubbed again (an error can wrap a scrubbed message),
+// a marker after a key stays as it is.
+const MARKER = /(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]/iy;
+const quotedAs = (value, replacement) => (/^["']/.test(value) ? `${value[0]}${replacement}${value[0]}` : replacement);
+
+/** `text` with the value of each sensitive key filtered. */
+function scrubKeyValues(text) {
+  let out = '';
+  let copied = 0; // how much of `text` is in `out`
+  KEY.lastIndex = 0;
+  for (let match = KEY.exec(text); match; match = KEY.exec(text)) {
+    const [, key] = match;
+    if (!isSensitiveKey(key)) continue; // its value may hold keys of its own, as a URL does
+    MARKER.lastIndex = KEY.lastIndex;
+    if (MARKER.test(text)) continue;
+    const valuePattern = isPersonalKey(key) ? PERSONAL_VALUE : SECRET_VALUE;
+    valuePattern.lastIndex = KEY.lastIndex;
+    const value = valuePattern.exec(text)?.[0];
+    if (!value) continue;
+    out += text.slice(copied, KEY.lastIndex) + quotedAs(value, FILTERED);
+    copied = KEY.lastIndex + value.length;
+    KEY.lastIndex = copied;
+  }
+  return out + text.slice(copied);
+}
+
 // 1990-04-12 (with or without a time), 12/04/1990, 12.4.1990, 12-04-1990
 const DATE = /\b(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})\b/g;
 // 13 to 19 digits, in groups or not; replaced only when the Luhn check says it's a card number
@@ -47,11 +95,11 @@ function passesLuhn(digits) {
 /** `text` with every email, token, date, card number and sensitive key=value replaced. */
 function scrubText(text) {
   if (typeof text !== 'string') return text;
-  return text
+  const shaped = text
     .replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`)
     .replace(JWT, FILTERED)
-    .replace(EMAIL, '[email]')
-    .replace(KEY_VALUE, (match, key, separator) => (isSensitiveKey(key) ? `${key}${separator}${FILTERED}` : match))
+    .replace(EMAIL, '[email]');
+  return scrubKeyValues(shaped)
     .replace(DATE, '[date]')
     .replace(CARD, (match) => (passesLuhn(match.replace(/\D/g, '')) ? '[card]' : match))
     .replace(IBAN, '[iban]');
@@ -59,7 +107,7 @@ function scrubText(text) {
 
 /** A URL without its query string or fragment, where tokens and Stripe session IDs travel. */
 function scrubUrl(url) {
-  return typeof url === 'string' ? scrubText(url.replace(/[?#].*$/, '')) : url;
+  return typeof url === 'string' ? scrubText(url.replace(/[?#][\s\S]*$/, '')) : url;
 }
 
 /** `value` with sensitive keys filtered and every string scrubbed, at any depth. */

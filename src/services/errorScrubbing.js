@@ -21,10 +21,10 @@ const PERSONAL_KEYS = [
 const PAYMENT_KEYS = ['^card', 'cardnumber', 'ccnum', '^pan$', 'cvc', 'cvv', 'expiry', 'iban', 'accountnumber', 'bsb', 'sortcode', 'routingnumber'];
 const PASSWORD_KEYS = ['passw', 'secret'];
 // Tokens and the like: one word
-const SECRET_KEYS = ['e?mail', 'token', 'authoriz', 'cookie', 'session', 'signature', 'apikey'];
+const TOKEN_KEYS = ['e?mail', 'token', 'authoriz', 'cookie', 'session', 'signature', 'apikey'];
 const SPACED_VALUE_KEYS = [...PERSONAL_KEYS, ...PAYMENT_KEYS, ...PASSWORD_KEYS];
 const SPACED_VALUE_KEY = new RegExp(SPACED_VALUE_KEYS.join('|'));
-const SENSITIVE_KEY = new RegExp([...SPACED_VALUE_KEYS, ...SECRET_KEYS].join('|'));
+const SENSITIVE_KEY = new RegExp([...SPACED_VALUE_KEYS, ...TOKEN_KEYS].join('|'));
 
 const normaliseKey = (key) => key.toLowerCase().replace(/[-_\s]/g, '');
 const isSensitiveKey = (key) => SENSITIVE_KEY.test(normaliseKey(key));
@@ -43,14 +43,14 @@ const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 const KEY = /(?<![\w-])([\w-]+)(["']?\s*[=:]\s*)/g;
 // A quoted value runs to its closing quote (an escaped one doesn't close it)
 const QUOTED = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
-// A bare secret is one word. It stops at ? and #, so a URL's query string is read as key=value
+// A bare token is one word. It stops at ? and #, so a URL's query string is read as key=value
 // pairs of its own.
-const SECRET_VALUE = new RegExp(`${QUOTED}|[^"'&?#\\s,;)}\\]]+`, 'y');
-// A bare name, date of birth or card number can hold spaces ("name=Jane Citizen"), so it runs on to
-// a delimiter that plainly ends a value, or the end of the line: the rest of a sentence may go with
-// it, but never a surname or the rest of a card number. An object under such a key
-// ("address": {...}) goes whole, with one level of objects inside it; one never closed runs to the
-// end of the text.
+const TOKEN_VALUE = new RegExp(`${QUOTED}|[^"'&?#\\s,;)}\\]]+`, 'y');
+// A bare name, date of birth, card number or password can hold spaces ("name=Jane Citizen"), so
+// it runs on to a delimiter that plainly ends a value, or the end of the line: the rest of a
+// sentence may go with it, but never a surname or the rest of a card number. An object under such
+// a key ("address": {...}) goes whole, with one level of objects inside it; one never closed runs
+// to the end of the text.
 const OBJECT = String.raw`\{(?:[^{}]|\{[^{}]*\})*\}?`;
 const SPACED_VALUE = new RegExp(`${QUOTED}|${OBJECT}|[^&,;})\\n]+`, 'y');
 // What scrubbing leaves in place of a value. Scrubbed again (an error can wrap a scrubbed message),
@@ -68,7 +68,7 @@ function scrubKeyValues(text) {
     if (!isSensitiveKey(key)) continue; // its value may hold keys of its own, as a URL does
     MARKER.lastIndex = KEY.lastIndex;
     if (MARKER.test(text)) continue;
-    const valuePattern = hasSpacedValue(key) ? SPACED_VALUE : SECRET_VALUE;
+    const valuePattern = hasSpacedValue(key) ? SPACED_VALUE : TOKEN_VALUE;
     valuePattern.lastIndex = KEY.lastIndex;
     const value = valuePattern.exec(text)?.[0];
     if (!value) continue;

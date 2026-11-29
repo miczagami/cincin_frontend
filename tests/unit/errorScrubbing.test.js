@@ -114,6 +114,13 @@ for (const [shape, text, expected] of [
   });
 }
 
+test('addresses joined into one run are filtered whole, the last as well as the first', () => {
+  for (const joiner of ['+', '-', '_', '%', '.']) {
+    assert.equal(scrubbed(`Invite failed for jane@x.com${joiner}bob@y.com today`), 'Invite failed for [email] today', joiner);
+  }
+  assert.equal(scrubbed('Invite failed for a@x.com+b@y.org+c@z.net, d@w.io'), 'Invite failed for [email], [email]');
+});
+
 test('a token is one word: what follows it is left', () => {
   assert.equal(scrubbed('Refresh failed (token=abc123 expired)'), 'Refresh failed (token=[Filtered] expired)');
 });
@@ -149,6 +156,7 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
   assert.deepEqual(scrubEvent(once), once);
   const message = 'Sign-up failed (email=jane@example.com, name=Jane Citizen, token=abc) {"displayName":"Jane Citizen"} authorization: Bearer abc.def';
   assert.equal(scrubbed(scrubbed(message)), scrubbed(message));
+  assert.equal(scrubbed(scrubbed('Invite failed for jane@x.com+bob@y.com')), 'Invite failed for [email]');
   const payment = 'Payout failed (iban=DE89 3704 0044 0532 0130 00, password=hunter2 hunter3) cardNumber=4242 4242 4242 4242 end';
   assert.equal(scrubbed(scrubbed(payment)), scrubbed(payment));
 });
@@ -167,6 +175,8 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'a query string that never ends': `${long('?')}\nx`,
     'a bare card number that never ends': `cardNumber=${long('4242 ')}`,
     'digits in groups that never end': long('4242 '),
+    'many joined addresses': long('jane@x.com+'),
+    'joined addresses with no domain after the first': `jane@x.com${long('+a@')}`,
   };
   for (const [name, text] of Object.entries(texts)) {
     const started = performance.now();

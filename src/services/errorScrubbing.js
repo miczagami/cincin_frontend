@@ -34,7 +34,10 @@ const hasSpacedValue = (key) => SPACED_VALUE_KEY.test(normaliseKey(key));
 // Each pattern starts a match only where its text can start (after a character that couldn't be
 // part of it), so a long run of the characters it reads is read once, not once from each position
 // in it: the browser scrubs on the main thread.
-const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+// An address joined on to the one before ("jane@x.com+bob@y.com") can't start a match of its own,
+// as the lookbehind reads the text as it was, so a match runs on to the end of the run, up to its
+// last ".tld". That tail can't fail, so it reads the run once.
+const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9._%+@-]*\.[A-Z]{2,})?/gi;
 // The first part stops before a "-eyJ", where the next token can start
 const JWT = /\beyJ(?:\w|-(?!eyJ))+\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;

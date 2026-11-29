@@ -135,14 +135,18 @@ const STRUCTURED = `${QUOTED}|${ARRAY}|${OBJECT}`;
 // word, so a one-time code written as a card's digits goes whole, as the card would.
 const TOKEN_CHAR = String.raw`[^"'&?#\s,;)}\]]`;
 const TOKEN_VALUE = new RegExp(`${STRUCTURED}|\\d+(?:[ -]\\d+)+${TOKEN_CHAR}*|${TOKEN_CHAR}+`, 'y');
+// A bare value of more than one word runs on to one of `ends` or the end of the line. A bracket
+// opened in it is closed in it ("Jane (JC) Citizen"), so what the bracket holds goes with it, and
+// no stray ) is left; one never closed runs to the end of the line.
+const bareRun = (ends) => String.raw`(?:[^${ends}()\n]|\([^()\n]*\)?)+`;
 // A bare name, date of birth, card number or password can hold spaces ("name=Jane Citizen"), so
-// it runs on to a delimiter that plainly ends a value, or the end of the line: the rest of a
-// sentence may go with it, but never a surname or the rest of a card number.
-const SPACED_VALUE = new RegExp(`${STRUCTURED}|[^&,;})\\n]+`, 'y');
+// it runs on to a delimiter that plainly ends a value: the rest of a sentence may go with it, but
+// never a surname or the rest of a card number.
+const SPACED_VALUE = new RegExp(`${STRUCTURED}|${bareRun('&,;}')}`, 'y');
 // Under a key of many values (one that ends in s: names, phones, an address), a bare list runs on
-// past its commas to a ), a ; or the end of the line, and quoted values one after another go
-// together, up to one that is a JSON key's ("names": "Jane", "game": ...).
-const LIST_VALUE = new RegExp(`(?:${QUOTED})(?:\\s*,\\s*(?:${QUOTED})(?!\\s*:))*|${ARRAY}|${OBJECT}|[^;)\\n]+`, 'y');
+// past its commas to a ) or a ;, and quoted values one after another go together, up to one that is
+// a JSON key's ("names": "Jane", "game": ...).
+const LIST_VALUE = new RegExp(`(?:${QUOTED})(?:\\s*,\\s*(?:${QUOTED})(?!\\s*:))*|${ARRAY}|${OBJECT}|${bareRun(';')}`, 'y');
 // What scrubbing leaves in place of a value. Scrubbed again (an error can wrap a scrubbed message),
 // a marker after a key stays as it is.
 const MARKER = /(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]/iy;

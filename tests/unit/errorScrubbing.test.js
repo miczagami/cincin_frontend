@@ -281,6 +281,21 @@ test("the guests' names a game is started with are filtered, every one", () => {
   assert.deepEqual(scrubEvent({ extra: { game: { guestPlayerNames: ['Jane Citizen', 'Guesty'], rounds: 3 } } }).extra, { game: { guestPlayerNames: '[Filtered]', rounds: 3 } });
 });
 
+// A bracket opened in a bare value is closed in it: what it holds goes with the value, and no
+// stray ) is left behind
+for (const [text, expected] of [
+  ['Login failed pin=1234 (attempt 2)', 'Login failed pin=[Filtered]'],
+  ['Join failed name=Jane (JC) Citizen, game=g-42', 'Join failed name=[Filtered], game=g-42'],
+  ['Join failed (name=Jane (JC) Citizen)', 'Join failed (name=[Filtered])'],
+  ['Join failed: guestPlayerNames=Jane (host), Bob Smith; retrying', 'Join failed: guestPlayerNames=[Filtered]; retrying'],
+  // One never closed runs to the end of its line, and no further
+  ['Login failed pin=1234 (attempt 2\nRetry 2 of game=g-42', 'Login failed pin=[Filtered]\nRetry 2 of game=g-42'],
+]) {
+  test(`"${text}" is filtered with the brackets in its value`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
 test("keys that only start with mobile keep their values, and each other's", () => {
   const text = 'Startup (mobileApp=v2 mobile_os=iOS cellular=4g)';
   assert.equal(scrubbed(text), text);
@@ -452,6 +467,9 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'many lists of names': long('names=a, b; '),
     'quoted names that never end': `names=${long('"a", ')}`,
     'quoted names, each followed by a long run of spaces': long(`names="a"${' '.repeat(1000)}`),
+    'a name of brackets that never close': `name=${long('a (')}`,
+    'many names, each with a bracket that never closes': long('name=a (b, '),
+    'a list of names of brackets that never close': `names=${long('(a, ')}`,
   };
   for (const [name, text] of Object.entries(texts)) {
     const started = performance.now();

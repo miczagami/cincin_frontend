@@ -49,7 +49,7 @@ const classifyReadings = (readings) => {
   const sensitive = readings.map(normaliseKey).filter((key) => !isException(key) && SENSITIVE.test(key));
   return {
     sensitive: sensitive.length > 0,
-    token: sensitive.some((key) => TOKEN.test(key)),
+    token: sensitive.length > 0 && sensitive.every((key) => TOKEN.test(key)),
     number: sensitive.some((key) => NUMBER.test(key)),
   };
 };
@@ -76,19 +76,22 @@ const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9
 const JWT = /(?<![\w-])(?=([\w-]*?)\beyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
-// one word or as two or three apart ("Phone number"), and what separates it from its value, with
-// any opening quote; or, after a key of a number, the space before a number (captured). A word
-// holds a letter, so is no part of a number, and can have a path or indexes after its name
-// (user.name, names[1], names.1, name[first]), or digits and a dot before it (2.phone). Its words
-// are read as writtenKeyReadings says. A key starts after no word, or after a dot that follows no
-// word: a path written from its middle ($.names, [0].name, guests.[0].name) is read from its last
-// name, and "Retrying...token=" as "token", but the "name" of "user.name" is no key of its own. The
+// one word or as up to five apart ("Phone number", "Password (old)", "Name of guest"), and what
+// separates it from its value, with any opening quote; or, after a key of a number, the space
+// before a number (captured). A word holds a letter, so is no part of a number, and can have a
+// path or indexes after its name (user.name, names[1], names.1, name[first]), or digits and a dot
+// before it (2.phone). After the first, a word can be one in brackets, with no separator or digit
+// in them, or what scrubbing put in place of a value ("Password for [email]:"). The words are read as
+// classifyWrittenKey says. A key starts after no word, or after a dot that follows no word: a
+// path written from its middle ($.names, [0].name, guests.[0].name) is read from its last name,
+// and "Retrying...token=" as "token", but the "name" of "user.name" is no key of its own. The
 // separator can be on the line after its key, and its value starts on the separator's line.
 const KEY_WORD = String.raw`(?:\d+\.)?[\d-]*[A-Za-z_][\w-]*(?:\.[\w-]+|\[["']?[\w.-]*["']?\])*`;
 // Any space but a line break
 const SPACE = String.raw`[^\S\r\n]`;
+const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)|\[[A-Za-z]+\]`;
 const KEY = new RegExp(
-  String.raw`(?<![\w-]|[\w-]\.)(${KEY_WORD}(?:${SPACE}+${KEY_WORD}){0,2})(?:["']?\s*[=:]${SPACE}*["']?|(\.?${SPACE}+)(?=[#(]?\+?\d))`,
+  String.raw`(?<![\w-]|[\w-]\.)(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4})(?:["']?\s*[=:]${SPACE}*["']?|(\.?${SPACE}+)(?=[#(]?\+?\d))`,
   'g',
 );
 // The rest of a line, and the break after it
@@ -102,24 +105,32 @@ const QUERY_TOKEN = /[^\s&]*(?=&[\w.[\]-]+=)/y;
 // a value that is only a marker stays as it is.
 const MARKER = /^(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban|phone)\]$/;
 
-// The words a key written as words apart can end with ("Phone no:", "Secret key:")
+// The words a key written as words apart can end with ("Phone no:", "Secret key:"), which are no
+// key alone
 const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'word', 'date', 'day', 'id']);
+const NOT_A_KEY = classifyReadings([]);
 
 /**
- * The ways a key written in text as `words` is read. Words whose last is a key ending or a
- * sensitive key alone are read as all of them joined ("user_cell no", "homeTel number") and as
- * each word but a key ending ("bottle names" as "names", though bottleNames is no key); any other
- * words are read as the last word alone, so neither "Session expired: ..." nor "card game: ..." is
- * a key.
+ * Whether the value under a key written in text as `written` is sensitive, and whether it is a
+ * token's or a number's. Words apart are sensitive when any of them is but a key ending ("Card
+ * holder", "Your password is"), or any two side by side joined (Pass word, Sort code), but for a
+ * pair of which either word is a key that is no one's data ("with errorCode"). Words that join
+ * into a key that is no one's data are no key (Account type, Status code), unless the last is a
+ * sensitive key alone ("bottle names" is read as "names", though bottleNames is no key).
  */
-function writtenKeyReadings(written) {
-  if (/^[\w-]+$/.test(written)) return [written]; // one word, as most keys are
+function classifyWrittenKey(written) {
+  if (/^[\w-]+$/.test(written)) return classifyKey(written); // one word, as most keys are
   const words = written.split(/[^\S\r\n]+/);
-  const last = words[words.length - 1];
-  const lastName = last.match(/[\w-]+/)[0];
-  if (words.length === 1 || !(classifyKey(last).sensitive || KEY_ENDINGS.has(lastName.toLowerCase()))) return keyReadings(last);
-  const names = words.map((word) => word.match(/[\w-]+/)[0]);
-  return [names.join(''), ...words.flatMap(keyReadings).filter((reading) => !KEY_ENDINGS.has(reading.toLowerCase()))];
+  if (words.length === 1) return classifyKey(written);
+  const names = words.map((word) => word.match(/[\w-]+/)?.[0] ?? '');
+  const isEnding = (i) => KEY_ENDINGS.has(names[i].toLowerCase());
+  const lastIsKey = !isEnding(names.length - 1) && classifyKey(words[words.length - 1]).sensitive;
+  if (!lastIsKey && isException(normaliseKey(names.join('')))) return NOT_A_KEY;
+  const readings = words.flatMap((word, i) => [
+    ...(isEnding(i) ? [] : keyReadings(word)),
+    ...(i > 0 && !isException(normaliseKey(names[i - 1])) && !isException(normaliseKey(names[i])) ? [names[i - 1] + names[i]] : []),
+  ]);
+  return classifyReadings(readings);
 }
 
 const lineEnd = (text, from) => {
@@ -171,7 +182,7 @@ function scrubKeyValues(text) {
   let copied = 0; // how much of `text` is in `out`
   KEY.lastIndex = 0;
   for (let match = KEY.exec(text); match; match = KEY.exec(text)) {
-    const kind = classifyReadings(writtenKeyReadings(match[1]));
+    const kind = classifyWrittenKey(match[1]);
     const beforeNumber = match[2] !== undefined;
     // A value of a key that isn't sensitive may hold keys of its own, as a URL does
     if (!kind.sensitive || (beforeNumber && !kind.number)) continue;

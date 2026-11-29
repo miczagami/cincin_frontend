@@ -610,28 +610,57 @@ for (const [text, expected] of [
   });
 }
 
-// Two words make one key only when the second is a key, or a word keys end with ("Phone no"): a
-// sensitive word before an ordinary one is ordinary text, and is kept
+// A key of up to five words, one of them in brackets, is sensitive when any of its words is, or any
+// two of them side by side joined ("Pass word"), unless it is a key that is no one's data
+for (const [text, expected] of [
+  ['password was: hunter2', 'password was: [Filtered]'],
+  ['Your password is: hunter2', 'Your password is: [Filtered]'],
+  ['Card holder: Jane Citizen', 'Card holder: [Filtered]'],
+  ['Invalid phone format: 0412 345 678', 'Invalid phone format: [Filtered]'],
+  ['Username taken: janecitizen', 'Username taken: [Filtered]'],
+  ['Password attempt: hunter2', 'Password attempt: [Filtered]'],
+  ['Token value: abc123', 'Token value: [Filtered]'],
+  ['Phone verified: 0412 345 678', 'Phone verified: [Filtered]'],
+  ['Password for jane@x.com: hunter2', 'Password for [email]: [Filtered]'],
+  ['Password (old): hunter2', 'Password (old): [Filtered]'],
+  ['Phone (mobile): 0412 345 678', 'Phone (mobile): [Filtered]'],
+  ['Name (as on card): Jane Citizen', 'Name (as on card): [Filtered]'],
+  ['Account holder: Jane Citizen', 'Account holder: [Filtered]'],
+  ['Account owner: Jane Citizen', 'Account owner: [Filtered]'],
+  ['Name of guest: Jane Citizen', 'Name of guest: [Filtered]'],
+  ['name entered: Jane Citizen', 'name entered: [Filtered]'],
+  ['Guest name entered: Jane Citizen', 'Guest name entered: [Filtered]'],
+  ['Error in name field: Jane Citizen', 'Error in name field: [Filtered]'],
+  ['Phone number invalid: 0412 345 678', 'Phone number invalid: [Filtered]'],
+  ['Name too long: Jane Citizen', 'Name too long: [Filtered]'],
+  ['Guest name already taken: Jane Citizen', 'Guest name already taken: [Filtered]'],
+  ['Name already in use: Jane Citizen', 'Name already in use: [Filtered]'],
+  ['Name given: Jane Citizen', 'Name given: [Filtered]'],
+  // So a sensitive word before an ordinary one is a key too, though its value may be no one's data
+  ['Session expired: please sign in again', 'Session expired: [Filtered]'],
+  ['Card declined: insufficient funds', 'Card declined: [Filtered]'],
+  // A key of several words is a token's only when each of its sensitive words is
+  ['Join failed (session name: Jane&x=1 Citizen)', 'Join failed (session name: [Filtered]'],
+  // Brackets holding a separator are no part of a key
+  ['Failed (name=Jane Citizen): retry', 'Failed (name=[Filtered]'],
+  ['Failed (name: Jane Citizen): retry', 'Failed (name: [Filtered]'],
+  // A key ending alone is no key of words apart, but one with an index is a key
+  ['Verify failed: code[0]=482913', 'Verify failed: code[0]=[Filtered]'],
+]) {
+  test(`"${text}" is filtered, under a key of words written apart`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
+// Keys that are no one's data, written as words apart, are kept, and so are words before them
 for (const text of [
-  'Session expired: please sign in again',
-  'Password reset: link expired',
-  'Email delivery: failed',
-  'Email sent: ok',
-  'Token refresh: 401',
-  'Token refresh: timed out',
-  'Address lookup: no results',
-  'Address book: 3 entries',
-  'Card declined: insufficient funds',
-  'Phone verified: false',
-  'Wrong password attempts: 3',
-  'card game: poker',
-  'card type: visa',
-  'dob check: passed',
   'Join failed: Game code: ABCD12',
   'Lookup failed: Order number: 12345',
   'Scan failed: Bottle id: seed-x',
   'Request failed: Status code: 503',
   'Save failed: Primary key: id',
+  'Request failed with status code: 503',
+  'Request failed with errorCode: 500',
 ]) {
   test(`"${text}" is kept as it is`, () => {
     assert.equal(scrubbed(text), text);
@@ -824,6 +853,11 @@ test('scrubbing takes time in proportion to the text: twice as much text that de
       'many PINs glued to their word': long('pin1234\n'),
       'many words before a number that are not keys of a number': long('game 1 '),
       'many words of three before a number': long('a b c 1 '),
+      'many words of six before a number': long('a b c d e f 1 '),
+      'many words, each with a word in brackets after it': long('a (b) '),
+      'words in brackets that never close': `x (${long('b ')}`,
+      'many keys of words apart that are no key': long('Name of guest '),
+      'many words in brackets, each cut off': long('a (b c d '),
     };
   };
   const secondsToScrub = (text) => {

@@ -319,6 +319,8 @@ for (const [text, expected] of [
   ['Declined: wrong pin 1234 entered', 'Declined: wrong pin [Filtered]'],
   ['SMS failed: cell 0412 345 678', 'SMS failed: cell [Filtered]'],
   ['Payout failed: acct 12 3456', 'Payout failed: acct [Filtered]'],
+  // Words whose last is a key are read as each of them too, so a phone word among them counts
+  ['SMS failed: phone name 0412 345 678', 'SMS failed: phone name [Filtered]'],
   // A number after any other word is kept, as one after a key that is no one's data
   ['Retry 2 of game=g-42', 'Retry 2 of game=g-42'],
   ['Checkout failed: card declined 3 times', 'Checkout failed: card declined 3 times'],

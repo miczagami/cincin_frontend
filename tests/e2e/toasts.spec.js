@@ -3,7 +3,7 @@
  * the ones Settings shows as it signs the player out (#57).
  */
 import { test, expect } from '@playwright/test';
-import { signIn, signUp, toast } from './helpers';
+import { signIn, signUp, toast, deviceTokens } from './helpers';
 
 /** A newly signed-up player, on Settings: one whose account a test may delete. */
 async function newPlayerOnSettings(page, name) {
@@ -86,7 +86,7 @@ test('a Log Out whose session renewal never answers still signs the player out, 
 
   // The API's usual 15s from the tap, not 15s for each of the two calls
   await expect(toast(page, 'Logged out.')).toHaveCount(1, { timeout: 17_000 });
-  expect(await page.evaluate(() => [sessionStorage.getItem('cin_access_token'), sessionStorage.getItem('cin_refresh_token')])).toEqual([null, null]);
+  expect(await deviceTokens(page)).toEqual([null, null]);
 });
 
 test('while the server is logging the player out, Log Out shows it is working and takes no second tap', async ({ browser }) => {

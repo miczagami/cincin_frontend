@@ -18,6 +18,24 @@ export function api(page, method, apiPath, body) {
 /** The toasts on the page that carry `message`. */
 export const toast = (page, message) => page.getByRole('alert').filter({ hasText: message });
 
+/** Open Profile, and return its link to Settings (whose calls go out as it opens). */
+export async function openProfile(page) {
+  await page.goto('/profile');
+  const settings = page.getByText('Settings', { exact: true });
+  await expect(settings).toBeVisible();
+  return settings;
+}
+
+/** The access token stops working, as one does when it expires. */
+export async function expireAccessToken(page) {
+  await page.evaluate(() => sessionStorage.setItem('cin_access_token', 'expired'));
+}
+
+/** The access and refresh tokens the device holds: [null, null] once the session has ended on it. */
+export function deviceTokens(page) {
+  return page.evaluate(() => [sessionStorage.getItem('cin_access_token'), sessionStorage.getItem('cin_refresh_token')]);
+}
+
 /** Fill in and submit the login form the page is showing. */
 export async function fillLogin(page, email) {
   await page.locator('input[type="email"]').fill(email);

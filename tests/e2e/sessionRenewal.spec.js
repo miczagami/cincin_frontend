@@ -3,14 +3,12 @@
  * the server has already replaced the refresh token the device holds (#58).
  */
 import { test, expect } from '@playwright/test';
-import { signIn } from './helpers';
+import { signIn, openProfile, expireAccessToken, deviceTokens } from './helpers';
 
 test('a renewal whose answer is slow to arrive keeps the player signed in', async ({ browser }) => {
   test.setTimeout(90_000);
   const page = await signIn(browser, 'host@test.com');
-  await page.goto('/profile');
-  const settings = page.getByText('Settings', { exact: true });
-  await expect(settings).toBeVisible();
+  const settings = await openProfile(page);
   // The server renews the session at once (replacing the refresh token); its answer reaches the
   // app 16s later
   let answered;
@@ -22,11 +20,11 @@ test('a renewal whose answer is slow to arrive keeps the player signed in', asyn
     answered();
   }, { times: 1 });
 
-  await page.evaluate(() => sessionStorage.setItem('cin_access_token', 'expired'));
+  await expireAccessToken(page);
   await settings.click();
   await slowAnswer;
   // The next renewal must use the token the slow answer brought
-  await page.evaluate(() => sessionStorage.setItem('cin_access_token', 'expired'));
+  await expireAccessToken(page);
   await page.goBack();
 
   await expect(page.getByRole('button', { name: 'Edit Profile' })).toBeVisible();
@@ -61,5 +59,5 @@ test('a renewal that answers after Log Out has finished leaves no tokens on the 
   // The late renewal is handled before the logout it was for goes out again
   await logoutRetried;
 
-  expect(await page.evaluate(() => [sessionStorage.getItem('cin_access_token'), sessionStorage.getItem('cin_refresh_token')])).toEqual([null, null]);
+  expect(await deviceTokens(page)).toEqual([null, null]);
 });

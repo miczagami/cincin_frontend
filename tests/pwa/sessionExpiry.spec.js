@@ -6,26 +6,14 @@
  * Runs against the pwa project's production build, which calls the app's own /api.
  */
 import { expect } from '@playwright/test';
+import { openProfile, expireAccessToken, deviceTokens } from '../e2e/helpers';
 import { test, fetchAndCache, servedOffline } from './helpers';
 
 /** The player is on the sign-in screen, signed out, with no tokens left on the device. */
 async function signedOut(page) {
   await expect(page).toHaveURL(/\/auth$/);
   await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
-  expect(await page.evaluate(() => [sessionStorage.getItem('cin_access_token'), sessionStorage.getItem('cin_refresh_token')])).toEqual([null, null]);
-}
-
-/** Open Profile, and return its link to Settings (whose calls go out as it opens). */
-async function openProfile(page) {
-  await page.goto('/profile');
-  const settings = page.getByText('Settings', { exact: true });
-  await expect(settings).toBeVisible();
-  return settings;
-}
-
-/** The access token stops working, as one does when it expires. */
-async function expireAccessToken(page) {
-  await page.evaluate(() => sessionStorage.setItem('cin_access_token', 'expired'));
+  expect(await deviceTokens(page)).toEqual([null, null]);
 }
 
 test("when the session can't be refreshed, the player is signed out and the worker serves none of their API responses offline", async ({ player: page }) => {

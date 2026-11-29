@@ -87,3 +87,47 @@ test('Tab keeps focus inside the end-game dialog', async ({ browser }) => {
     await expect(dialog.locator(':focus')).toHaveCount(1);
   }
 });
+
+/** Hold each end the host asks for until the test lets it go: returns the ends asked for, and a release for each. */
+function holdEnds(page) {
+  const held = [];
+  page.route('**/api/games/*/end', (route) => new Promise((release) => held.push({ route, release })));
+  return held;
+}
+
+test('a second failed end is shown afresh: the failure goes while the end is tried again, then comes back', async ({ browser }) => {
+  let held;
+  const { page } = await hostAtTurn(browser, async (p) => { held = holdEnds(p); });
+  const { dialog, end } = await openEndGame(page);
+  const fail = async (i) => {
+    await expect.poll(() => held.length).toBe(i + 1);
+    await held[i].route.fulfill({ status: 500, json: { error: 'Internal server error' } });
+    held[i].release();
+  };
+  await end.click();
+  await fail(0);
+  await expect(dialog.getByRole('alert')).toHaveText(FAILED);
+
+  await end.click();
+
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  const pending = dialog.getByRole('button', { name: 'Ending…' });
+  await expect(pending).toBeDisabled();
+  await fail(1);
+  await expect(dialog.getByRole('alert')).toHaveText(FAILED);
+  await expect(end).toBeEnabled();
+});
+
+test('a double tap on End Game asks the API to end the game once', async ({ browser }) => {
+  let held;
+  const { page, game } = await hostAtTurn(browser, async (p) => { held = holdEnds(p); });
+  const { end } = await openEndGame(page);
+
+  await end.dblclick();
+
+  await expect.poll(() => held.length).toBe(1);
+  await held[0].route.continue();
+  held[0].release();
+  await expect(page).toHaveURL(new RegExp(`/game/results/${game.id}`));
+  expect(held.length).toBe(1);
+});

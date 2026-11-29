@@ -48,6 +48,8 @@ export default function GamePlayPage() {
   const [confirmEndGame, setConfirmEndGame] = useState(false);
   // Set when the host's end failed: the API leaves the game running, so they can try again
   const [endGameFailed, setEndGameFailed] = useState(false);
+  // While the host's end is in flight: End Game waits, so a second tap sends no second end
+  const [endingGame, setEndingGame] = useState(false);
   const inputRef = useRef(null);
 
   useEffect(() => { loadTaxonomy(); }, [loadTaxonomy]);
@@ -108,7 +110,11 @@ export default function GamePlayPage() {
   };
 
   const handleEndGame = async () => {
+    // A failure from the last try goes, so a new one is shown (and announced) afresh
+    setEndGameFailed(false);
+    setEndingGame(true);
     const result = await endGame();
+    setEndingGame(false);
     if (!result.success) setEndGameFailed(true);
   };
 
@@ -362,7 +368,9 @@ export default function GamePlayPage() {
               )}
               <div className="flex gap-3">
                 <Button variant="outline" className="flex-1" onClick={closeEndGame}>Cancel</Button>
-                <Button variant="primary" className="flex-1 !bg-cin-red" onClick={handleEndGame}>End Game</Button>
+                <Button variant="primary" className="flex-1 !bg-cin-red" onClick={handleEndGame} disabled={endingGame}>
+                  {endingGame ? 'Ending…' : 'End Game'}
+                </Button>
               </div>
             </Card>
           </div>

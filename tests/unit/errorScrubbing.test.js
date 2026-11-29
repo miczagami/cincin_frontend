@@ -121,6 +121,14 @@ test('addresses joined into one run are filtered whole, the last as well as the 
   assert.equal(scrubbed('Invite failed for a@x.com+b@y.org+c@z.net, d@w.io'), 'Invite failed for [email], [email]');
 });
 
+test('a JWT whose header holds "-eyJ" is filtered whole, header and all', () => {
+  assert.equal(scrubbed('Refresh failed for eyJhbGc-eyJpX.eyJzdWIiOiIxIn0.c2ln today'), 'Refresh failed for [Filtered] today');
+  // What comes before the token in the same word is not the token's
+  assert.equal(scrubbed('Refresh failed for refresh-eyJhbGc.eyJzdWIiOiIxIn0.c2ln today'), 'Refresh failed for refresh-[Filtered] today');
+  // Nor is a word that only has "eyJ" inside it
+  assert.equal(scrubbed('Upload failed: heyJude.v2.mp3'), 'Upload failed: heyJude.v2.mp3');
+});
+
 test('a token is one word: what follows it is left', () => {
   assert.equal(scrubbed('Refresh failed (token=abc123 expired)'), 'Refresh failed (token=[Filtered] expired)');
 });
@@ -169,6 +177,8 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'one long word': long('a'),
     'an email address with no domain': long('a.'),
     'JWT starts': long('-eyJa'),
+    'JWT starts in words of their own': long(' a-eyJa'),
+    'a JWT header of JWT starts': `${long('eyJa-')}.x`,
     'an address whose domain never ends': `x@${long('a.')}`,
     'a word shaped like dates': long('1990-01-01T'),
     'unclosed quoted values': `token="${long('\\x')}`,

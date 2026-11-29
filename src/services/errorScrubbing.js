@@ -38,8 +38,11 @@ const hasSpacedValue = (key) => SPACED_VALUE_KEY.test(normaliseKey(key));
 // as the lookbehind reads the text as it was, so a match runs on to the end of the run, up to its
 // last ".tld". That tail can't fail, so it reads the run once.
 const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9._%+@-]*\.[A-Z]{2,})?/gi;
-// The first part stops before a "-eyJ", where the next token can start
-const JWT = /\beyJ(?:\w|-(?!eyJ))+\.[\w-]+(?:\.[\w-]*)?/g;
+// A JWT starts at the first "eyJ" of its run of word characters and dashes (its header can hold
+// "-eyJ" too), so a match starts only where a run starts: the lookahead finds that first "eyJ", and
+// what comes before it in the run is kept. A run with no token in it is read once, not once from
+// each "eyJ" in it.
+const JWT = /(?<![\w-])(?=([\w-]*?)\beyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key and what
 // separates it from its value
@@ -103,7 +106,7 @@ function scrubText(text) {
   if (typeof text !== 'string') return text;
   const withShapesFiltered = text
     .replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`)
-    .replace(JWT, FILTERED)
+    .replace(JWT, (_, before) => `${before}${FILTERED}`)
     .replace(EMAIL, '[email]');
   return scrubKeyValues(withShapesFiltered)
     .replace(DATE, '[date]')

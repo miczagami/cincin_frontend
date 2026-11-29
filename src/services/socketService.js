@@ -137,6 +137,7 @@ export const SERVER_EVENTS = {
   MY_ROUND_RESULT: 'game:my-round-result',   // private: { roundNumber, guessText, isCorrect, pointsAwarded, matchedNote }
   PLAYER_OPTED_OUT: 'game:player-opted-out', // { userId, displayName }
   ENDED: 'game:ended',                       // { gameId, reason, results }
+  END_FAILED: 'game:end-failed',             // { gameId, error }: the server's own end failed, the game goes on
   HOST_DISCONNECTED: 'game:host-disconnected',
   PLAYER_DISCONNECTED: 'game:player-disconnected', // { userId, displayName, reconnectDeadline }
   PLAYER_RECONNECTED: 'game:player-reconnected',   // { userId, displayName }

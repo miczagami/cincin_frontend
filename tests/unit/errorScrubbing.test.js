@@ -108,11 +108,27 @@ for (const [shape, text, expected] of [
   ['a bare routing number in groups', 'Payout failed: routingNumber=011 000 015', 'Payout failed: routingNumber=[Filtered]'],
   ['a bare password holding a space', 'Login failed (password=hunter2 hunter3, attempt 2)', 'Login failed (password=[Filtered], attempt 2)'],
   ['a bare secret holding a space', 'Onfido 401: client_secret=s3cr3t s4lt', 'Onfido 401: client_secret=[Filtered]'],
+  ['a bare bank account number in groups', 'Payout failed: bankAccount=12 3456 7890; retrying', 'Payout failed: bankAccount=[Filtered]; retrying'],
+  ['an account number written as two words', 'Payout failed: Account number: 12 3456 7890; retrying', 'Payout failed: Account number: [Filtered]; retrying'],
+  ['a bare pwd', 'Login failed (pwd=hunter2, attempt 2)', 'Login failed (pwd=[Filtered], attempt 2)'],
+  ['a bare PIN', 'Card declined (pin=1234, attempt 2)', 'Card declined (pin=[Filtered], attempt 2)'],
+  ['a bare mobile number in groups', 'SMS failed: mobile=+61 412 345 678; retrying', 'SMS failed: mobile=[Filtered]; retrying'],
+  ['a bare cell number in groups', 'SMS failed: cell=+61 412 345 678; retrying', 'SMS failed: cell=[Filtered]; retrying'],
+  ['a bare tel number in groups', 'SMS failed: tel=+61 412 345 678; retrying', 'SMS failed: tel=[Filtered]; retrying'],
 ]) {
   test(`${shape} is filtered to the next delimiter, so no part of it is left`, () => {
     assert.equal(scrubbed(text), expected);
   });
 }
+
+test('a key that only has pin, tel or cell inside a longer word is kept, as is a bare number', () => {
+  const text = 'Checkout failed (shipping=express, hotel=Hilton, cellar=Tuesday, number: 3)';
+  assert.equal(scrubbed(text), text);
+});
+
+test('only "account number" is a key in two words: the word before any other key is not part of it', () => {
+  assert.equal(scrubbed('Refund failed for account name=Jane Citizen'), 'Refund failed for account name=[Filtered]');
+});
 
 test('addresses joined into one run are filtered whole, the last as well as the first', () => {
   for (const joiner of ['+', '-', '_', '%', '.']) {
@@ -167,6 +183,8 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
   assert.equal(scrubbed(scrubbed('Invite failed for jane@x.com+bob@y.com')), 'Invite failed for [email]');
   const payment = 'Payout failed (iban=DE89 3704 0044 0532 0130 00, password=hunter2 hunter3) cardNumber=4242 4242 4242 4242 end';
   assert.equal(scrubbed(scrubbed(payment)), scrubbed(payment));
+  const more = 'Payout failed (bankAccount=12 3456 7890, account number: 12 3456 7890, pwd=hunter2, pin=1234, mobile=+61 412 345 678)';
+  assert.equal(scrubbed(scrubbed(more)), scrubbed(more));
 });
 
 test('scrubbing takes time in proportion to the text: a megabyte of text that defeats a pattern is read in under a second', () => {
@@ -187,6 +205,8 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'digits in groups that never end': long('4242 '),
     'many joined addresses': long('jane@x.com+'),
     'joined addresses with no domain after the first': `jane@x.com${long('+a@')}`,
+    'account numbers with no value': long('account number '),
+    'accounts with no number': long('account '),
   };
   for (const [name, text] of Object.entries(texts)) {
     const started = performance.now();

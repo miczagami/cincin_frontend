@@ -16,10 +16,10 @@ const FILTERED = '[Filtered]';
 // Personal data, payment details and passwords: written bare in text, their values can hold spaces.
 const PERSONAL_KEYS = [
   '^name$', 'firstname', 'lastname', 'fullname', 'displayname', 'givenname', 'familyname', 'surname', 'nickname', 'username',
-  '^dob', 'dateofbirth', 'birth', 'phone', 'address',
+  '^dob', 'dateofbirth', 'birth', 'phone', '^mobile', '^cell(?:no|number)?$', '^tel(?:no|number)?$', 'address',
 ];
-const PAYMENT_KEYS = ['^card', 'cardnumber', 'ccnum', '^pan$', 'cvc', 'cvv', 'expiry', 'iban', 'accountnumber', 'bsb', 'sortcode', 'routingnumber'];
-const PASSWORD_KEYS = ['passw', 'secret'];
+const PAYMENT_KEYS = ['^card', 'cardnumber', 'ccnum', '^pan$', 'cvc', 'cvv', 'expiry', 'iban', 'accountnumber', 'bankaccount', 'bsb', 'sortcode', 'routingnumber', '^pin(?:code)?$'];
+const PASSWORD_KEYS = ['passw', 'pwd', 'secret'];
 // Tokens and the like: one word
 const TOKEN_KEYS = ['e?mail', 'token', 'authoriz', 'cookie', 'session', 'signature', 'apikey'];
 const SPACED_VALUE_KEYS = [...PERSONAL_KEYS, ...PAYMENT_KEYS, ...PASSWORD_KEYS];
@@ -45,8 +45,9 @@ const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9
 const JWT = /(?<![\w-])(?=([\w-]*?)\beyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key and what
-// separates it from its value
-const KEY = /(?<![\w-])([\w-]+)(["']?\s*[=:]\s*)/g;
+// separates it from its value. "account number" is a key in two words; the word before any other
+// key is not part of it.
+const KEY = /(?<![\w-])((?:account (?=number))?[\w-]+)(["']?\s*[=:]\s*)/gi;
 // A quoted value runs to its closing quote (an escaped one doesn't close it)
 const QUOTED = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
 // A bare token is one word. It stops at ? and #, so a URL's query string is read as key=value

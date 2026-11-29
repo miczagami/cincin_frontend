@@ -203,7 +203,6 @@ test('a season with a name of its own is headed by the name and its number', () 
 
 test('a season named for its number is headed by its name alone', () => {
   assert.equal(textsOn(seasonCard({ ...SEASON, season: { name: 'Season 3', number: 3 } }))[0], 'Season 3');
-  assert.equal(textsOn(seasonCard({ ...SEASON, season: { name: 'Summer season 3', number: 3 } }))[0], 'Summer season 3');
 });
 
 test('a season with no name is headed by its number', () => {
@@ -215,4 +214,25 @@ test('a season named for any number is headed by its name alone, not given its o
   assert.equal(textsOn(seasonCard({ ...SEASON, season: { name: 'Season7', number: 2 } }))[0], 'Season7');
   // A word that only ends in "season" is no season number
   assert.equal(textsOn(seasonCard({ ...SEASON, season: { name: 'Preseason 2', number: 3 } }))[0], 'Preseason 2 · Season 3');
+});
+
+// A name is the season's number only when it is the whole name; any other name keeps its number beside it
+for (const [name, number, heading] of [
+  ['Summer Season 2026', 3, 'Summer Season 2026 · Season 3'],
+  ['Season 1 Redux', 4, 'Season 1 Redux · Season 4'],
+  ['Season 2026', 4, 'Season 2026 · Season 4'],
+  ['Summer season 3', 3, 'Summer season 3 · Season 3'],
+  ['Season 10', 1, 'Season 10'],
+  ['Season 3', 3, 'Season 3'],
+  ['Preseason 2', 3, 'Preseason 2 · Season 3'],
+]) {
+  test(`a season named "${name}", its club's season ${number}, is headed "${heading}"`, () => {
+    assert.equal(textsOn(seasonCard({ ...SEASON, season: { name, number } }))[0], heading);
+  });
+}
+
+test("a season's share names the season as its card heads it, number and all", () => {
+  const harvest = { ...SEASON, season: { name: 'Harvest', number: 2 } };
+  assert.equal(seasonShareText({ ...harvest, awards: [] }), '🏆 The Tuesday Cellar’s Harvest · Season 2 results are in! Play your palate on CinCin.');
+  assert.equal(seasonShareText(harvest), '🏆 Grinder Gus is The Tuesday Cellar’s Harvest · Season 2 Champion! Play your palate on CinCin.');
 });

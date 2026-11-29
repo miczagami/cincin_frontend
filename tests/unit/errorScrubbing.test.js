@@ -116,9 +116,11 @@ for (const [text, expected] of [
   });
 }
 
-// A value that is empty on its line, or ends with a comma or an opening bracket, goes on to the
-// lines after it that start with a space, a tab or a "-" (as a YAML list does), and to the line
-// after any of them that ends with a comma or an opening bracket, up to the first line that doesn't
+// A value that is empty on its line goes on to the next line that holds anything, whatever it
+// starts with. A value that is empty on its line, or ends with a comma or an opening bracket, goes
+// on to the lines after it that start with a space, a tab or a "-" (as a YAML list does), and to
+// the line after any of them that ends with a comma or an opening bracket, up to the first line
+// that doesn't. Blank lines between change none of this.
 for (const [text, expected] of [
   ['Join failed: names=Jane Citizen,\nBob Smith; then\nRetry 2 of game=g-42', 'Join failed: names=[Filtered]\nRetry 2 of game=g-42'],
   ['Join failed: names:\n  - Jane Citizen\n  - Bob Smith\nRetry 2 of game=g-42', 'Join failed: names:[Filtered]\nRetry 2 of game=g-42'],
@@ -131,9 +133,31 @@ for (const [text, expected] of [
   ['Join failed: names=(\nJane Citizen\n)', 'Join failed: names=[Filtered]\n)'],
   ['Save failed: address={\n"street": "1 Main St"\n}', 'Save failed: address=[Filtered]\n}'],
   ['Join failed: {\n  "names": [\n    "Jane Citizen",\n    "Bob Smith"\n  ],\n  "game": "g-42"\n}', 'Join failed: {\n  "names": [Filtered]\n}'],
-  // A value that ends its line, and a key with nothing after it but an unindented line, go no further
+  // A value that ends its line goes no further
   ['Join failed: name=Jane Citizen\n  at join (game.js:1)', 'Join failed: name=[Filtered]\n  at join (game.js:1)'],
-  ['Invite failed for email:\nRetry 2 of game=g-42', 'Invite failed for email:\nRetry 2 of game=g-42'],
+  // A value on the line after its key, whatever that line starts with
+  ['Invite failed for email:\nRetry 2 of game=g-42', 'Invite failed for email:[Filtered]'],
+  ['password:\nhunter2', 'password:[Filtered]'],
+  ['password=\nhunter2', 'password=[Filtered]'],
+  ['"password":\n"hunter2"', '"password":[Filtered]'],
+  ['token:\r\nabc123def', 'token:[Filtered]'],
+  ['name:\nJane Citizen', 'name:[Filtered]'],
+  ['Phone number:\n0412 345 678', 'Phone number:[Filtered]'],
+  ['password: \nhunter2', 'password: [Filtered]'],
+  ['Login failed. password:\nhunter2\nretry', 'Login failed. password:[Filtered]\nretry'],
+  ['Validation failed\nname:\nJane Citizen\nphone:\n0412 345 678', 'Validation failed\nname:[Filtered]\nphone:[Filtered]'],
+  ['secret:\nsk_live_abc123', 'secret:[Filtered]'],
+  // After blank lines, or lines of spaces
+  ['Join failed: password:\n\n  hunter2', 'Join failed: password:[Filtered]'],
+  ['password:\n\nhunter2', 'password:[Filtered]'],
+  ['password:\n \t\n hunter2\nretry', 'password:[Filtered]\nretry'],
+  ['names:\n\n  - Jane Citizen\n  - Bob Smith', 'names:[Filtered]'],
+  ['names:\r\n\r\n  - Jane Citizen\r\n  - Bob Smith\r\nRetry 2', 'names:[Filtered]\r\nRetry 2'],
+  ['address:\n\n  street: 1 Main St', 'address:[Filtered]'],
+  ['names:\n  - Jane Citizen\n\n  - Bob Smith\n\nRetry 2', 'names:[Filtered]\n\nRetry 2'],
+  ['names=Jane,\n\n\nBob Smith\nRetry 2', 'names=[Filtered]\nRetry 2'],
+  // What scrubbing put in place of a value on the next line is left as it is
+  ['Invite failed for email:\njane@example.com', 'Invite failed for email:\n[email]'],
 ]) {
   test(`${JSON.stringify(text)} is filtered with the lines its value goes on to`, () => {
     assert.equal(scrubbed(text), expected);
@@ -685,6 +709,10 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'a value that goes on to many indented lines': `names:\n${long('  - Jane Citizen\n')}`,
     'a value that goes on to many lines, each ending with a comma': `names=${long('Jane,\n')}`,
     'a value that goes on to many blank lines': `names=[${long('\n')}`,
+    'many keys, each with a blank line before its value': long('password:\n\nx\n'),
+    'a key with nothing after it but lines of spaces': `password:${long('\n \t')}`,
+    'many keys with nothing after them but lines of spaces': long('password:\n  \n'),
+    'a value that goes on past many lines of spaces': `names:\n  - a${long('\n  ')}\n  - b`,
     'many values, each ending with a comma and a long run of spaces': long(`names=a,${' '.repeat(1000)}\n`),
     'many tokens in a link': `?${long('token=a&')}`,
     'a token in a link that never ends': `token=${long('a')}&`,

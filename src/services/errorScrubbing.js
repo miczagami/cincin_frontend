@@ -98,7 +98,7 @@ const OPENERS = new Set([',', '[', '{', '(']);
 const QUERY_TOKEN = /[^\s&]*(?=&[\w.[\]-]+=)/y;
 // What scrubbing leaves in place of a value. Scrubbed again (an error can wrap a scrubbed message),
 // a value that is only a marker stays as it is.
-const MARKER = /(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]/y;
+const MARKER = /^(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]$/;
 
 // The words a key written as words apart can end with ("Phone no:", "Secret key:")
 const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'word', 'date', 'day', 'id']);
@@ -131,11 +131,20 @@ const lastCharacter = (text, from, to) => {
   return at > from ? text[at - 1] : '';
 };
 
+// The line breaks and blank lines (of spaces or none) after a line, up to a line that holds more
+const TO_NEXT_TEXT = /(?:\r\n?|\n)(?:[^\S\r\n]*(?:\r\n?|\n))*(?=[^\S\r\n]*\S)/y;
+/** Where the next line after `end` that holds more than spaces starts, or -1 when there is none. */
+const nextLineWithText = (text, end) => {
+  TO_NEXT_TEXT.lastIndex = end;
+  return TO_NEXT_TEXT.test(text) ? TO_NEXT_TEXT.lastIndex : -1;
+};
+
 /**
  * Where the value of a key that starts at `start` ends: at the end of its line, or, when it is
  * empty there or ends with a comma or an opening bracket, at the end of the last line it goes on
- * to. It goes on to each next line that starts with a space, a tab or a "-", and to the line after
- * one that ends with a comma or an opening bracket; a blank line between changes neither.
+ * to. One that is empty on its line goes on to the next line that holds anything. It goes on to
+ * each next line that starts with a space, a tab or a "-", and to the line after one that ends
+ * with a comma or an opening bracket. Blank lines between are passed over.
  */
 function valueEnd(text, start, kind) {
   if (kind.token) {
@@ -145,16 +154,13 @@ function valueEnd(text, start, kind) {
   let end = lineEnd(text, start);
   const last = lastCharacter(text, start, end);
   if (last !== '' && !OPENERS.has(last)) return end;
-  let opened = last !== ''; // the line before ends with a comma or an opening bracket
+  // The value is on a line after, or the line before ends with a comma or an opening bracket
+  let opened = true;
   for (;;) {
-    LINE_BREAK.lastIndex = end;
-    const lineBreak = LINE_BREAK.exec(text);
-    if (!lineBreak) return end;
-    const from = end + lineBreak[0].length;
-    if (!opened && !/[ \t-]/.test(text[from] ?? '')) return end;
+    const from = nextLineWithText(text, end);
+    if (from === -1 || (!opened && !/[\s-]/.test(text[from]))) return end;
     end = lineEnd(text, from);
-    const character = lastCharacter(text, from, end);
-    if (character !== '') opened = OPENERS.has(character);
+    opened = OPENERS.has(lastCharacter(text, from, end));
   }
 }
 
@@ -170,8 +176,8 @@ function scrubKeyValues(text) {
     if (!kind.sensitive || (beforeNumber && !kind.number)) continue;
     const start = KEY.lastIndex;
     const end = valueEnd(text, start, kind);
-    MARKER.lastIndex = start;
-    if (end === start || (MARKER.test(text) && MARKER.lastIndex === end)) continue;
+    const value = text.slice(start, end).trim();
+    if (value === '' || MARKER.test(value)) continue;
     out += text.slice(copied, start) + FILTERED;
     copied = end;
     KEY.lastIndex = end;

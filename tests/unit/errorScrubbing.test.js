@@ -130,7 +130,8 @@ for (const [text, expected] of [
   ['Join failed: names:\n- Jane Citizen\n- Bob Smith\nRetry 2', 'Join failed: names:[Filtered]\nRetry 2'],
   ['Join failed: names:\n\t- Jane Citizen\n\t- Bob Smith\nRetry 2', 'Join failed: names:[Filtered]\nRetry 2'],
   ['Join failed: names=(\nJane Citizen\n)', 'Join failed: names=[Filtered]\n)'],
-  ['Save failed: address={\n"street": "1 Main St"\n}', 'Save failed: address=[Filtered]\n}'],
+  // An address's goes on to the closing bracket too, as it goes on to its lines
+  ['Save failed: address={\n"street": "1 Main St"\n}', 'Save failed: address=[Filtered]'],
   ['Join failed: {\n  "names": [\n    "Jane Citizen",\n    "Bob Smith"\n  ],\n  "game": "g-42"\n}', 'Join failed: {\n  "names": [Filtered]\n}'],
   // A value that ends its line goes on to the indented lines after it, and no further
   ['Join failed: name=Jane Citizen\n  at join (game.js:1)\nRetry 2', 'Join failed: name=[Filtered]\nRetry 2'],
@@ -695,6 +696,26 @@ for (const text of [
 ]) {
   test(`"${text}" is kept as it is, as no value after its key`, () => {
     assert.equal(scrubbed(text), text);
+  });
+}
+
+// More lines a value goes on to: list items of *, • or a number, a line after one that ends with a
+// backslash, the lines up to a quote's close, the line after a value of empty quotes, and an
+// address's lines up to a blank line or a line of another key
+for (const [text, expected] of [
+  ['names:\n* Jane Citizen\n* Bob Smith\nRetry 2', 'names:[Filtered]\nRetry 2'],
+  ['names:\n• Jane Citizen\n• Bob Smith\nRetry 2', 'names:[Filtered]\nRetry 2'],
+  ['names:\n1. Jane Citizen\n2. Bob Smith\nRetry 2', 'names:[Filtered]\nRetry 2'],
+  ['names:\n1) Jane Citizen\n2) Bob Smith\nRetry 2', 'names:[Filtered]\nRetry 2'],
+  ['names: Jane Citizen \\\nBob Smith\nRetry 2', 'names: [Filtered]\nRetry 2'],
+  ['name="Jane\nCitizen"\nRetry 2', 'name="[Filtered]\nRetry 2'],
+  ["name='Jane\n\nCitizen'\nRetry 2", "name='[Filtered]\nRetry 2"],
+  ['name: ""\nJane Citizen\nRetry 2', 'name: "[Filtered]\nRetry 2'],
+  ['address:\n12 Vine St\nSydney 2000\n\nRetry 2', 'address:[Filtered]\n\nRetry 2'],
+  ['address: 12 Vine St\nSydney NSW 2000\ngame: g-42', 'address: [Filtered]\ngame: g-42'],
+]) {
+  test(`${JSON.stringify(text)} is filtered with the lines its value goes on to, and no more`, () => {
+    assert.equal(scrubbed(text), expected);
   });
 }
 
@@ -1392,6 +1413,13 @@ test('scrubbing takes time in proportion to the text: twice as much text that de
       'many name words before one capitalised word': long('name Jane '),
       'many name words': long('name '),
       'many secret words before a word of a key': long('password a: '),
+      'many keys with a quote that never closes': long('name="a\n'),
+      'a key with a quote that never closes over many lines': `name="a${long('\nb')}`,
+      'a value that goes on to many numbered items': `names:${long('\n1. a')}`,
+      'many addresses, each of two lines': long('address: a\nb\n'),
+      'an address over many lines': `address: a${long('\nb')}`,
+      'a value that goes on past many backslashes': `names: a${long(' \\\nb')}`,
+      'many keys of empty quotes': long('name: ""\n'),
     };
   };
   // Read whole, with no cut, as in an event a text is read up to the length it is cut to

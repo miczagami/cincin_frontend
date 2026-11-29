@@ -67,6 +67,7 @@ const classifyReadings = (readings) => {
     sensitive: sensitive.length > 0,
     token: sensitive.length > 0 && sensitive.every((key) => TOKEN_KEY.test(key)),
     numberKey: sensitive.some((key) => NUMBER_KEY.test(key)),
+    address: sensitive.some((key) => key.includes('address')),
   };
 };
 // An index after a key's name: [], [1], ['1'], .1
@@ -171,7 +172,14 @@ const KEY = new RegExp(
 // The rest of a line
 const LINE = /[^\r\n]*/y;
 // What a line that goes on to the next ends with
-const OPENERS = new Set([',', '[', '{', '(']);
+const OPENERS = new Set([',', '[', '{', '(', '\\']);
+// What a line of a list or a block starts with
+const LIST_ITEM = /[\s*\u2022-]|\d{1,3}[.)][^\S\r\n]/y;
+// A value of empty quotes, and a line of a key and its separator
+const EMPTY_QUOTES = /^\s*(["'`])\1?\s*,?\s*$/;
+const KEY_LINE = /^[^\S\r\n]*[\w .-]{1,40}?[:=]/;
+const QUOTED_LINES = 20;
+const ADDRESS_LINES = 10;
 // A token of one word followed by the next parameter of a link (?token=abc&page=2)
 const QUERY_TOKEN = /[^\s&]*(?=&[\w.[\]-]+=)/y;
 // What scrubbing leaves in place of a value. Scrubbed again (an error can wrap a scrubbed message),
@@ -231,23 +239,37 @@ const nextLineWithText = (text, end) => {
 
 /**
  * Where the value of a key that starts at `start` ends: at the end of the last line it goes on
- * to. One that is empty on its line goes on to the next line that holds anything. Any value goes
- * on to each next line that starts with a space, a tab or a "-" (a YAML list or block, a line of a
- * value that wraps), and to the line after one that ends with a comma or an opening bracket.
- * Blank lines between are passed over.
+ * to. One that is empty on its line, or only empty quotes, goes on to the next line that holds
+ * anything, and one in a quote (`quote`, opened before it) to the line that closes the quote, up to
+ * QUOTED_LINES lines. Any value goes on to each next line that starts with a space, a tab, a "-",
+ * a "*", a "•" or a number and a "." or ")" (a list, a YAML block, a line of a value that wraps),
+ * and to the line after one that ends with a comma, an opening bracket or a backslash. An
+ * address's goes on to the lines after it, up to ADDRESS_LINES of them, a blank line or a line of
+ * another key. Blank lines between are passed over.
  */
-function valueEnd(text, start, kind) {
+function valueEnd(text, start, kind, quote) {
   if (kind.token) {
     QUERY_TOKEN.lastIndex = start;
     if (QUERY_TOKEN.test(text)) return QUERY_TOKEN.lastIndex;
   }
   let end = lineEnd(text, start);
-  const last = lastCharacter(text, start, end);
-  // The value is on a line after, or the line before ends with a comma or an opening bracket
-  let opened = last === '' || OPENERS.has(last);
-  for (;;) {
+  for (let lines = 0; quote && !text.slice(start, end).includes(quote) && lines < QUOTED_LINES; lines += 1) {
     const from = nextLineWithText(text, end);
-    if (from === -1 || (!opened && !/[\s-]/.test(text[from]))) return end;
+    if (from === -1) break;
+    end = lineEnd(text, from);
+    start = from;
+  }
+  const last = lastCharacter(text, start, end);
+  // The value is on a line after, or the line before ends with a comma, an opening bracket or a
+  // backslash
+  let opened = last === '' || OPENERS.has(last) || EMPTY_QUOTES.test(text.slice(start, end));
+  for (let lines = 0; ; lines += 1) {
+    const from = nextLineWithText(text, end);
+    if (from === -1) return end;
+    LIST_ITEM.lastIndex = from;
+    const addressGoesOn = kind.address && lines < ADDRESS_LINES && !/\n[^\S\r\n]*\r?\n|\r[^\S\r\n]*\r/.test(text.slice(end, from))
+      && !KEY_LINE.test(text.slice(from, lineEnd(text, from)));
+    if (!opened && !LIST_ITEM.test(text) && !addressGoesOn) return end;
     end = lineEnd(text, from);
     opened = OPENERS.has(lastCharacter(text, from, end));
   }
@@ -293,6 +315,9 @@ function scrubBareValues(text) {
   return out + text.slice(copied);
 }
 
+// The quote a separator ends with, which the value is in
+const OPEN_QUOTE = /(["'`])$/;
+
 /** `text` with the value of each sensitive key filtered, from its separator to the end of its line. */
 function scrubKeyValues(text) {
   let out = '';
@@ -304,7 +329,7 @@ function scrubKeyValues(text) {
     // A value of a key that isn't sensitive may hold keys of its own, as a URL does
     if (!kind.sensitive || (beforeNumber && !kind.numberKey)) continue;
     const start = KEY.lastIndex;
-    const end = valueEnd(text, start, kind);
+    const end = valueEnd(text, start, kind, OPEN_QUOTE.exec(match[0])?.[1]);
     const value = text.slice(start, end).trim();
     if (value === '' || MARKER.test(value)) continue;
     out += text.slice(copied, start) + FILTERED;

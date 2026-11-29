@@ -172,6 +172,21 @@ const useClubStore = create((set, get) => ({
     }
   },
 
+  /**
+   * The club of the player's own that `inviteCode` invites to, or null when it is none of theirs.
+   * The club list leaves invite codes out, so this reads each club's detail.
+   */
+  myClubWithInviteCode: async (inviteCode) => {
+    try {
+      const mine = await clubApi.listMyClubs();
+      const details = await Promise.allSettled(mine.map((club) => clubApi.getClub(club.id)));
+      const club = details.find((d) => d.status === 'fulfilled' && d.value.inviteCode === inviteCode)?.value;
+      return club ? { id: club.id, name: club.name } : null;
+    } catch {
+      return null; // can't tell: the join itself will say
+    }
+  },
+
   /** Join a club via invite code (Section 5.3) */
   joinClub: async (inviteCode) => {
     set({ isJoining: true, error: null });
@@ -182,8 +197,9 @@ const useClubStore = create((set, get) => ({
       get().fetchMyClubs();
       return { success: true, data: club };
     } catch (err) {
+      // The join form shows why, so it isn't also the screen's error
       const msg = err.response?.data?.error || 'Failed to join club';
-      set({ error: msg, isJoining: false });
+      set({ isJoining: false });
       return { success: false, error: msg };
     }
   },

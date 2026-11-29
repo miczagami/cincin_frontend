@@ -13,6 +13,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import useClubStore from '../../context/clubStore';
 import useAuthStore from '../../context/authStore';
+import useToast from '../../hooks/useToast';
 import { ScreenHeader, Button, Card, Input, Pill, EmptyState } from '../../components/ui';
 import { cleanJoinCode, joinCodeFromLink } from '../../utils/joinCode';
 
@@ -26,7 +27,8 @@ export default function ClubsListPage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const isPro = user?.subscriptionTier === 'PRO';
-  const { clubs, fetchMyClubs, joinClub, isLoading, isJoining, error } = useClubStore();
+  const { clubs, fetchMyClubs, joinClub, myClubWithInviteCode, isLoading, isJoining, error } = useClubStore();
+  const toast = useToast();
 
   // An invite link (/clubs/join?code=…) opens the join form with its code filled in
   const [searchParams] = useSearchParams();
@@ -36,6 +38,23 @@ export default function ClubsListPage() {
   // The same screen serves /clubs and /clubs/join, so follow the link when it changes (e.g. the Clubs tab)
   useEffect(() => { setShowJoin(Boolean(inviteCode)); setJoinCode(inviteCode); }, [inviteCode]);
   const [joinError, setJoinError] = useState(null);
+
+  // An invite to a club the player is already in takes them to it, with no join
+  const [checkingInvite, setCheckingInvite] = useState(Boolean(inviteCode));
+  useEffect(() => {
+    if (!inviteCode) { setCheckingInvite(false); return undefined; }
+    let current = true; // React runs this twice in development: only the last run speaks
+    setCheckingInvite(true);
+    myClubWithInviteCode(inviteCode).then((club) => {
+      if (!current) return;
+      setCheckingInvite(false);
+      if (club) {
+        toast.info(`You're already in ${club.name}.`);
+        navigate(`/clubs/${club.id}`, { replace: true });
+      }
+    });
+    return () => { current = false; };
+  }, [inviteCode, myClubWithInviteCode, navigate]);
 
   useEffect(() => { fetchMyClubs(); }, [fetchMyClubs]);
 
@@ -78,7 +97,7 @@ export default function ClubsListPage() {
           <p className="text-xs text-cin-muted mb-2">Enter invite code</p>
           <div className="flex gap-2">
             <Input value={joinCode} onChange={(e) => setJoinCode(cleanJoinCode(e.target.value))} placeholder="e.g. A7K3M2" className="flex-1 uppercase tracking-widest text-center font-bold" autoFocus />
-            <Button variant="primary" onClick={handleJoin} loading={isJoining} disabled={joinCode.length < 6}>Join</Button>
+            <Button variant="primary" onClick={handleJoin} loading={isJoining || checkingInvite} disabled={joinCode.length < 6 || checkingInvite}>Join</Button>
           </div>
           {joinError && <p className="text-xs text-cin-red mt-2">{joinError}</p>}
         </Card>

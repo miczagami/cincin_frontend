@@ -57,7 +57,8 @@ export default function ClubCreatePage() {
     }
     const data = {
       name: name.trim(),
-      memberCap: memberCap ? parseInt(memberCap) : null,
+      // Left blank, there is no cap: the API takes an absent memberCap for that, and refuses null
+      ...(memberCap ? { memberCap: parseInt(memberCap, 10) } : {}),
       seasonType,
       ...(seasonType === 'FIXED_DATE' && endDate ? { seasonEndDate: endDate } : {}),
       ...(seasonType === 'FIXED_LENGTH' ? { seasonLengthDays: lengthDays } : {}),

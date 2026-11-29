@@ -76,7 +76,8 @@ test('every app link the backend sends opens a real screen', async ({ browser })
   test.info().annotations.push({ type: 'backend', description: `${BACKEND} @ ${backendRevision()}` });
   const page = await signIn(browser, 'host@test.com');
   const { club, seasonId } = await clubWithEndedSeason(page);
-  const params = { gameCode: 'ABC123', inviteCode: 'FNV001', clubId: club.id, seasonId, token: 'not-a-real-token' };
+  // An invite to no club of the host's: one to their own club takes them to the club instead
+  const params = { gameCode: 'ABC123', inviteCode: 'ZZZ999', clubId: club.id, seasonId, token: 'not-a-real-token' };
 
   for (const [name, pathFor] of Object.entries(appPaths)) {
     const link = pathFor(params);
@@ -90,7 +91,7 @@ test('every app link the backend sends opens a real screen', async ({ browser })
 });
 
 test("a club invite link opens the club join form with the invite's code", async ({ browser }) => {
-  const page = await signIn(browser, 'player3@test.com');
+  const page = await signIn(browser, 'player4@test.com'); // in no club
 
   await page.goto(appPaths.clubJoin({ inviteCode: 'FNV001' }));
 
@@ -192,7 +193,7 @@ test("a season link opened from another club's screen judges the linked club, no
 });
 
 test('join codes in links are cleaned, and a malformed one is ignored', async ({ browser }) => {
-  const page = await signIn(browser, 'player3@test.com');
+  const page = await signIn(browser, 'player4@test.com'); // in no club
   const codeField = page.getByPlaceholder('e.g. A7K3M2');
 
   await page.goto(appPaths.gameJoin({ gameCode: ' abc-123 ' }));
@@ -221,7 +222,7 @@ test('a code pasted into the club join form is cleaned whole, as on the game joi
 });
 
 test('leaving a club invite for the Clubs tab closes its join form', async ({ browser }) => {
-  const page = await signIn(browser, 'player3@test.com');
+  const page = await signIn(browser, 'player4@test.com'); // in no club
   await page.goto(appPaths.clubJoin({ inviteCode: 'FNV001' }));
   await expect(page.getByPlaceholder('e.g. A7K3M2')).toHaveValue('FNV001');
 
@@ -265,7 +266,7 @@ test.describe('a signed-out player who opens a join link', () => {
     const link = appPaths.clubJoin({ inviteCode: 'FNV001' });
     await page.goto(link);
 
-    await logInFromSplash(page, 'player3@test.com');
+    await logInFromSplash(page, 'player4@test.com'); // in no club
 
     await expect(page).toHaveURL((url) => `${url.pathname}${url.search}` === link);
     await expect(page.getByPlaceholder('e.g. A7K3M2')).toHaveValue('FNV001');

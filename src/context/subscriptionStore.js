@@ -16,6 +16,16 @@
 import { create } from 'zustand';
 import { subscription } from '../services/api';
 
+/**
+ * Settle an action the server refused: keep its reason as the store's error and hand it to the
+ * screen. Each action answers { success: true, ...the server's answer } or { success: false, error }.
+ */
+function failed(set, err, fallback) {
+  const error = err.response?.data?.error || fallback;
+  set({ error, isLoading: false });
+  return { success: false, error };
+}
+
 const useSubscriptionStore = create((set, get) => ({
   // ─── State ───
   status: null,         // { tier, status, plan, currentPeriodEnd, trialUsed, trialEligible, ... }
@@ -61,11 +71,9 @@ const useSubscriptionStore = create((set, get) => ({
       }
 
       set({ isLoading: false });
-      return data;
+      return { success: true, ...data };
     } catch (err) {
-      const errorMsg = err.response?.data?.error || 'Failed to start checkout';
-      set({ error: errorMsg, isLoading: false });
-      return { error: errorMsg };
+      return failed(set, err, 'Failed to start checkout');
     }
   },
 
@@ -81,10 +89,9 @@ const useSubscriptionStore = create((set, get) => ({
         window.location.href = data.url;
       }
       set({ isLoading: false });
-      return data;
+      return { success: true, ...data };
     } catch (err) {
-      set({ error: err.response?.data?.error || 'Failed to open billing portal', isLoading: false });
-      return null;
+      return failed(set, err, 'Failed to open billing portal');
     }
   },
 
@@ -98,10 +105,9 @@ const useSubscriptionStore = create((set, get) => ({
       // Refresh status after cancel
       await get().fetchStatus();
       set({ isLoading: false });
-      return result;
+      return { success: true, ...result };
     } catch (err) {
-      set({ error: err.response?.data?.error || 'Failed to cancel subscription', isLoading: false });
-      return null;
+      return failed(set, err, 'Failed to cancel subscription');
     }
   },
 
@@ -114,10 +120,9 @@ const useSubscriptionStore = create((set, get) => ({
       const result = await subscription.reactivate();
       await get().fetchStatus();
       set({ isLoading: false });
-      return result;
+      return { success: true, ...result };
     } catch (err) {
-      set({ error: err.response?.data?.error || 'Failed to reactivate', isLoading: false });
-      return null;
+      return failed(set, err, 'Failed to reactivate');
     }
   },
 

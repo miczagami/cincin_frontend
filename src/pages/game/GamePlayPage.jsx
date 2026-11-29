@@ -18,6 +18,7 @@ import useGameTimer from '../../hooks/useGameTimer';
 import useMultiDeviceGame from '../../hooks/useMultiDeviceGame';
 import { Button, Card, Pill, Input } from '../../components/ui';
 import FocusTrap from '../../components/ui/FocusTrap';
+import useToast from '../../hooks/useToast';
 import { endFailedNotice } from '../../utils/gameEnd';
 
 const PHASE = {
@@ -51,6 +52,10 @@ export default function GamePlayPage() {
   const [endGameFailed, setEndGameFailed] = useState(false);
   // While the host's end is in flight: End Game waits, so a second tap sends no second end
   const [endingGame, setEndingGame] = useState(false);
+  const endInFlight = useRef(false); // read at once, where endingGame waits for a render
+  // Counts the end-game dialog's closings: an end's failure is shown in the dialog it was asked from
+  const endGameDialogClosings = useRef(0);
+  const toast = useToast();
   const inputRef = useRef(null);
 
   useEffect(() => { loadTaxonomy(); }, [loadTaxonomy]);
@@ -111,18 +116,30 @@ export default function GamePlayPage() {
   };
 
   const handleEndGame = async () => {
+    if (endInFlight.current) return;
+    endInFlight.current = true;
+    const dialog = endGameDialogClosings.current;
     // A failure from the last try goes, so a new one is shown (and announced) afresh
     setEndGameFailed(false);
     setEndingGame(true);
     const result = await endGame();
+    endInFlight.current = false;
     setEndingGame(false);
-    if (!result.success) setEndGameFailed(true);
+    if (result.success) return;
+    // Closed since (Cancel or Escape), the dialog can't say so: a toast does
+    if (dialog === endGameDialogClosings.current) setEndGameFailed(true);
+    else toast.error("The game couldn't be ended. Try again from End Game.");
+  };
+
+  const openEndGame = () => {
+    setEndGameFailed(false); // a failure belongs to the dialog it was shown in
+    setConfirmEndGame(true);
   };
 
   // Stable, so the dialog's focus trap isn't set up afresh on each render
   const closeEndGame = useCallback(() => {
+    endGameDialogClosings.current += 1;
     setConfirmEndGame(false);
-    setEndGameFailed(false);
   }, []);
 
   const handleOptOut = async () => {
@@ -160,7 +177,8 @@ export default function GamePlayPage() {
     <Card className="mb-4 border-cin-orange/30 text-center" role="status">
       <p className="text-cin-cream text-sm">{endFailed.message}</p>
       {endFailed.canEnd && (
-        <Button variant="primary" className="w-full mt-3 !bg-cin-red" onClick={() => setConfirmEndGame(true)}>End Game</Button>
+        // Outline, not primary: on the guessing screen Submit Guess stays the one main action
+        <Button variant="outline" className="w-full mt-3 !text-cin-red" onClick={openEndGame}>End Game</Button>
       )}
     </Card>
   ) : null;
@@ -177,7 +195,10 @@ export default function GamePlayPage() {
           )}
           <div className="flex gap-3">
             <Button variant="outline" className="flex-1" onClick={closeEndGame}>Cancel</Button>
-            <Button variant="primary" className="flex-1 !bg-cin-red" onClick={handleEndGame} disabled={endingGame}>
+            {/* aria-disabled, not disabled, while the end is pending: a disabled button would drop
+                focus out of the dialog, and Tab would then walk on to the guess behind it */}
+            <Button variant="primary" className="flex-1 !bg-cin-red aria-disabled:opacity-40 aria-disabled:cursor-not-allowed"
+              onClick={handleEndGame} aria-disabled={endingGame}>
               {endingGame ? 'Ending…' : 'End Game'}
             </Button>
           </div>
@@ -389,7 +410,7 @@ export default function GamePlayPage() {
 
       {/* Host end game (the notice offers it once the server has failed to end the game) */}
       {isHost && !endFailed?.canEnd && (
-        <button className="w-full text-cin-red text-xs mt-4 py-2" onClick={() => setConfirmEndGame(true)}>
+        <button className="w-full text-cin-red text-xs mt-4 py-2" onClick={openEndGame}>
           End Game
         </button>
       )}

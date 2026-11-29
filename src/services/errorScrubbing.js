@@ -16,20 +16,58 @@ const FILTERED = '[Filtered]';
 // Personal data, payment details and passwords: written bare in text, their values can hold spaces.
 const PERSONAL_KEYS = [
   '^name$', 'firstname', 'lastname', 'fullname', 'displayname', 'givenname', 'familyname', 'surname', 'nickname', 'username',
-  '^dob', 'dateofbirth', 'birth', 'phone', '^mobile', '^cell(?:no|number)?$', '^tel(?:no|number)?$', 'address',
+  '^dob', 'dateofbirth', 'birth', 'phone', '^cell(?:no|number)?$', '^tel(?:no|number)?$', 'address',
 ];
-const PAYMENT_KEYS = ['^card', 'cardnumber', 'ccnum', '^pan$', 'cvc', 'cvv', 'expiry', 'iban', 'accountnumber', 'bankaccount', 'bsb', 'sortcode', 'routingnumber', '^pin(?:code)?$'];
-const PASSWORD_KEYS = ['passw', 'pwd', 'secret'];
+const PAYMENT_KEYS = ['^card', 'cardnumber', 'ccnum', '^pan$', 'cvc', 'cvv', 'expiry', 'iban', 'accountnumber', 'bankaccount', 'bsb', 'sortcode', 'routingnumber'];
+const PASSWORD_KEYS = ['passw', 'pwd', 'passcode', 'secret'];
 // Tokens and the like: one word
 const TOKEN_KEYS = ['e?mail', 'token', 'authoriz', 'cookie', 'session', 'signature', 'apikey'];
 const SPACED_VALUE_KEYS = [...PERSONAL_KEYS, ...PAYMENT_KEYS, ...PASSWORD_KEYS];
 const SPACED_VALUE_KEY = new RegExp(SPACED_VALUE_KEYS.join('|'));
 const SENSITIVE_KEY = new RegExp([...SPACED_VALUE_KEYS, ...TOKEN_KEYS].join('|'));
 
+// Families of keys matched by whole words, as a short word is part of many that aren't keys (a
+// "spin", a "pinot"). A key is in a family when its last words are one of the family's forms
+// ("userPin" ends in "pin", "pin_no" is "pin no"), or when, run together in lower case, it is a
+// form or one of the family's other spellings ("pinnumber", "userpin").
+const wordFamilies = (families) => families.map(({ forms, spellings = [] }) => {
+  const words = forms.map((form) => form.split(' '));
+  return {
+    forms: words,
+    spellings: new Set([...forms.map((form) => form.replace(/ /g, '')), ...spellings]),
+    // The forms' first words, one of which each form and spelling holds: a key with none is no key
+    // of the family, which most keys aren't, so is told quickly
+    mentioned: new RegExp([...new Set(words.map(([first]) => first))].join('|')),
+  };
+});
+// Their values can hold spaces
+const SPACED_VALUE_FAMILIES = wordFamilies([
+  { forms: ['pin', 'pin code', 'pin no', 'pin number'], spellings: ['userpin'] },
+  { forms: ['mobile', 'mobile no', 'mobile number'], spellings: ['contactmobile'] }, // a mobilephone is a phone
+  // An account number and a bank account are payment keys of their own
+  { forms: ['account', 'account no', 'acct', 'acct no'] },
+]);
+// A one-time code is one word, as a token is
+const FAMILIES = [...SPACED_VALUE_FAMILIES, ...wordFamilies([{ forms: ['otp', 'otp code'] }])];
+
 const normaliseKey = (key) => key.toLowerCase().replace(/[-_\s]/g, '');
-const isSensitiveKey = (key) => SENSITIVE_KEY.test(normaliseKey(key));
+/** A key's words: apart at "-", "_", spaces and a capital after a small letter ("userPin", "userPIN"). */
+const keyWords = (key) => key.replace(/([a-z\d])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z\d]+/).filter(Boolean);
+const endsWith = (words, form) => form.every((word, i) => words[words.length - form.length + i] === word);
+// Only a key's last words are matched to a form, so only its end is split into words: a long key
+// costs no more than a short one. Longer than any form, with the space or "_" between its words.
+const KEY_END = 32;
+const inFamily = (key, families) => {
+  const normalised = normaliseKey(key);
+  const candidates = families.filter((family) => family.mentioned.test(normalised));
+  if (candidates.length === 0) return false;
+  const words = keyWords(key.slice(-KEY_END));
+  return candidates.some((family) => family.spellings.has(normalised) || family.forms.some((form) => endsWith(words, form)));
+};
+
+const isSensitiveKey = (key) => SENSITIVE_KEY.test(normaliseKey(key)) || inFamily(key, FAMILIES);
 /** Whether a bare value under `key` can hold spaces, so runs to a delimiter, not to the end of a word. */
-const hasSpacedValue = (key) => SPACED_VALUE_KEY.test(normaliseKey(key));
+const hasSpacedValue = (key) => SPACED_VALUE_KEY.test(normaliseKey(key)) || inFamily(key, SPACED_VALUE_FAMILIES);
 
 // Each pattern starts a match only where its text can start (after a character that couldn't be
 // part of it), so a long run of the characters it reads is read once, not once from each position
@@ -44,10 +82,10 @@ const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9
 // each "eyJ" in it.
 const JWT = /(?<![\w-])(?=([\w-]*?)\beyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
-// key=value and "key": "value", as in query strings, logged objects and JSON: a key and what
-// separates it from its value. "account number" is a key in two words; the word before any other
-// key is not part of it.
-const KEY = /(?<![\w-])((?:account (?=number))?[\w-]+)(["']?\s*[=:]\s*)/gi;
+// key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
+// one word or two apart ("Phone number"), and what separates it from its value. A key of two words
+// is read as the two joined, and else as its last word alone ("failed name=...").
+const KEY = /(?<![\w-])([\w-]+)(?:[ \t]+([\w-]+))?(["']?\s*[=:]\s*)/g;
 // A quoted value runs to its closing quote (an escaped one doesn't close it)
 const QUOTED = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
 // A bare token is one word. It stops at ? and #, so a URL's query string is read as key=value
@@ -71,8 +109,9 @@ function scrubKeyValues(text) {
   let copied = 0; // how much of `text` is in `out`
   KEY.lastIndex = 0;
   for (let match = KEY.exec(text); match; match = KEY.exec(text)) {
-    const [, key] = match;
-    if (!isSensitiveKey(key)) continue; // its value may hold keys of its own, as a URL does
+    const [, first, second] = match;
+    const key = (second === undefined ? [first] : [`${first} ${second}`, second]).find(isSensitiveKey);
+    if (!key) continue; // its value may hold keys of its own, as a URL does
     MARKER.lastIndex = KEY.lastIndex;
     if (MARKER.test(text)) continue;
     const valuePattern = hasSpacedValue(key) ? SPACED_VALUE : TOKEN_VALUE;

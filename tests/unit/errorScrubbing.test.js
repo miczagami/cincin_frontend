@@ -121,12 +121,73 @@ for (const [shape, text, expected] of [
   });
 }
 
+// A key written as two words apart is read as the two joined, however many spaces part them
+for (const [shape, text, expected] of [
+  ['a phone number', 'SMS failed: Phone number: +61 412 345 678; retrying', 'SMS failed: Phone number: [Filtered]; retrying'],
+  ['a bank account', 'Payout failed: Bank account: 12 3456 7890; retrying', 'Payout failed: Bank account: [Filtered]; retrying'],
+  ['a sort code', 'Payout failed: Sort code: 20 00 00; retrying', 'Payout failed: Sort code: [Filtered]; retrying'],
+  ['a routing number', 'Payout failed: Routing number = 011 000 015; retrying', 'Payout failed: Routing number = [Filtered]; retrying'],
+  ['an account number with two spaces between its words', 'Payout failed: account  number: 12 3456 7890; retrying', 'Payout failed: account  number: [Filtered]; retrying'],
+]) {
+  test(`${shape} under a key written as two words is filtered`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
+// Keys as they are spelled in the wild, each with a value it holds: filtered in text and under an
+// object key alike
+for (const [key, value] of [
+  ['pinNumber', '1234'],
+  ['pin_no', '1234'],
+  ['userPin', '1234'],
+  ['PIN code', '1234'],
+  ['pinnumber', '1234'],
+  ['pinno', '1234'],
+  ['userpin', '1234'],
+  ['loginPin', '1234'],
+  ['pin', '12 34'],
+  ['contactMobile', '+61 412 345 678'],
+  ['Mobile number', '+61 412 345 678'],
+  ['mobile_no', '+61 412 345 678'],
+  ['mobilenumber', '+61 412 345 678'],
+  ['contactmobile', '+61 412 345 678'],
+  ['account', '12 3456 7890'],
+  ['account no', '12 3456 7890'],
+  ['accountNo', '12 3456 7890'],
+  ['acct', '12 3456 7890'],
+  ['acct_no', '12 3456 7890'],
+  ['passcode', '1234'],
+  ['userPasscode', 'two words'],
+  ['otp', '123456'],
+  ['smsOtp', '123456'],
+  ['otp_code', '123456'],
+]) {
+  test(`a value under ${key} is filtered, in text and under an object key`, () => {
+    assert.equal(scrubbed(`Declined (${key}=${value}, attempt 2)`), `Declined (${key}=[Filtered], attempt 2)`);
+    assert.equal(scrubbed(`Declined (${key}: ${value}, attempt 2)`), `Declined (${key}: [Filtered], attempt 2)`);
+    assert.deepEqual(scrubEvent({ extra: { [key]: value } }).extra, { [key]: '[Filtered]' });
+  });
+}
+
+// Keys that only look like a sensitive one: their values stay, in text and under an object key
+for (const key of ['spin', 'spinner', 'pinot', 'mobileApp', 'mobile_os', 'cellular', 'telemetry', 'accountType', 'hotpot']) {
+  test(`a value under ${key} is kept, in text and under an object key`, () => {
+    assert.equal(scrubbed(`Render (${key}=on, attempt 2)`), `Render (${key}=on, attempt 2)`);
+    assert.deepEqual(scrubEvent({ extra: { [key]: 'on' } }).extra, { [key]: 'on' });
+  });
+}
+
+test("keys that only start with mobile keep their values, and each other's", () => {
+  const text = 'Startup (mobileApp=v2 mobile_os=iOS cellular=4g)';
+  assert.equal(scrubbed(text), text);
+});
+
 test('a key that only has pin, tel or cell inside a longer word is kept, as is a bare number', () => {
   const text = 'Checkout failed (shipping=express, hotel=Hilton, cellar=Tuesday, number: 3)';
   assert.equal(scrubbed(text), text);
 });
 
-test('only "account number" is a key in two words: the word before any other key is not part of it', () => {
+test('the word before a key is not part of it when the two together are no key', () => {
   assert.equal(scrubbed('Refund failed for account name=Jane Citizen'), 'Refund failed for account name=[Filtered]');
 });
 
@@ -147,6 +208,7 @@ test('a JWT whose header holds "-eyJ" is filtered whole, header and all', () => 
 
 test('a token is one word: what follows it is left', () => {
   assert.equal(scrubbed('Refresh failed (token=abc123 expired)'), 'Refresh failed (token=[Filtered] expired)');
+  assert.equal(scrubbed('Sign-in failed (otp=123456 expired)'), 'Sign-in failed (otp=[Filtered] expired)');
 });
 
 test('a card number in free text is filtered in groups of any spacing, from 13 to 19 digits', () => {
@@ -185,6 +247,10 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
   assert.equal(scrubbed(scrubbed(payment)), scrubbed(payment));
   const more = 'Payout failed (bankAccount=12 3456 7890, account number: 12 3456 7890, pwd=hunter2, pin=1234, mobile=+61 412 345 678)';
   assert.equal(scrubbed(scrubbed(more)), scrubbed(more));
+  const pins = 'Declined (pinNumber=1234, pin_no=1234, userPin=1234, PIN code: 1234, contactMobile=+61 412 345 678, Mobile number: +61 412 345 678, account no: 12 3456, acct=12 3456, passcode=1234, otp=123456)';
+  assert.equal(scrubbed(scrubbed(pins)), scrubbed(pins));
+  const twoWords = 'SMS failed (Phone number: +61 412 345 678, Sort code: 20 00 00, account  number: 12 3456 7890)';
+  assert.equal(scrubbed(scrubbed(twoWords)), scrubbed(twoWords));
 });
 
 test('scrubbing takes time in proportion to the text: a megabyte of text that defeats a pattern is read in under a second', () => {
@@ -207,6 +273,14 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'joined addresses with no domain after the first': `jane@x.com${long('+a@')}`,
     'account numbers with no value': long('account number '),
     'accounts with no number': long('account '),
+    'words that could each start a key of two words': long('Mobile '),
+    'a long run of spaces between two words': `phone${' '.repeat(MB)}x`,
+    'many keys that are not sensitive': long('x: '),
+    'one long key of many words in camel case': `${long('aB')}=1`,
+    'one long key of many words that each hold PIN': `${long('aPin')}=1`,
+    'many keys whose words make a PIN': long('userPin=1 '),
+    'many mobile numbers that never end': `contactMobile=${long('+61 4 ')}`,
+    'many account numbers': long('acct_no=12 3456; '),
   };
   for (const [name, text] of Object.entries(texts)) {
     const started = performance.now();

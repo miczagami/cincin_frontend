@@ -4,7 +4,7 @@
  * so and keeps its End Game button.
  */
 import { test, expect } from '@playwright/test';
-import { signIn, api, BOTTLE_ID } from './helpers';
+import { signIn, api, toast, BOTTLE_ID } from './helpers';
 
 /** Start a pass-the-phone game as the host; `beforeOpen(page, game)` runs before it opens at the host's turn. */
 async function hostAtTurn(browser, beforeOpen = async () => {}) {
@@ -88,6 +88,17 @@ test('Tab keeps focus inside the end-game dialog', async ({ browser }) => {
   }
 });
 
+test('after a click on the end-game dialog\'s text, Shift+Tab still keeps focus inside it', async ({ browser }) => {
+  const { page } = await hostAtTurn(browser);
+  const { dialog } = await openEndGame(page);
+  // Text takes no focus: a click on it leaves focus on the page, outside the dialog
+  await dialog.getByRole('heading', { name: 'End Game?' }).click();
+
+  await page.keyboard.press('Shift+Tab');
+
+  await expect(dialog.locator(':focus')).toHaveCount(1);
+});
+
 /** Hold each end the host asks for until the test lets it go: returns the ends asked for, and a release for each. */
 function holdEnds(page) {
   const held = [];
@@ -155,4 +166,115 @@ test('a game ended elsewhere before the host taps End Game takes them to the res
   await end.click();
 
   await expect(page).toHaveURL(new RegExp(`/game/results/${game.id}`));
+});
+
+/** Tab and Shift+Tab several times each: focus stays inside `dialog` after every press. */
+async function expectTabToStayIn(page, dialog) {
+  for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key);
+    await expect(dialog.locator(':focus')).toHaveCount(1);
+  }
+}
+
+/** Count the guesses the page sends from now on. */
+function countGuesses(page) {
+  const guesses = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && /\/api\/games\/[^/]+\/guess$/.test(request.url())) guesses.push(request);
+  });
+  return guesses;
+}
+
+test('while its end is pending, the end-game dialog keeps focus, and nothing typed reaches the guess behind it', async ({ browser }) => {
+  let held;
+  const { page } = await hostAtTurn(browser, async (p) => { held = holdEnds(p); });
+  const guesses = countGuesses(page);
+  const { dialog, end } = await openEndGame(page);
+
+  await end.press('Enter');
+
+  await expect.poll(() => held.length).toBe(1);
+  const pending = dialog.getByRole('button', { name: 'Ending…' });
+  await expect(pending).toBeFocused();
+  await expectTabToStayIn(page, dialog);
+  await page.keyboard.type('cherry');
+  await page.keyboard.press('Enter');
+  await expect(page.getByPlaceholder('Type a tasting note...')).toHaveValue('');
+  expect(held.length).toBe(1);
+  expect(guesses).toHaveLength(0);
+});
+
+test('after a failed end, focus is back on End Game and stays inside the end-game dialog', async ({ browser }) => {
+  let held;
+  const { page } = await hostAtTurn(browser, async (p) => { held = holdEnds(p); });
+  const guesses = countGuesses(page);
+  const { dialog, end } = await openEndGame(page);
+  await end.press('Enter');
+  await expect.poll(() => held.length).toBe(1);
+
+  await held[0].route.fulfill({ status: 500, json: { error: 'Internal server error' } });
+  held[0].release();
+
+  await expect(dialog.getByRole('alert')).toHaveText(FAILED);
+  await expect(end).toBeFocused();
+  await expectTabToStayIn(page, dialog);
+  await page.keyboard.type('cherry');
+  await expect(page.getByPlaceholder('Type a tasting note...')).toHaveValue('');
+  expect(guesses).toHaveLength(0);
+});
+
+test('an end that fails after Escape closed the end-game dialog leaves no failure in it when it opens again', async ({ browser }) => {
+  let held;
+  const { page } = await hostAtTurn(browser, async (p) => { held = holdEnds(p); });
+  let { dialog, end } = await openEndGame(page);
+  await end.press('Enter');
+  await expect.poll(() => held.length).toBe(1);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  // After a failed end the app asks the game for its state, then settles on the failure
+  const stateAsked = page.waitForResponse(/\/api\/games\/[^/]+\/state$/);
+  await held[0].route.fulfill({ status: 500, json: { error: 'Internal server error' } });
+  held[0].release();
+  await stateAsked;
+  ({ dialog, end } = await openEndGame(page));
+
+  await expect(end).toBeEnabled();
+  await expect(dialog.getByText(FAILED)).toHaveCount(0);
+});
+
+/** Open the end-game dialog and ask for an end, held: returns the dialog and the held ends. */
+async function askToEnd(browser) {
+  let held;
+  const { page } = await hostAtTurn(browser, async (p) => { held = holdEnds(p); });
+  const { dialog, end } = await openEndGame(page);
+  await end.press('Enter');
+  await expect.poll(() => held.length).toBe(1);
+  const failEnd = async () => {
+    await held[0].route.fulfill({ status: 500, json: { error: 'Internal server error' } });
+    held[0].release();
+  };
+  return { page, dialog, failEnd };
+}
+
+const FAILED_TOAST = "The game couldn't be ended. Try again from End Game.";
+
+test('an end that fails after Escape closed the end-game dialog says so in a toast', async ({ browser }) => {
+  const { page, dialog, failEnd } = await askToEnd(browser);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  await failEnd();
+
+  await expect(toast(page, FAILED_TOAST)).toHaveCount(1);
+  await expect(page).toHaveURL(/\/game\/play\//);
+});
+
+test('an end that fails with the end-game dialog open says so in the dialog, with no toast', async ({ browser }) => {
+  const { page, dialog, failEnd } = await askToEnd(browser);
+
+  await failEnd();
+
+  await expect(dialog.getByRole('alert')).toHaveText(FAILED);
+  await expect(toast(page, FAILED_TOAST)).toHaveCount(0);
 });

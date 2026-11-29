@@ -79,6 +79,19 @@ function toResults(r) {
 
 const errorMessage = (err, fallback) => err?.response?.data?.error || err?.message || fallback;
 
+/**
+ * Fetches the game's state from the server and applies it to the store, unless `accept` turns it
+ * down. Returns the state and whether it was applied; throws when the state can't be fetched.
+ */
+async function applyServerState(set, gameId, accept = () => true) {
+  const state = await gamesApi.getState(gameId);
+  const applied = accept(state);
+  if (applied) set((s) => fromGameState(state, s.config));
+  return { state, applied };
+}
+
+const isEnded = (state) => toStatus(state.game.status) === 'ENDED';
+
 const useGameStore = create((set, get) => ({
   // ── Game config ──
   config: {
@@ -128,8 +141,7 @@ const useGameStore = create((set, get) => ({
   refreshState: async (gameId = get().gameId) => {
     if (!gameId) return { success: false };
     try {
-      const state = await gamesApi.getState(gameId);
-      set((s) => fromGameState(state, s.config));
+      const { state } = await applyServerState(set, gameId);
       return { success: true, data: state };
     } catch (err) {
       set({ error: errorMessage(err, 'Failed to load game') });
@@ -286,11 +298,8 @@ const useGameStore = create((set, get) => ({
       // The end may have reached the API with its answer lost on the way back, or the game may
       // have ended already (the API then answers 400 "Game is not in progress"): ask the game itself
       try {
-        const state = await gamesApi.getState(gameId);
-        if (toStatus(state.game.status) === 'ENDED') {
-          set((s) => fromGameState(state, s.config));
-          return { success: true };
-        }
+        const { applied } = await applyServerState(set, gameId, isEnded);
+        if (applied) return { success: true };
       } catch { /* still unknown: the host can try again */ }
       return { success: false, error: errorMessage(err) };
     }

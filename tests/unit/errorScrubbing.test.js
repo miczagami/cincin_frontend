@@ -179,6 +179,7 @@ for (const [key, value] of [
   ['guestname', 'Jane Citizen'],
   ['guestPlayerNames', 'Jane Citizen'],
   ['guestNames', 'Jane Citizen'],
+  ['playerNames', 'Jane Citizen'],
   ['guestplayernames', 'Jane Citizen'],
 ]) {
   test(`a value under ${key} is filtered, in text and under an object key`, () => {

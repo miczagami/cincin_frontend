@@ -12,19 +12,24 @@
 
 const FILTERED = '[Filtered]';
 
-// Keys whose values are personal or secret, compared lower-case with -, _ and spaces removed.
+// Keys whose values are personal or secret, compared lower-case with -, _ and spaces removed. A
+// key of two words is written with its space, as it is in text ("card number"): the space is taken
+// out to compare it, and keys written as two words apart are read by it (TWO_WORD_KEYS).
 // Personal data, payment details and passwords: written bare in text, their values can hold spaces.
 const PERSONAL_KEYS = [
   '^name$', 'firstname', 'lastname', 'fullname', 'displayname', 'givenname', 'familyname', 'surname', 'nickname', 'username',
-  '^dob', 'dateofbirth', 'birth', 'phone', '^cell(?:no|number)?$', '^tel(?:no|number)?$', 'address',
+  '^dob', 'dateofbirth', 'birth', 'birth date', 'phone', 'phone number', '^cell$', '^cell no$', '^cell number$', '^tel$',
+  '^tel no$', '^tel number$', 'address',
 ];
-const PAYMENT_KEYS = ['^card', 'cardnumber', 'ccnum', '^pan$', 'cvc', 'cvv', 'expiry', 'iban', 'accountnumber', 'bankaccount', 'bsb', 'sortcode', 'routingnumber'];
+const PAYMENT_KEYS = ['^card', 'card number', 'ccnum', '^pan$', 'cvc', 'cvv', 'expiry', 'iban', 'account number', 'bankaccount', 'bsb',
+  'sort code', 'routing number'];
 const PASSWORD_KEYS = ['passw', 'pwd', 'passcode', 'secret'];
 // Tokens and the like: one word
-const TOKEN_KEYS = ['e?mail', 'token', 'authoriz', 'cookie', 'session', 'signature', 'apikey'];
+const TOKEN_KEYS = ['e?mail', 'token', 'authoriz', 'cookie', 'session', 'signature', 'api key'];
+const keyPattern = (keys) => new RegExp(keys.map((key) => key.replace(/ /g, '')).join('|'));
 const SPACED_VALUE_KEYS = [...PERSONAL_KEYS, ...PAYMENT_KEYS, ...PASSWORD_KEYS];
-const SPACED_VALUE_KEY = new RegExp(SPACED_VALUE_KEYS.join('|'));
-const SENSITIVE_KEY = new RegExp([...SPACED_VALUE_KEYS, ...TOKEN_KEYS].join('|'));
+const SPACED_VALUE_KEY = keyPattern(SPACED_VALUE_KEYS);
+const SENSITIVE_KEY = keyPattern([...SPACED_VALUE_KEYS, ...TOKEN_KEYS]);
 
 // Families of keys matched by whole words, as a short word is part of many that aren't keys (a
 // "spin", a "pinot"). A key is in a family when its last words are one of the family's forms
@@ -129,12 +134,10 @@ const quotedAs = (value, replacement) => (/^["']/.test(value) ? `${value[0]}${re
 
 // Keys of two words, as a key written in text as two words apart is read when its words end with
 // one ("Phone number: ..."): any other two words are read as the last word alone, so neither
-// "Session expired: ..." nor "card game: ..." is a key. The families' keys of two words are among
-// them. Those whose last word is a key of its own need no place here: a name (first name, guest
-// name) or a bank account is read by its last word, as a date of birth is by "birth".
+// "Session expired: ..." nor "card game: ..." is a key. They are the keys above written with a
+// space, and the families' keys of two words.
 const TWO_WORD_KEYS = [
-  'phone number', 'cell number', 'cell no', 'tel number', 'tel no', 'card number', 'account number', 'sort code',
-  'routing number', 'birth date', 'api key',
+  ...[...SPACED_VALUE_KEYS, ...TOKEN_KEYS].filter((key) => key.includes(' ')).map((key) => key.replace(/[\^$]/g, '')),
   ...FAMILIES.flatMap(({ forms }) => forms.filter((form) => form.length === 2).map((form) => form.join(' '))),
 ].map((form) => ({ words: form.split(' '), kind: classifyKey(form) }));
 // The words keys of two words end with: two words whose last ends with none of them are no key of

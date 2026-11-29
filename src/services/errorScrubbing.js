@@ -260,8 +260,7 @@ const cardFiltered = (match) => (passesLuhn(match.replace(/\D/g, '')) ? '[card]'
  * are read the first time as the second would read them, with what each puts in their place
  * between them.
  */
-function scrubText(text) {
-  if (typeof text !== 'string') return text;
+export function scrubWholeText(text) {
   const withShapesFiltered = text
     .replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`)
     .replace(JWT, (_, before) => `${before}${FILTERED}`)
@@ -274,6 +273,24 @@ function scrubText(text) {
     // A card number a phone number was glued to, now apart from it
     .replace(CARD, cardFiltered);
   return scrubKeyValues(withShapesFiltered);
+}
+
+// Error text can carry a player's input at any length. Each string is cut to READ_LENGTH before it
+// is scrubbed, and what scrubbing leaves to SENT_LENGTH, with CUT at its end: what a shape cut in
+// two at READ_LENGTH leaves unread lies past SENT_LENGTH, and goes. CUT is scrubbed with the rest,
+// so a value cut short is read as the next scrub will read it.
+const SENT_LENGTH = 8192;
+const READ_LENGTH = 2 * SENT_LENGTH;
+const CUT = '\n[cut]';
+// What a second scrub of what is left can add (a value cut short goes on to CUT, and is filtered)
+const CUT_ROOM = 64;
+
+/** `text` scrubbed, and cut short when it is long. */
+function scrubText(text) {
+  if (typeof text !== 'string') return text;
+  const scrubbed = scrubWholeText(text.slice(0, READ_LENGTH));
+  if (scrubbed.length <= SENT_LENGTH) return scrubbed;
+  return scrubWholeText(scrubbed.slice(0, SENT_LENGTH - CUT.length - CUT_ROOM) + CUT);
 }
 
 /** A URL without its query string or fragment, where tokens and Stripe session IDs travel. */

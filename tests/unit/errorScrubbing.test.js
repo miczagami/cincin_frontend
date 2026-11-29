@@ -1,7 +1,7 @@
 // Unit tests: npm run test:unit
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scrubEvent } from '../../src/services/errorScrubbing.js';
+import { scrubEvent, scrubWholeText } from '../../src/services/errorScrubbing.js';
 
 // A JWT as the API issues them (header and payload are base64url JSON)
 const JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyJ9.c2lnbmF0dXJlLWJ5dGVz';
@@ -939,6 +939,61 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
   assert.equal(scrubbed(scrubbed(lines)), scrubbed(lines));
 });
 
+// Error text can carry a player's input at any length, so each string is cut short, with a
+// marker: to twice the length sent, then scrubbed, then to the length sent, so no shape is cut in
+// two before it is read
+const SENT_LENGTH = 8192;
+const READ_LENGTH = 2 * SENT_LENGTH;
+const SHAPES = ['+61 412 345 678', 'jane.citizen@example.com', JWT, 'DE89370400440532013000', 'GB33 BUKB 2020 1555 5555 55', '4242 4242 4242 4242'];
+/** The runs of 5 characters of `text`, any of which sent would be part of it. */
+const partsOf = (text) => Array.from({ length: text.length - 4 }, (_, i) => text.slice(i, i + 5));
+
+test('a message of a megabyte is sent cut to 8192 characters, with a marker, and holds nothing written past the cut', () => {
+  const planted = ['jane.citizen@example.com', 'password=hunter2', '0412 345 678'];
+  const message = `Sign-up failed: ${'x '.repeat(SENT_LENGTH)}${planted.join(' ')} ${'y '.repeat(2 ** 19)}${planted.join(' ')}`;
+  const sent = scrubbed(message);
+  assert.ok(sent.length <= SENT_LENGTH, `${sent.length} characters`);
+  assert.match(sent, /^Sign-up failed: x x /);
+  assert.match(sent, /\[cut\]$/);
+  assert.deepEqual(['jane', 'hunter2', '0412', 'y y'].filter((part) => sent.includes(part)), []);
+});
+
+test('every string of an event is cut so: its exception, breadcrumbs, extra, tags and contexts', () => {
+  const long = `Failed: ${'x '.repeat(2 ** 16)}`;
+  const event = scrubEvent({
+    message: long,
+    exception: { values: [{ type: 'Error', value: long }] },
+    breadcrumbs: [{ message: long, data: { body: long } }],
+    extra: { body: long, list: [long] },
+    tags: { note: long },
+    contexts: { form: { body: long } },
+  });
+  const strings = [event.message, event.exception.values[0].value, event.breadcrumbs[0].message, event.breadcrumbs[0].data.body,
+    event.extra.body, event.extra.list[0], event.tags.note, event.contexts.form.body];
+  assert.deepEqual(strings.map((text) => text.length <= SENT_LENGTH && text.endsWith('[cut]')), strings.map(() => true));
+});
+
+test('a shape that either cut would split is filtered whole, or not sent at all', () => {
+  for (const shape of SHAPES) {
+    for (const cut of [SENT_LENGTH, READ_LENGTH]) {
+      for (let into = 1; into < shape.length; into += 1) {
+        // Spaces before the shape, so it starts where the cut is less `into`
+        const sent = scrubbed(`${' '.repeat(cut - into)}${shape} after`);
+        assert.deepEqual(partsOf(shape).filter((part) => sent.includes(part)), [], `${shape} cut ${into} in at ${cut}`);
+      }
+    }
+  }
+});
+
+test('a cut message is scrubbed again to itself', () => {
+  for (const tail of ['name=Jane Citizen', 'email:', 'names=Jane,', 'password: [Filtered] and more']) {
+    for (let into = 0; into < 24; into += 1) {
+      const once = scrubbed(`${' '.repeat(SENT_LENGTH - 6 - into)}${tail} ${'z'.repeat(SENT_LENGTH)}`);
+      assert.equal(scrubbed(once), once, `${tail} at ${into}`);
+    }
+  }
+});
+
 test('scrubbing takes time in proportion to the text: twice as much text that defeats a pattern takes less than three times as long', () => {
   // Texts of about `size` characters. Each would make a pattern re-read the rest of the text from
   // every position it could start at.
@@ -1058,11 +1113,16 @@ test('scrubbing takes time in proportion to the text: twice as much text that de
       'many indexes with spaces in them, each before a name': `a${long('[ 0 ].b')}`,
       'an index of spaces that never closes': `a[${long(' ')}`,
       'an index of tabs that never closes': `a[${long('\t')}`,
+      'an index of no-break spaces that never closes': `names[${long('\u00a0')}`,
+      'an index written as in a URL of spaces that never closes': `names%5B${long(' ')}`,
+      'an index of spaces that never closes, in a message': `Error a[${long(' ')}`,
     };
   };
+  // Read whole, with no cut, as in an event a text is read up to the length it is cut to
   const secondsToScrub = (text) => {
     const started = performance.now();
-    scrubEvent({ message: text, request: { url: text } });
+    scrubWholeText(text);
+    scrubWholeText(text.replace(/[?#][\s\S]*$/, '')); // as a URL is read
     return (performance.now() - started) / 1000;
   };
   const KB = 2 ** 10;

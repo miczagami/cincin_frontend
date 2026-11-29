@@ -1,8 +1,8 @@
 /**
  * What a label scan uploads. The scan API is answered here, so only the camera test, which signs in,
  * needs the backend.
- * The fixtures are JPEGs with GPS EXIF data, each a gold square across the middle two thirds of a merlot
- * ground:
+ * The fixtures are JPEGs with GPS EXIF data. Each shows a gold label on a merlot ground, and the label
+ * spans one sixth to five sixths of the width as the photo is shown:
  * label-with-gps.jpg is 2400×3200, small-label-with-gps.jpg is 600×800, and
  * sideways-label-with-gps.jpg is stored as 800×600 with an EXIF orientation that shows it upright at 600×800.
  */
@@ -31,23 +31,24 @@ function inspectJpeg(bytes) {
 }
 
 /**
- * Whether the uploaded photo shows the whole label, scaled down rather than cropped or blank: its centre
- * is the gold label, and points a tenth of the way in from the left and from the right are still the
- * merlot ground.
+ * Whether the uploaded photo shows the whole label, scaled down rather than cropped or blank. The label
+ * spans one sixth to five sixths of the width, so along the middle row the centre is gold, the label's
+ * edges are where they should be (gold just inside them, merlot just outside), and a crop of more than
+ * a few percent moves an edge past its probe.
  */
 async function showsWholeLabel(page, imageBase64) {
-  const [centre, left, right] = await page.evaluate(async (imageBase64) => {
+  const row = await page.evaluate(async (imageBase64) => {
     const bitmap = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${imageBase64}`)).blob());
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
     const context = canvas.getContext('2d');
     context.drawImage(bitmap, 0, 0);
-    const pixel = (x, y) => [...context.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3)];
-    const y = bitmap.height / 2;
-    return [pixel(bitmap.width / 2, y), pixel(bitmap.width / 10, y), pixel((bitmap.width * 9) / 10, y)];
+    const pixel = (fraction) => [...context.getImageData(Math.round(bitmap.width * fraction), Math.round(bitmap.height / 2), 1, 1).data.slice(0, 3)];
+    return [0.15, 0.185, 0.5, 0.815, 0.85].map(pixel);
   }, imageBase64);
   const near = ([r, g, b], [R, G, B]) => Math.abs(r - R) < 30 && Math.abs(g - G) < 30 && Math.abs(b - B) < 30;
-  const merlot = [110, 30, 40];
-  return near(centre, [200, 160, 60]) && near(left, merlot) && near(right, merlot);
+  const [gold, merlot] = [[200, 160, 60], [110, 30, 40]];
+  const expected = [merlot, gold, gold, gold, merlot];
+  return row.every((colour, i) => near(colour, expected[i]));
 }
 
 /** What reached POST /scan/label: its type, pixel size, whether it carries EXIF, and whether it shows the whole label. */

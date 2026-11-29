@@ -177,6 +177,10 @@ const useClubStore = create((set, get) => ({
    * The club of the player's own that `inviteCode` invites to, or null when it is none of theirs.
    * The club list gives each club's invite code. An API from before it did leaves them out, so then
    * this reads each club's detail.
+   *
+   * That fallback is there only because the app and the API deploy separately, in either order.
+   * Once the API whose GET /clubs lists `inviteCode` (cincin_backend, for #50) is live, remove it,
+   * with its e2e test in tests/e2e/clubs.spec.js ("an API whose club list has no invite codes…").
    */
   myClubWithInviteCode: async (inviteCode) => {
     try {

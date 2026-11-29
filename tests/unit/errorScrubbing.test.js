@@ -867,6 +867,20 @@ for (const [text, expected] of [
   });
 }
 
+test('an object key that is an email or a phone number is filtered as it would be in text', () => {
+  assert.deepEqual(
+    scrubEvent({ extra: { invites: { 'jane@example.com': 'pending', '0412 345 678': 'sent', 'g-42': 'open' } } }).extra,
+    { invites: { '[email]': 'pending', '[phone]': 'sent', 'g-42': 'open' } },
+  );
+});
+
+test('a number shaped like a card or a phone number is filtered under any key, and other numbers are kept', () => {
+  assert.deepEqual(
+    scrubEvent({ extra: { value: 4242424242424242, to: 61412345678, score: 42, at: 1732870000001 }, breadcrumbs: [{ data: { n: 4242424242424242 } }] }),
+    { extra: { value: '[card]', to: '[phone]', score: 42, at: 1732870000001 }, breadcrumbs: [{ message: undefined, data: { n: '[card]' } }] },
+  );
+});
+
 test('an object key of words apart is read as the words joined', () => {
   assert.deepEqual(scrubEvent({ extra: { 'Pass word': 'hunter2' } }).extra, { 'Pass word': '[Filtered]' });
 });

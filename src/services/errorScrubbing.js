@@ -451,13 +451,20 @@ function scrubUrl(url) {
   return typeof url === 'string' ? scrubText(url.replace(/[?#][\s\S]*$/, '')) : url;
 }
 
-/** `value` with sensitive keys filtered and every string scrubbed, at any depth. */
+/**
+ * `value` with sensitive keys filtered and every string scrubbed, at any depth: keys too (one can be
+ * an email), and numbers shaped like a card or a phone number, as they would be in text.
+ */
 function scrubValue(value, depth = 0) {
   if (typeof value === 'string') return scrubText(value);
+  if (typeof value === 'number') {
+    const scrubbed = scrubText(String(value));
+    return scrubbed === String(value) ? value : scrubbed;
+  }
   if (value === null || typeof value !== 'object' || depth > 10) return value;
   if (Array.isArray(value)) return value.map((item) => scrubValue(item, depth + 1));
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [
-    key,
+    scrubText(key),
     classifyKey(key).sensitive ? FILTERED : scrubValue(item, depth + 1),
   ]));
 }

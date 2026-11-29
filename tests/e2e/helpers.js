@@ -15,6 +15,9 @@ export function api(page, method, apiPath, body) {
   })).json(), { method, apiPath, body });
 }
 
+/** The toasts on the page that carry `message`. */
+export const toast = (page, message) => page.getByRole('alert').filter({ hasText: message });
+
 /** Fill in and submit the login form the page is showing. */
 export async function fillLogin(page, email) {
   await page.locator('input[type="email"]').fill(email);

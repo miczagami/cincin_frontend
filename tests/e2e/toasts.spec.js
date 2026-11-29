@@ -2,9 +2,7 @@
  * Toasts show on every screen, once: on the full-screen routes as well as the bottom-nav ones (#57).
  */
 import { test, expect } from '@playwright/test';
-import { signIn } from './helpers';
-
-const toast = (page, message) => page.getByRole('alert').filter({ hasText: message });
+import { signIn, toast } from './helpers';
 
 test('a toast on a full-screen screen shows, once', async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');

@@ -5,19 +5,8 @@
  *
  * Runs against the pwa project's production build, which calls the app's own /api.
  */
-import { test as base, expect } from '@playwright/test';
-import { signIn } from '../e2e/helpers';
-import { controllingWorker, fetchAndCache, servedOffline } from './helpers';
-
-// player: the seeded host, signed in, in a page the worker controls
-const test = base.extend({
-  player: async ({ browser }, use) => {
-    const page = await signIn(browser, 'host@test.com');
-    await controllingWorker(page);
-    await use(page);
-    await page.context().close();
-  },
-});
+import { expect } from '@playwright/test';
+import { test, fetchAndCache, servedOffline } from './helpers';
 
 /** The player is on the sign-in screen, signed out, with no tokens left on the device. */
 async function signedOut(page) {

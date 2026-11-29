@@ -4,19 +4,9 @@
  *
  * Runs against the pwa project's production build, which calls the app's own /api.
  */
-import { test as base, expect } from '@playwright/test';
-import { signIn, api, BOTTLE_ID } from '../e2e/helpers';
-import { controllingWorker, cached, fetchAndCache, servedOffline } from './helpers';
-
-// player: the seeded host, signed in, in a page the worker controls
-const test = base.extend({
-  player: async ({ browser }, use) => {
-    const page = await signIn(browser, 'host@test.com');
-    await controllingWorker(page);
-    await use(page);
-    await page.context().close();
-  },
-});
+import { expect } from '@playwright/test';
+import { api, BOTTLE_ID, toast } from '../e2e/helpers';
+import { test, controllingWorker, cached, fetchAndCache, servedOffline } from './helpers';
 
 /**
  * Log out from Settings, as a player does, and wait for the signed-out screen. The app goes to
@@ -56,7 +46,7 @@ test("Settings' Clear cache empties every API cache the worker keeps", async ({ 
 
   await page.goto('/settings');
   await page.getByText('Clear cache', { exact: true }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'Cache cleared.' })).toHaveCount(1);
+  await expect(toast(page, 'Cache cleared.')).toHaveCount(1);
 
   expect(await servedOffline(page, everything)).toEqual([]);
 });

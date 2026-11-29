@@ -1,8 +1,8 @@
 // Shared by the pwa specs
 import { execFileSync, spawn } from 'node:child_process';
-import { expect } from '@playwright/test';
+import { test as base, expect } from '@playwright/test';
 import { PWA_FIREBASE_ENV } from '../../playwright.config.js';
-import { api } from '../e2e/helpers';
+import { api, signIn } from '../e2e/helpers';
 
 /**
  * A production build in `outDir` with no Firebase project (so no push), plus any `env` given.
@@ -72,3 +72,13 @@ export async function servedOffline(page, paths) {
   await page.context().setOffline(false);
   return served;
 }
+
+/** Playwright's `test` with `player`: the seeded host, signed in, in a page the worker controls. */
+export const test = base.extend({
+  player: async ({ browser }, use) => {
+    const page = await signIn(browser, 'host@test.com');
+    await controllingWorker(page);
+    await use(page);
+    await page.context().close();
+  },
+});

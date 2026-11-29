@@ -5,16 +5,22 @@
 import { colors, alpha, fonts } from '../theme/brand.js';
 
 /**
- * Paint a layout's text operation (src/utils/shareCards.js) in `fillStyle`. Text too wide for its
- * room is set smaller, down to 60% of its size, before it's squeezed, which reads worse.
+ * Set `ctx.font` for `op`'s text at `weight`: at its own size, or, too wide for its room
+ * (`op.maxWidth`), smaller, down to 60% of its size. Past that it is squeezed into the room as it's
+ * drawn, which reads worse.
  */
-export function paintText(ctx, op, fillStyle) {
+function fitFont(ctx, op, weight) {
   let size = op.size;
-  ctx.font = `${op.weight} ${size}px ${fonts.family}`;
+  ctx.font = `${weight} ${size}px ${fonts.family}`;
   while (op.maxWidth && size - 2 >= op.size * 0.6 && ctx.measureText(op.text).width > op.maxWidth) {
     size -= 2;
-    ctx.font = `${op.weight} ${size}px ${fonts.family}`;
+    ctx.font = `${weight} ${size}px ${fonts.family}`;
   }
+}
+
+/** Paint a layout's text operation (src/utils/shareCards.js) in `fillStyle`, fitted to its room. */
+export function paintText(ctx, op, fillStyle) {
+  fitFont(ctx, op, op.weight);
   ctx.fillStyle = fillStyle;
   ctx.textAlign = op.align;
   if (op.maxWidth) ctx.fillText(op.text, op.x, op.y, op.maxWidth);
@@ -38,10 +44,14 @@ function roundedRect(ctx, x, y, width, height, radius) {
   ctx.closePath();
 }
 
-/** Paint a layout's pill operation: its text in gold, on a gold-edged lozenge. */
+/**
+ * Paint a layout's pill operation: its text in gold, fitted to its room (`op.maxWidth`) as text is,
+ * on a gold-edged lozenge around it.
+ */
 export function paintPill(ctx, op) {
-  ctx.font = `600 ${op.size}px ${fonts.family}`;
-  const width = ctx.measureText(op.text).width + 56;
+  fitFont(ctx, op, '600');
+  // Squeezed, the text is drawn no wider than its room
+  const width = Math.min(ctx.measureText(op.text).width, op.maxWidth ?? Infinity) + 56;
   const height = op.size * 2;
   ctx.beginPath();
   roundedRect(ctx, op.x - width / 2, op.y - op.size * 1.35, width, height, height / 2);
@@ -52,5 +62,6 @@ export function paintPill(ctx, op) {
   ctx.stroke();
   ctx.fillStyle = colors.gold;
   ctx.textAlign = 'center';
-  ctx.fillText(op.text, op.x, op.y);
+  if (op.maxWidth) ctx.fillText(op.text, op.x, op.y, op.maxWidth);
+  else ctx.fillText(op.text, op.x, op.y);
 }

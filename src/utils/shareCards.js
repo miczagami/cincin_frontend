@@ -45,7 +45,7 @@ export function wrappedShareText(wrapped) {
 
 /**
  * The card laid out as drawing operations, in paint order. Each is one of:
- * { type: 'backdrop' }, { type: 'logo', cx, top, width }, { type: 'pill', text, x, y, size },
+ * { type: 'backdrop' }, { type: 'logo', cx, top, width }, { type: 'pill', text, x, y, size, maxWidth },
  * { type: 'text', text, x, y, size, weight, tone, align, maxWidth } or { type: 'rule', x1, x2, y }.
  * Text y is its baseline.
  */
@@ -54,7 +54,7 @@ export function layoutCard(card) {
   const ops = [
     { type: 'backdrop' },
     { type: 'logo', cx, top: 120, width: 280 },
-    { type: 'pill', text: card.pill, x: cx, y: 470, size: 28 },
+    { type: 'pill', text: card.pill, x: cx, y: 470, size: 28, maxWidth: CARD_WIDTH - 2 * SIDE },
     { type: 'text', text: card.title, x: cx, y: 590, size: 64, weight: '800', tone: 'cream', align: 'center', maxWidth: CARD_WIDTH - 2 * SIDE },
   ];
 

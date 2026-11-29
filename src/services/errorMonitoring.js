@@ -24,8 +24,14 @@ export function startErrorMonitoring(env, { transport } = {}) {
     // Unset, the release the Sentry build plugin injects (the git commit, when it can tell) is used
     release: env.VITE_SENTRY_RELEASE || undefined,
     ...(transport && { transport }),
-    // No IP, cookies, headers or query strings: tokens and Stripe session IDs travel in URLs
-    dataCollection: { userInfo: false, cookies: false, httpHeaders: false, urlQueryParams: false },
+    // No IP, cookies or query strings (tokens and Stripe session IDs travel in URLs), and of the
+    // headers only the User-Agent, from which Sentry names the browser and OS
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: { request: { allow: ['User-Agent'] }, response: false },
+      urlQueryParams: false,
+    },
     // Errors only: no tracing, and no session replay (it records the screen, players' names included)
     beforeSend: scrubEvent,
   });

@@ -45,3 +45,14 @@ test('a build with no environment set reports under the host it is served from, 
   await Sentry.flush(2000);
   assert.equal(sent.at(-1)?.environment, 'cincin-app-preview.sevalla.page');
 });
+
+test("an event carries the browser's User-Agent, so Sentry can name the browser and OS, and no other header's value", async () => {
+  // Node has a navigator too: the SDK reads the User-Agent from it, as it would in a browser
+  globalThis.document = { referrer: 'https://app.playcincin.com/auth/verify-email?token=abc' };
+  startErrorMonitoring(PRODUCTION_BUILD, { transport: fakeTransport });
+  reportError(new Error('boom'), { source: 'app' });
+  await Sentry.flush(2000);
+  const { 'User-Agent': userAgent, ...others } = sent.at(-1)?.request?.headers ?? {};
+  assert.equal(userAgent, navigator.userAgent);
+  assert.deepEqual(Object.values(others).filter((value) => value !== '[Filtered]'), []);
+});

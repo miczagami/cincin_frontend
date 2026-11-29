@@ -4,8 +4,8 @@
  *
  * Runs against the pwa project's production build, which calls the app's own /api.
  */
-import { expect } from '@playwright/test';
-import { api, BOTTLE_ID, toast } from '../e2e/helpers';
+import { test as base, expect } from '@playwright/test';
+import { fillLogin, api, BOTTLE_ID, toast } from '../e2e/helpers';
 import { test, controllingWorker, cached, fetchAndCache, servedOffline } from './helpers';
 
 /** Log out from Settings, as a player does, and wait for the signed-out screen. */
@@ -148,4 +148,124 @@ test("responses fetched while the server is slow to log the player out aren't ke
 
   await page.context().unrouteAll({ behavior: 'ignoreErrors' });
   expect(await servedOffline(page, ['/api/clubs'])).toEqual([]);
+});
+
+// ─── Closing the app ───
+//
+// The player's tokens are in sessionStorage, which closing the tab or the installed app's window
+// clears, so the next launch starts signed out with the worker's caches still full. These tests
+// answer the API themselves (each player's responses say whose they are), so they also cover two
+// players on one device without the seeded backend.
+
+const TOKENS = { 'Bearer token-a': 'player-a', 'Bearer token-b': 'player-b' };
+const profileOf = (player) => ({ id: player, displayName: player, email: `${player}@test.com`, ageVerified: true });
+
+// device: a browser context standing for one device, its API answered by the test. The player
+// signing in through the login form is player-b.
+const onDevice = base.extend({
+  device: async ({ browser }, use) => {
+    const context = await browser.newContext();
+    await context.route('**/api/**', (route) => {
+      const request = route.request();
+      const { pathname } = new URL(request.url());
+      if (pathname === '/api/auth/login') {
+        return route.fulfill({ json: { accessToken: 'token-b', refreshToken: 'refresh-b', user: profileOf('player-b') } });
+      }
+      const player = TOKENS[request.headers().authorization] ?? null;
+      if (pathname === '/api/users/me') return player ? route.fulfill({ json: profileOf(player) }) : route.fulfill({ status: 401, json: { error: 'Not signed in' } });
+      return route.fulfill({ json: { player } });
+    });
+    await use(context);
+    await context.close();
+  },
+});
+
+/** A tab of the app on `device` in which player-a is signed in, controlled by the worker. */
+async function signedInTab(device) {
+  const page = await device.newPage();
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('cin_access_token')) return;
+    sessionStorage.setItem('cin_access_token', 'token-a');
+    sessionStorage.setItem('cin_refresh_token', 'refresh-a');
+  });
+  await page.goto('/settings');
+  await expect(page.getByRole('button', { name: 'Log Out' })).toBeVisible();
+  await controllingWorker(page);
+  return page;
+}
+
+/** A new tab of the app on `device`, which starts signed out (sessionStorage is per tab), once the app has started. */
+async function signedOutTab(device) {
+  const page = await device.newPage();
+  await page.goto('/auth');
+  await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
+  await controllingWorker(page);
+  return page;
+}
+
+/** Whose responses (if anyone's) the worker answers `paths` with while the device is offline. */
+async function playersServedOffline(page, paths) {
+  await page.context().setOffline(true);
+  const players = await page.evaluate(async (paths) => {
+    const served = [];
+    for (const path of paths) {
+      try {
+        const body = await (await fetch(path)).json();
+        served.push(body.player ?? body.id ?? null);
+      } catch { /* nothing cached to answer with */ }
+    }
+    return served;
+  }, paths);
+  await page.context().setOffline(false);
+  return players.filter(Boolean);
+}
+
+const PLAYERS_OWN = ['/api/users/me', '/api/clubs'];
+
+onDevice("the next launch after the app is closed serves none of the last player's API responses", async ({ device }) => {
+  const last = await signedInTab(device);
+  await fetchAndCache(last, PLAYERS_OWN);
+  await last.close();
+
+  const next = await signedOutTab(device);
+
+  // The test's answers don't go through setOffline
+  await device.unrouteAll({ behavior: 'ignoreErrors' });
+  await expect.poll(() => servedOffline(next, PLAYERS_OWN)).toEqual([]);
+});
+
+onDevice("a second tab opened while the player is signed in leaves the first tab's API responses alone", async ({ device }) => {
+  const first = await signedInTab(device);
+  await fetchAndCache(first, PLAYERS_OWN);
+  // and one on its way when the second tab starts
+  const late = '/api/palate/progress';
+  let deliver;
+  const delivered = new Promise((resolve) => { deliver = resolve; });
+  let reached;
+  const reachedServer = new Promise((resolve) => { reached = resolve; });
+  await device.route(`**${late}`, async (route) => { reached(); await delivered; await route.fallback(); });
+  api(first, 'GET', late.replace(/^\/api/, '')).catch(() => {});
+  await reachedServer;
+
+  await signedOutTab(device);
+  deliver();
+
+  await cached(first, late);
+  await device.unrouteAll({ behavior: 'ignoreErrors' });
+  expect(await servedOffline(first, [...PLAYERS_OWN, late])).toEqual([...PLAYERS_OWN, late]);
+});
+
+onDevice("a player who signs in in a tab left open after the last player closed theirs isn't served the last player's responses", async ({ device }) => {
+  const last = await signedInTab(device);
+  await fetchAndCache(last, PLAYERS_OWN);
+  // Opened while the last player was still signed in, so it leaves their caches alone
+  const lingering = await signedOutTab(device);
+  await last.close();
+
+  await lingering.goto('/auth/login');
+  await fillLogin(lingering, 'player-b@test.com');
+  await expect(lingering).not.toHaveURL(/\/auth\/login/);
+
+  await device.unrouteAll({ behavior: 'ignoreErrors' });
+  expect(await playersServedOffline(lingering, PLAYERS_OWN)).not.toContain('player-a');
 });

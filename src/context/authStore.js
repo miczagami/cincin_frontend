@@ -1,7 +1,16 @@
 import { create } from 'zustand';
 import { auth as authApi, ageVerify as ageApi, setAuth, endSessionOnDevice, getToken, API_TIMEOUT_MS } from '../services/api';
-import { clearPlayerCaches } from '../services/workerCaches';
+import { clearPlayerCaches, clearLeftPlayerCaches, holdPlayerCaches, releasePlayerCaches } from '../services/workerCaches';
 import { waitAtMost } from '../utils/waitAtMost';
+
+/**
+ * A player is signing in on this tab. A tab left open signed out may have outlived the last
+ * player's, so their responses go first (unless a tab still has a player signed in).
+ */
+async function signingIn() {
+  try { await clearLeftPlayerCaches(); } catch {}
+  holdPlayerCaches();
+}
 
 const useAuthStore = create((set, get) => ({
   user: null,
@@ -13,12 +22,21 @@ const useAuthStore = create((set, get) => ({
 
   init: async () => {
     const token = getToken();
-    if (!token) { set({ isLoading: false, isAuthenticated: false }); return; }
+    if (!token) {
+      // Closing the app clears the tokens but not the worker's caches: the last player's responses
+      // go unless another tab still has a player signed in
+      try { await clearLeftPlayerCaches(); } catch {}
+      set({ isLoading: false, isAuthenticated: false });
+      return;
+    }
+    // Before the profile call: a tab starting signed out meanwhile must leave this player's caches alone
+    holdPlayerCaches();
     try {
       const user = await authApi.me();
       set({ user, token, isAuthenticated: true, ageVerified: user.ageVerified || false, isLoading: false });
     } catch {
       // Signed out on this device, so the player's cached API responses go with the tokens
+      releasePlayerCaches();
       await endSessionOnDevice();
       set({ isLoading: false, isAuthenticated: false, token: null, user: null });
     }
@@ -28,6 +46,7 @@ const useAuthStore = create((set, get) => ({
     set({ isLoading: true });
     try {
       const result = await authApi.register({ displayName, email, password });
+      await signingIn();
       setAuth({ accessToken: result.accessToken, refreshToken: result.refreshToken });
       set({ user: result.user, token: result.accessToken, isAuthenticated: true, ageVerified: result.user.ageVerified || false, isLoading: false });
       return { success: true };
@@ -41,6 +60,7 @@ const useAuthStore = create((set, get) => ({
     set({ isLoading: true });
     try {
       const result = await authApi.login({ email, password });
+      await signingIn();
       setAuth({ accessToken: result.accessToken, refreshToken: result.refreshToken });
       set({ user: result.user, token: result.accessToken, isAuthenticated: true, ageVerified: result.user.ageVerified || false, isLoading: false });
       return { success: true };
@@ -54,6 +74,7 @@ const useAuthStore = create((set, get) => ({
     set({ isLoading: true });
     try {
       const result = await authApi.socialLogin({ provider: provider.toUpperCase(), token: providerToken });
+      await signingIn();
       setAuth({ accessToken: result.accessToken, refreshToken: result.refreshToken });
       set({ user: result.user, token: result.accessToken, isAuthenticated: true, ageVerified: result.user.ageVerified || false, isLoading: false });
       return { success: true };
@@ -102,6 +123,7 @@ const useAuthStore = create((set, get) => ({
     try {
       await waitAtMost(authApi.logout(), API_TIMEOUT_MS);
     } catch {}
+    releasePlayerCaches();
     await endSessionOnDevice();
     set({ user: null, token: null, isAuthenticated: false, ageVerified: false, ageVerifyStatus: null });
   },

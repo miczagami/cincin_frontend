@@ -393,6 +393,45 @@ test('a list of API keys is filtered whole, and an API key in a link up to its n
   assert.equal(scrubbed('GET /upload?apiKeys=k3y1&page=2 failed'), 'GET /upload?apiKeys=[Filtered]&page=2 failed');
 });
 
+// As on the backend: name anywhere in a key, a path whose name starts with digits, and a path any
+// segment of which is sensitive
+for (const [key, value] of [
+  ['adminName', 'Jane Citizen'],
+  ['contactName', 'Jane Citizen'],
+  ['user.2fa_secret', 'abc123'],
+  ['2fa.secret', 'abc123'],
+  ['bank.account.number', '12 3456 7890'],
+  ['address.line1', '12 Vine St'],
+  ['dob.year', '1990'],
+  ['password.value', 'hunter2'],
+  ['cards[0].holder', 'Jane Citizen'],
+]) {
+  test(`a value under ${key} is filtered, in text and under an object key`, () => {
+    assert.equal(scrubbed(`Declined (${key}=${value}, attempt 2)`), `Declined (${key}=[Filtered]`);
+    assert.deepEqual(scrubEvent({ extra: { [key]: value } }).extra, { [key]: '[Filtered]' });
+  });
+}
+
+// As on the backend: a token's value goes to the end of its line, as any value does, and any digits
+// after a phone word go, however few
+for (const [text, expected] of [
+  ['Refresh failed: token: abc def', 'Refresh failed: token: [Filtered]'],
+  ['Upload failed: apiKey=abc def', 'Upload failed: apiKey=[Filtered]'],
+  ['Verify failed: otp: 123 456; then', 'Verify failed: otp: [Filtered]'],
+  ['Verify failed: otp code: 1234 5678;', 'Verify failed: otp code: [Filtered]'],
+  ['Refresh failed: tokens=abc123, def456', 'Refresh failed: tokens=[Filtered]'],
+  ['Join failed: name.first=Jane&name.last=Citizen', 'Join failed: name.first=[Filtered]'],
+  ['SMS failed: phone.number: 0412 345 678', 'SMS failed: phone.number: [Filtered]'],
+  ['SMS failed: phone 12', 'SMS failed: phone [Filtered]'],
+  ['SMS failed: mobile 5', 'SMS failed: mobile [Filtered]'],
+  ['SMS failed: tel 1', 'SMS failed: tel [Filtered]'],
+  ['SMS failed: cell 9', 'SMS failed: cell [Filtered]'],
+]) {
+  test(`${JSON.stringify(text)} is filtered as the backend filters it`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
 // Keys of two or three words written apart, read as the words joined and as each word
 for (const [text, expected] of [
   ['SMS failed: user_cell no: +61 412 345 678', 'SMS failed: user_cell no: [Filtered]'],

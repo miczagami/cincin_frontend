@@ -200,7 +200,7 @@ export default function ClubDetailPage() {
 
   return (
     <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
-      <ScreenHeader title={activeClub.name} onBack={() => navigate('/clubs')} />
+      <ScreenHeader title={activeClub.name} back="Clubs" onBack={() => navigate('/clubs')} />
 
       {/* Season status bar */}
       {currentSeason && (

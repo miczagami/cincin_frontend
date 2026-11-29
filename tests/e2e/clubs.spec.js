@@ -127,3 +127,14 @@ test('leaving an invite while the app checks it leaves the Clubs tab free to joi
 
   await expect(page.getByRole('button', { name: 'Join', exact: true })).toBeEnabled();
 });
+
+test('the club screen, opened from a link, has a back arrow to the Clubs list', async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com');
+  const club = await seededClub(page);
+  await page.goto(`/clubs/${club.id}`);
+
+  await page.getByRole('button', { name: '← Clubs' }).click();
+
+  await expect(page).toHaveURL((url) => url.pathname === '/clubs');
+  await expect(page.getByRole('heading', { name: 'Cellar Clubs' })).toBeVisible();
+});

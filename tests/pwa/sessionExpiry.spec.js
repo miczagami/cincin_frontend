@@ -63,3 +63,46 @@ test('calls that find the session expired at the same time share one refresh, an
   expect(refreshes).toHaveLength(1);
   expect(toSignIn).toHaveLength(1);
 });
+
+test("a refresh that fails without the server refusing it (a 502 mid-deploy) keeps the player signed in, and their cached responses", async ({ player: page }) => {
+  const theirs = ['/api/users/me', '/api/clubs'];
+  await fetchAndCache(page, theirs);
+  await page.goto('/profile');
+  const settings = page.getByText('Settings', { exact: true });
+  await expect(settings).toBeVisible();
+  let answered;
+  const refreshAnswered = new Promise((resolve) => { answered = resolve; });
+  await page.context().route('**/api/auth/refresh', async (route) => {
+    await route.fulfill({ status: 502, body: 'Bad Gateway' });
+    answered();
+  });
+
+  await expireAccessToken(page);
+  await settings.click();
+  await refreshAnswered;
+  // Ending the session takes the app to sign-in within moments; give it far longer than that
+  await page.waitForTimeout(2000);
+
+  await expect(page).toHaveURL(/\/settings$/);
+  expect(await page.evaluate(() => sessionStorage.getItem('cin_refresh_token'))).not.toBeNull();
+  await page.context().unrouteAll({ behavior: 'ignoreErrors' });
+  expect(await servedOffline(page, theirs)).toEqual(theirs);
+});
+
+test('a session with no refresh token left ends the same way, without asking the server to renew it', async ({ player: page }) => {
+  const theirs = ['/api/users/me', '/api/clubs'];
+  await fetchAndCache(page, theirs);
+  await page.goto('/profile');
+  const settings = page.getByText('Settings', { exact: true });
+  await expect(settings).toBeVisible();
+  const refreshes = [];
+  page.on('request', (request) => { if (new URL(request.url()).pathname === '/api/auth/refresh') refreshes.push(request.url()); });
+
+  await expireAccessToken(page);
+  await page.evaluate(() => sessionStorage.removeItem('cin_refresh_token'));
+  await settings.click();
+
+  await signedOut(page);
+  expect(refreshes).toEqual([]);
+  expect(await servedOffline(page, theirs)).toEqual([]);
+});

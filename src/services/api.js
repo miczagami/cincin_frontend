@@ -34,15 +34,21 @@ api.interceptors.request.use((config) => {
 // one is reused), so concurrent 401s must share one refresh call.
 let refreshInFlight = null;
 
+// The session can't be renewed: there's no refresh token, or the server turned it away. A refresh
+// that fails on its way (no connection, a 502 mid-deploy) throws its own error instead.
+class SessionRefused extends Error {}
+
 function refreshSession() {
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
       const refreshToken = sessionStorage.getItem('cin_refresh_token');
-      if (!refreshToken) throw new Error('No refresh token');
+      if (!refreshToken) throw new SessionRefused('No refresh token');
       const { data } = await axios.post(
         `${API_BASE_URL}/auth/refresh`,
         { refreshToken }
-      );
+      ).catch((err) => {
+        throw err.response?.status === 401 ? new SessionRefused(err.message) : err;
+      });
       sessionStorage.setItem('cin_access_token', data.accessToken);
       sessionStorage.setItem('cin_refresh_token', data.refreshToken);
       return data.accessToken;
@@ -79,8 +85,8 @@ api.interceptors.response.use(
         const accessToken = await refreshSession();
         original.headers.Authorization = `Bearer ${accessToken}`;
         return api(original);
-      } catch {
-        await endExpiredSession();
+      } catch (refreshErr) {
+        if (refreshErr instanceof SessionRefused) await endExpiredSession();
         return Promise.reject(err);
       }
     }

@@ -18,6 +18,7 @@ import useGameTimer from '../../hooks/useGameTimer';
 import useMultiDeviceGame from '../../hooks/useMultiDeviceGame';
 import { Button, Card, Pill, Input } from '../../components/ui';
 import FocusTrap from '../../components/ui/FocusTrap';
+import useToast from '../../hooks/useToast';
 import { endFailedNotice } from '../../utils/gameEnd';
 
 const PHASE = {
@@ -52,6 +53,9 @@ export default function GamePlayPage() {
   // While the host's end is in flight: End Game waits, so a second tap sends no second end
   const [endingGame, setEndingGame] = useState(false);
   const endInFlight = useRef(false); // read at once, where endingGame waits for a render
+  // Counts the end-game dialog's closings: an end's failure is shown in the dialog it was asked from
+  const endGameDialogClosings = useRef(0);
+  const toast = useToast();
   const inputRef = useRef(null);
 
   useEffect(() => { loadTaxonomy(); }, [loadTaxonomy]);
@@ -114,13 +118,17 @@ export default function GamePlayPage() {
   const handleEndGame = async () => {
     if (endInFlight.current) return;
     endInFlight.current = true;
+    const dialog = endGameDialogClosings.current;
     // A failure from the last try goes, so a new one is shown (and announced) afresh
     setEndGameFailed(false);
     setEndingGame(true);
     const result = await endGame();
     endInFlight.current = false;
     setEndingGame(false);
-    if (!result.success) setEndGameFailed(true);
+    if (result.success) return;
+    // Closed since (Cancel or Escape), the dialog can't say so: a toast does
+    if (dialog === endGameDialogClosings.current) setEndGameFailed(true);
+    else toast.error("The game couldn't be ended. Try again from End Game.");
   };
 
   const openEndGame = () => {
@@ -130,6 +138,7 @@ export default function GamePlayPage() {
 
   // Stable, so the dialog's focus trap isn't set up afresh on each render
   const closeEndGame = useCallback(() => {
+    endGameDialogClosings.current += 1;
     setConfirmEndGame(false);
   }, []);
 

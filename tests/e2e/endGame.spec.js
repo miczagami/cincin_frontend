@@ -4,7 +4,7 @@
  * so and keeps its End Game button.
  */
 import { test, expect } from '@playwright/test';
-import { signIn, api, BOTTLE_ID } from './helpers';
+import { signIn, api, toast, BOTTLE_ID } from './helpers';
 
 /** Start a pass-the-phone game as the host; `beforeOpen(page, game)` runs before it opens at the host's turn. */
 async function hostAtTurn(browser, beforeOpen = async () => {}) {
@@ -241,4 +241,40 @@ test('an end that fails after Escape closed the end-game dialog leaves no failur
 
   await expect(end).toBeEnabled();
   await expect(dialog.getByText(FAILED)).toHaveCount(0);
+});
+
+/** Open the end-game dialog and ask for an end, held: returns the dialog and the held ends. */
+async function askToEnd(browser) {
+  let held;
+  const { page } = await hostAtTurn(browser, async (p) => { held = holdEnds(p); });
+  const { dialog, end } = await openEndGame(page);
+  await end.press('Enter');
+  await expect.poll(() => held.length).toBe(1);
+  const failEnd = async () => {
+    await held[0].route.fulfill({ status: 500, json: { error: 'Internal server error' } });
+    held[0].release();
+  };
+  return { page, dialog, failEnd };
+}
+
+const FAILED_TOAST = "The game couldn't be ended. Try again from End Game.";
+
+test('an end that fails after Escape closed the end-game dialog says so in a toast', async ({ browser }) => {
+  const { page, dialog, failEnd } = await askToEnd(browser);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  await failEnd();
+
+  await expect(toast(page, FAILED_TOAST)).toHaveCount(1);
+  await expect(page).toHaveURL(/\/game\/play\//);
+});
+
+test('an end that fails with the end-game dialog open says so in the dialog, with no toast', async ({ browser }) => {
+  const { page, dialog, failEnd } = await askToEnd(browser);
+
+  await failEnd();
+
+  await expect(dialog.getByRole('alert')).toHaveText(FAILED);
+  await expect(toast(page, FAILED_TOAST)).toHaveCount(0);
 });

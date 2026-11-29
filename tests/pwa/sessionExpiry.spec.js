@@ -15,6 +15,14 @@ async function signedOut(page) {
   expect(await page.evaluate(() => [sessionStorage.getItem('cin_access_token'), sessionStorage.getItem('cin_refresh_token')])).toEqual([null, null]);
 }
 
+/** Open Profile, and return its link to Settings (whose calls go out as it opens). */
+async function openProfile(page) {
+  await page.goto('/profile');
+  const settings = page.getByText('Settings', { exact: true });
+  await expect(settings).toBeVisible();
+  return settings;
+}
+
 /** The access token stops working, as one does when it expires. */
 async function expireAccessToken(page) {
   await page.evaluate(() => sessionStorage.setItem('cin_access_token', 'expired'));
@@ -35,9 +43,7 @@ test("when the session can't be refreshed, the player is signed out and the work
 });
 
 test('calls that find the session expired at the same time share one refresh, and one trip to the sign-in screen', async ({ player: page }) => {
-  await page.goto('/profile');
-  const settings = page.getByText('Settings', { exact: true });
-  await expect(settings).toBeVisible();
+  const settings = await openProfile(page);
   // Settings makes both calls as it opens
   const atOnce = ['/api/subscription/status', '/api/users/me'];
   // The refresh isn't answered until the app has had both turned away, so both are waiting on it
@@ -67,9 +73,7 @@ test('calls that find the session expired at the same time share one refresh, an
 test("a refresh that fails without the server refusing it (a 502 mid-deploy) keeps the player signed in, and their cached responses", async ({ player: page }) => {
   const theirs = ['/api/users/me', '/api/clubs'];
   await fetchAndCache(page, theirs);
-  await page.goto('/profile');
-  const settings = page.getByText('Settings', { exact: true });
-  await expect(settings).toBeVisible();
+  const settings = await openProfile(page);
   let answered;
   const refreshAnswered = new Promise((resolve) => { answered = resolve; });
   await page.context().route('**/api/auth/refresh', async (route) => {
@@ -80,21 +84,26 @@ test("a refresh that fails without the server refusing it (a 502 mid-deploy) kee
   await expireAccessToken(page);
   await settings.click();
   await refreshAnswered;
-  // Ending the session takes the app to sign-in within moments; give it far longer than that
-  await page.waitForTimeout(2000);
+  // Once the server is back, the app's next call (/users/me, as it starts) renews the session:
+  // it can only if the 502 left the session in place
+  await page.context().unrouteAll({ behavior: 'ignoreErrors' });
+  const refreshes = [];
+  page.on('response', (response) => { if (new URL(response.url()).pathname === '/api/auth/refresh') refreshes.push(response.status()); });
+  // Had the 502 ended the session, the app's own trip to sign-in would cut this reload off: the URL
+  // check below is what reports that
+  await page.reload().catch(() => {});
 
   await expect(page).toHaveURL(/\/settings$/);
-  expect(await page.evaluate(() => sessionStorage.getItem('cin_refresh_token'))).not.toBeNull();
-  await page.context().unrouteAll({ behavior: 'ignoreErrors' });
+  await expect.poll(() => refreshes).toEqual([200]);
+  await expect(page.getByRole('button', { name: 'Log Out' })).toBeVisible();
+  // Settings doesn't fetch /api/clubs: it is served from what was cached before the 502
   expect(await servedOffline(page, theirs)).toEqual(theirs);
 });
 
 test('a session with no refresh token left ends the same way, without asking the server to renew it', async ({ player: page }) => {
   const theirs = ['/api/users/me', '/api/clubs'];
   await fetchAndCache(page, theirs);
-  await page.goto('/profile');
-  const settings = page.getByText('Settings', { exact: true });
-  await expect(settings).toBeVisible();
+  const settings = await openProfile(page);
   const refreshes = [];
   page.on('request', (request) => { if (new URL(request.url()).pathname === '/api/auth/refresh') refreshes.push(request.url()); });
 

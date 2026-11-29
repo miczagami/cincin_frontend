@@ -156,6 +156,11 @@ for (const [key, value] of [
   ['accountNo', '12 3456 7890'],
   ['acct', '12 3456 7890'],
   ['acct_no', '12 3456 7890'],
+  ['passcode', '1234'],
+  ['userPasscode', 'two words'],
+  ['otp', '123456'],
+  ['smsOtp', '123456'],
+  ['otp_code', '123456'],
 ]) {
   test(`a value under ${key} is filtered, in text and under an object key`, () => {
     assert.equal(scrubbed(`Declined (${key}=${value}, attempt 2)`), `Declined (${key}=[Filtered], attempt 2)`);
@@ -165,7 +170,7 @@ for (const [key, value] of [
 }
 
 // Keys that only look like a sensitive one: their values stay, in text and under an object key
-for (const key of ['spin', 'spinner', 'pinot', 'mobileApp', 'mobile_os', 'cellular', 'telemetry', 'accountType']) {
+for (const key of ['spin', 'spinner', 'pinot', 'mobileApp', 'mobile_os', 'cellular', 'telemetry', 'accountType', 'hotpot']) {
   test(`a value under ${key} is kept, in text and under an object key`, () => {
     assert.equal(scrubbed(`Render (${key}=on, attempt 2)`), `Render (${key}=on, attempt 2)`);
     assert.deepEqual(scrubEvent({ extra: { [key]: 'on' } }).extra, { [key]: 'on' });
@@ -203,6 +208,7 @@ test('a JWT whose header holds "-eyJ" is filtered whole, header and all', () => 
 
 test('a token is one word: what follows it is left', () => {
   assert.equal(scrubbed('Refresh failed (token=abc123 expired)'), 'Refresh failed (token=[Filtered] expired)');
+  assert.equal(scrubbed('Sign-in failed (otp=123456 expired)'), 'Sign-in failed (otp=[Filtered] expired)');
 });
 
 test('a card number in free text is filtered in groups of any spacing, from 13 to 19 digits', () => {
@@ -241,7 +247,7 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
   assert.equal(scrubbed(scrubbed(payment)), scrubbed(payment));
   const more = 'Payout failed (bankAccount=12 3456 7890, account number: 12 3456 7890, pwd=hunter2, pin=1234, mobile=+61 412 345 678)';
   assert.equal(scrubbed(scrubbed(more)), scrubbed(more));
-  const pins = 'Declined (pinNumber=1234, pin_no=1234, userPin=1234, PIN code: 1234, contactMobile=+61 412 345 678, Mobile number: +61 412 345 678, account no: 12 3456, acct=12 3456)';
+  const pins = 'Declined (pinNumber=1234, pin_no=1234, userPin=1234, PIN code: 1234, contactMobile=+61 412 345 678, Mobile number: +61 412 345 678, account no: 12 3456, acct=12 3456, passcode=1234, otp=123456)';
   assert.equal(scrubbed(scrubbed(pins)), scrubbed(pins));
   const twoWords = 'SMS failed (Phone number: +61 412 345 678, Sort code: 20 00 00, account  number: 12 3456 7890)';
   assert.equal(scrubbed(scrubbed(twoWords)), scrubbed(twoWords));

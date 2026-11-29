@@ -19,7 +19,7 @@ const PERSONAL_KEYS = [
   '^dob', 'dateofbirth', 'birth', 'phone', '^cell(?:no|number)?$', '^tel(?:no|number)?$', 'address',
 ];
 const PAYMENT_KEYS = ['^card', 'cardnumber', 'ccnum', '^pan$', 'cvc', 'cvv', 'expiry', 'iban', 'accountnumber', 'bankaccount', 'bsb', 'sortcode', 'routingnumber'];
-const PASSWORD_KEYS = ['passw', 'pwd', 'secret'];
+const PASSWORD_KEYS = ['passw', 'pwd', 'passcode', 'secret'];
 // Tokens and the like: one word
 const TOKEN_KEYS = ['e?mail', 'token', 'authoriz', 'cookie', 'session', 'signature', 'apikey'];
 const SPACED_VALUE_KEYS = [...PERSONAL_KEYS, ...PAYMENT_KEYS, ...PASSWORD_KEYS];
@@ -29,13 +29,8 @@ const SENSITIVE_KEY = new RegExp([...SPACED_VALUE_KEYS, ...TOKEN_KEYS].join('|')
 // Families of keys matched by whole words, as a short word is part of many that aren't keys (a
 // "spin", a "pinot"). A key is in a family when its last words are one of the family's forms
 // ("userPin" ends in "pin", "pin_no" is "pin no"), or when, run together in lower case, it is a
-// form or one of the family's other spellings ("pinnumber", "userpin"). Their values can hold spaces.
-const SPACED_VALUE_FAMILIES = [
-  { forms: ['pin', 'pin code', 'pin no', 'pin number'], spellings: ['userpin'] },
-  { forms: ['mobile', 'mobile no', 'mobile number'], spellings: ['contactmobile'] }, // a mobilephone is a phone
-  // An account number and a bank account are payment keys of their own
-  { forms: ['account', 'account no', 'acct', 'acct no'] },
-].map(({ forms, spellings = [] }) => {
+// form or one of the family's other spellings ("pinnumber", "userpin").
+const wordFamilies = (families) => families.map(({ forms, spellings = [] }) => {
   const words = forms.map((form) => form.split(' '));
   return {
     forms: words,
@@ -45,6 +40,15 @@ const SPACED_VALUE_FAMILIES = [
     mentioned: new RegExp([...new Set(words.map(([first]) => first))].join('|')),
   };
 });
+// Their values can hold spaces
+const SPACED_VALUE_FAMILIES = wordFamilies([
+  { forms: ['pin', 'pin code', 'pin no', 'pin number'], spellings: ['userpin'] },
+  { forms: ['mobile', 'mobile no', 'mobile number'], spellings: ['contactmobile'] }, // a mobilephone is a phone
+  // An account number and a bank account are payment keys of their own
+  { forms: ['account', 'account no', 'acct', 'acct no'] },
+]);
+// A one-time code is one word, as a token is
+const FAMILIES = [...SPACED_VALUE_FAMILIES, ...wordFamilies([{ forms: ['otp', 'otp code'] }])];
 
 const normaliseKey = (key) => key.toLowerCase().replace(/[-_\s]/g, '');
 /** A key's words: apart at "-", "_", spaces and a capital after a small letter ("userPin", "userPIN"). */
@@ -61,7 +65,7 @@ const inFamily = (key, families) => {
   return candidates.some((family) => family.spellings.has(normalised) || family.forms.some((form) => endsWith(words, form)));
 };
 
-const isSensitiveKey = (key) => SENSITIVE_KEY.test(normaliseKey(key)) || inFamily(key, SPACED_VALUE_FAMILIES);
+const isSensitiveKey = (key) => SENSITIVE_KEY.test(normaliseKey(key)) || inFamily(key, FAMILIES);
 /** Whether a bare value under `key` can hold spaces, so runs to a delimiter, not to the end of a word. */
 const hasSpacedValue = (key) => SPACED_VALUE_KEY.test(normaliseKey(key)) || inFamily(key, SPACED_VALUE_FAMILIES);
 

@@ -2,3 +2,8 @@
 export function waitAtMost(promise, ms) {
   return Promise.race([promise, new Promise((resolve) => setTimeout(resolve, ms))]);
 }
+
+/** Settle as `promise` does, or reject with `message` once `ms` have passed. */
+export function rejectAfter(promise, ms, message) {
+  return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(message)), ms))]);
+}

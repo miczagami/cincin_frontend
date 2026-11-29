@@ -2,9 +2,8 @@
  * ToastContainer — Priority 1 (Phase 5)
  * Renders global toast notifications.
  *
- * Mount once in AppShell or at the root layout level:
- *   import ToastContainer from '../components/ui/ToastContainer';
- *   <ToastContainer />
+ * Mounted once, above the router, in main.jsx, so every screen's toasts show. Don't mount it
+ * anywhere else, or each toast shows twice.
  *
  * Toasts slide in from the top, auto-dismiss, and support manual dismiss.
  * Styled to match the CinCin dark design system.

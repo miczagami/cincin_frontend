@@ -1,6 +1,7 @@
 import { create } from 'zustand';
-import { auth as authApi, ageVerify as ageApi, setAuth, clearAuth, getToken } from '../services/api';
-import { clearPlayerCaches, clearLeftPlayerCaches, holdPlayerCaches, releasePlayerCaches } from '../services/workerCaches';
+import { auth as authApi, ageVerify as ageApi, setAuth, endSessionOnDevice, getToken, API_TIMEOUT_MS } from '../services/api';
+import { clearPlayerCaches, clearLeftPlayerCaches, holdPlayerCaches } from '../services/workerCaches';
+import { waitAtMost } from '../utils/waitAtMost';
 
 /**
  * A player is signing in on this tab. A tab left open signed out may have outlived the last
@@ -34,8 +35,8 @@ const useAuthStore = create((set, get) => ({
       const user = await authApi.me();
       set({ user, token, isAuthenticated: true, ageVerified: user.ageVerified || false, isLoading: false });
     } catch {
-      clearAuth();
-      releasePlayerCaches();
+      // Signed out on this device, so the player's cached API responses go with the tokens
+      await endSessionOnDevice();
       set({ isLoading: false, isAuthenticated: false, token: null, user: null });
     }
   },
@@ -116,10 +117,12 @@ const useAuthStore = create((set, get) => ({
     // them. Emptied before the server logout, which can hang until the app is closed, and again
     // after it, for what the app fetched while the player was still signed in
     try { await clearPlayerCaches(); } catch {}
-    try { await authApi.logout(); } catch {}
-    clearAuth();
-    releasePlayerCaches();
-    try { await clearPlayerCaches(); } catch {}
+    // The server logout, with any renewal it needs first, gets the API's usual time in all: after
+    // that the player is signed out on this device whatever the server has said
+    try {
+      await waitAtMost(authApi.logout(), API_TIMEOUT_MS);
+    } catch {}
+    await endSessionOnDevice();
     set({ user: null, token: null, isAuthenticated: false, ageVerified: false, ageVerifyStatus: null });
   },
 

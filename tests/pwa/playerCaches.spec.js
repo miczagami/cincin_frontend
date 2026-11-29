@@ -5,56 +5,15 @@
  * Runs against the pwa project's production build, which calls the app's own /api.
  */
 import { test as base, expect } from '@playwright/test';
-import { signIn, fillLogin, api, BOTTLE_ID } from '../e2e/helpers';
-import { controllingWorker } from './helpers';
+import { api, fillLogin, BOTTLE_ID, toast } from '../e2e/helpers';
+import { test, controllingWorker, cached, fetchAndCache, servedOffline } from './helpers';
 
-// player: the seeded host, signed in, in a page the worker controls
-const test = base.extend({
-  player: async ({ browser }, use) => {
-    const page = await signIn(browser, 'host@test.com');
-    await controllingWorker(page);
-    await use(page);
-    await page.context().close();
-  },
-});
-
-/** Wait until the worker has cached `path` (Workbox writes the cache after it answers the page). */
-async function cached(page, path) {
-  await expect.poll(() => page.evaluate(async (path) => Boolean(await caches.match(path)), path)).toBe(true);
-}
-
-/** Fetch `paths` (under /api) as the signed-in player, and wait until the worker has cached each one. */
-async function fetchAndCache(page, paths) {
-  for (const path of paths) {
-    await api(page, 'GET', path.replace(/^\/api/, ''));
-    await cached(page, path);
-  }
-}
-
-/**
- * Log out from Settings, as a player does, and wait for the signed-out screen. The app goes to
- * /auth before logout finishes (and bounces via Home until it has), so the URL alone isn't enough:
- * the welcome screen only shows once the player is fully signed out.
- */
+/** Log out from Settings, as a player does, and wait for the signed-out screen. */
 async function logOut(page) {
   await page.goto('/settings');
   await page.getByRole('button', { name: 'Log Out' }).click();
   await expect(page).toHaveURL(/\/auth$/);
   await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
-}
-
-/** Which of `paths` the worker can still answer while the device is offline. */
-async function servedOffline(page, paths) {
-  await page.context().setOffline(true);
-  const served = await page.evaluate(async (paths) => {
-    const answered = [];
-    for (const path of paths) {
-      try { await fetch(path); answered.push(path); } catch { /* nothing cached to answer with */ }
-    }
-    return answered;
-  }, paths);
-  await page.context().setOffline(false);
-  return served;
 }
 
 test("after a player logs out, the worker serves none of their API responses offline", async ({ player: page }) => {
@@ -83,8 +42,9 @@ test("Settings' Clear cache empties every API cache the worker keeps", async ({ 
 
   await page.goto('/settings');
   await page.getByText('Clear cache', { exact: true }).click();
+  await expect(toast(page, 'Cache cleared.')).toHaveCount(1);
 
-  await expect.poll(() => servedOffline(page, everything)).toEqual([]);
+  expect(await servedOffline(page, everything)).toEqual([]);
 });
 
 test('Clear cache also empties the bottles saved on the device for offline play', async ({ player: page }) => {

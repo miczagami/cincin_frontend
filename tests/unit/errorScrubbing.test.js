@@ -96,6 +96,34 @@ test("a bare name or date of birth is filtered to the next delimiter, so no surn
   );
 });
 
+// Payment details and passwords are written with spaces too, so they run to the next delimiter as
+// a name does: read as one word, the rest would be left in clear (and too short to read as a card)
+for (const [shape, text, expected] of [
+  ['a bare card number in groups', 'Stripe 402: cardNumber=4242 4242 4242 4242 end', 'Stripe 402: cardNumber=[Filtered]'],
+  ['a bare credit card number in groups', 'Stripe 402: creditCardNumber=4242 4242 4242 4242 end', 'Stripe 402: creditCardNumber=[Filtered]'],
+  ['a bare IBAN in groups', 'Payout failed (iban=DE89 3704 0044 0532 0130 00, game=g-42)', 'Payout failed (iban=[Filtered], game=g-42)'],
+  ['a bare account number in groups', 'Payout failed: accountNumber=12 3456 7890; retrying', 'Payout failed: accountNumber=[Filtered]; retrying'],
+  ['a bare BSB in groups', 'Payout failed: bsb=062 914', 'Payout failed: bsb=[Filtered]'],
+  ['a bare sort code in groups', 'Payout failed: sort_code=20 00 00', 'Payout failed: sort_code=[Filtered]'],
+  ['a bare routing number in groups', 'Payout failed: routingNumber=011 000 015', 'Payout failed: routingNumber=[Filtered]'],
+  ['a bare password holding a space', 'Login failed (password=hunter2 hunter3, attempt 2)', 'Login failed (password=[Filtered], attempt 2)'],
+  ['a bare secret holding a space', 'Onfido 401: client_secret=s3cr3t s4lt', 'Onfido 401: client_secret=[Filtered]'],
+]) {
+  test(`${shape} is filtered to the next delimiter, so no part of it is left`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
+test('a token is one word: what follows it is left', () => {
+  assert.equal(scrubbed('Refresh failed (token=abc123 expired)'), 'Refresh failed (token=[Filtered] expired)');
+});
+
+test('a card number in free text is filtered in groups of any spacing, from 13 to 19 digits', () => {
+  assert.equal(scrubbed('Paid with 4242-4242-4242-4242 today'), 'Paid with [card] today');
+  assert.equal(scrubbed('Paid with 6222 0000 0000 0000 004 today'), 'Paid with [card] today');
+  assert.equal(scrubbed('Paid with 3782 822463 10005 today'), 'Paid with [card] today');
+});
+
 test('an object written under a personal key is filtered whole', () => {
   assert.equal(
     scrubbed('Save failed: address: {"line":{"street":"1 Main St"},"city":"Perth"}, score: 3'),
@@ -121,6 +149,8 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
   assert.deepEqual(scrubEvent(once), once);
   const message = 'Sign-up failed (email=jane@example.com, name=Jane Citizen, token=abc) {"displayName":"Jane Citizen"} authorization: Bearer abc.def';
   assert.equal(scrubbed(scrubbed(message)), scrubbed(message));
+  const payment = 'Payout failed (iban=DE89 3704 0044 0532 0130 00, password=hunter2 hunter3) cardNumber=4242 4242 4242 4242 end';
+  assert.equal(scrubbed(scrubbed(payment)), scrubbed(payment));
 });
 
 test('scrubbing takes time in proportion to the text: a megabyte of text that defeats a pattern is read in under a second', () => {
@@ -135,6 +165,8 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'a word shaped like dates': long('1990-01-01T'),
     'unclosed quoted values': `token="${long('\\x')}`,
     'a query string that never ends': `${long('?')}\nx`,
+    'a bare card number that never ends': `cardNumber=${long('4242 ')}`,
+    'digits in groups that never end': long('4242 '),
   };
   for (const [name, text] of Object.entries(texts)) {
     const started = performance.now();

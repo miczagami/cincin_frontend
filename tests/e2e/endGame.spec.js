@@ -88,6 +88,17 @@ test('Tab keeps focus inside the end-game dialog', async ({ browser }) => {
   }
 });
 
+test('after a click on the end-game dialog\'s text, Shift+Tab still keeps focus inside it', async ({ browser }) => {
+  const { page } = await hostAtTurn(browser);
+  const { dialog } = await openEndGame(page);
+  // Text takes no focus: a click on it leaves focus on the page, outside the dialog
+  await dialog.getByRole('heading', { name: 'End Game?' }).click();
+
+  await page.keyboard.press('Shift+Tab');
+
+  await expect(dialog.locator(':focus')).toHaveCount(1);
+});
+
 /** Hold each end the host asks for until the test lets it go: returns the ends asked for, and a release for each. */
 function holdEnds(page) {
   const held = [];

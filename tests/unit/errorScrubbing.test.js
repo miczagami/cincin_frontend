@@ -121,9 +121,14 @@ for (const [shape, text, expected] of [
   });
 }
 
-// A key written as two words apart is read as the two joined, however many spaces part them
+// A key of two words written apart is read as the two joined, however many spaces part them
 for (const [shape, text, expected] of [
   ['a phone number', 'SMS failed: Phone number: +61 412 345 678; retrying', 'SMS failed: Phone number: [Filtered]; retrying'],
+  ['a cell number', 'SMS failed: cell number: +61 412 345 678; retrying', 'SMS failed: cell number: [Filtered]; retrying'],
+  ['a tel no', 'SMS failed: Tel no: +61 412 345 678; retrying', 'SMS failed: Tel no: [Filtered]; retrying'],
+  ['a card number', 'Stripe 402: Card number: 4242 4242 4242 4242; retrying', 'Stripe 402: Card number: [Filtered]; retrying'],
+  ['a birth date', 'Sign-up failed: Birth date: 12 April 1990; retrying', 'Sign-up failed: Birth date: [Filtered]; retrying'],
+  ['an API key, one word as a token is', 'Upload failed: API key: k3y and more', 'Upload failed: API key: [Filtered] and more'],
   ['a bank account', 'Payout failed: Bank account: 12 3456 7890; retrying', 'Payout failed: Bank account: [Filtered]; retrying'],
   ['a sort code', 'Payout failed: Sort code: 20 00 00; retrying', 'Payout failed: Sort code: [Filtered]; retrying'],
   ['a routing number', 'Payout failed: Routing number = 011 000 015; retrying', 'Payout failed: Routing number = [Filtered]; retrying'],
@@ -201,6 +206,29 @@ for (const [text, expected] of [
 ]) {
   test(`"${text}" is filtered to the next delimiter, so no part of the value is left`, () => {
     assert.equal(scrubbed(text), expected);
+  });
+}
+
+// Two words make one key only when they are a key of two words ("phone number"): a sensitive word
+// before an ordinary one is ordinary text, and is kept
+for (const text of [
+  'Session expired: please sign in again',
+  'Password reset: link expired',
+  'Email delivery: failed',
+  'Email sent: ok',
+  'Token refresh: 401',
+  'Token refresh: timed out',
+  'Address lookup: no results',
+  'Address book: 3 entries',
+  'Card declined: insufficient funds',
+  'Phone verified: false',
+  'Wrong password attempts: 3',
+  'card game: poker',
+  'card type: visa',
+  'dob check: passed',
+]) {
+  test(`"${text}" is kept as it is`, () => {
+    assert.equal(scrubbed(text), text);
   });
 }
 

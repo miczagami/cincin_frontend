@@ -96,8 +96,8 @@ const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9
 const JWT = /(?<![\w-])(?=([\w-]*?)\beyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
-// one word or two apart ("Phone number"), and what separates it from its value. A key of two words
-// is read as the two joined, and else as its last word alone ("failed name=...").
+// one word or two apart ("Phone number"), and what separates it from its value. Two words are read
+// as classifyWrittenKey says.
 const KEY = /(?<![\w-])([\w-]+)(?:[ \t]+([\w-]+))?(["']?\s*[=:]\s*)/g;
 // A quoted value runs to its closing quote (an escaped one doesn't close it)
 const QUOTED = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
@@ -116,18 +116,30 @@ const SPACED_VALUE = new RegExp(`${QUOTED}|${OBJECT}|[^&,;})\\n]+`, 'y');
 const MARKER = /(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]/iy;
 const quotedAs = (value, replacement) => (/^["']/.test(value) ? `${value[0]}${replacement}${value[0]}` : replacement);
 
+// Keys of two words, as a key written in text as two words apart is read when its words end with
+// one ("Phone number: ..."): any other two words are read as the last word alone, so neither
+// "Session expired: ..." nor "card game: ..." is a key. The families' keys of two words are among
+// them. A date of birth is read by its last word, "birth".
+const TWO_WORD_KEYS = [
+  'phone number', 'cell number', 'cell no', 'tel number', 'tel no', 'card number', 'bank account', 'account number',
+  'sort code', 'routing number', 'birth date', 'first name', 'last name', 'full name', 'given name', 'family name',
+  'nick name', 'display name', 'user name', 'api key',
+  ...FAMILIES.flatMap(({ forms }) => forms.filter((form) => form.length === 2).map((form) => form.join(' '))),
+].map((form) => ({ words: form.split(' '), kind: classifyKey(form) }));
+const NOT_SENSITIVE = { sensitive: false, spaced: false };
+
 /**
- * How a key written in text is read: as its one word, or as two words joined or the last word
- * alone. Either reading of two words with a spaced value makes the value spaced, so "session
- * name=Jane Citizen" loses the surname as "name=Jane Citizen" does.
+ * How a key written in text is read: as its one word, or, written as two words, as the two joined
+ * when they end with a key of two words, and as the last word alone. Either reading with a spaced
+ * value makes the value spaced, so "session name=Jane Citizen" loses the surname as
+ * "name=Jane Citizen" does.
  */
 function classifyWrittenKey(first, second) {
   if (second === undefined) return classifyKey(first);
-  const readings = [classifyKey(`${first} ${second}`), classifyKey(second)];
-  return {
-    sensitive: readings.some(({ sensitive }) => sensitive),
-    spaced: readings.some(({ spaced }) => spaced),
-  };
+  const words = keyWords(`${first.slice(-KEY_END)} ${second.slice(-KEY_END)}`);
+  const joined = TWO_WORD_KEYS.find((key) => endsWith(words, key.words))?.kind ?? NOT_SENSITIVE;
+  const last = classifyKey(second);
+  return { sensitive: joined.sensitive || last.sensitive, spaced: joined.spaced || last.spaced };
 }
 
 /** `text` with the value of each sensitive key filtered. */

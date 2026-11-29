@@ -274,12 +274,24 @@ const useGameStore = create((set, get) => ({
   },
 
   endGame: async () => {
+    const { gameId } = get();
     try {
       // REST end also broadcasts game:ended to multi-device players
-      await gamesApi.endGame(get().gameId);
+      await gamesApi.endGame(gameId);
       set({ status: 'ENDED' });
       return { success: true };
-    } catch (err) { return { success: false, error: errorMessage(err) }; }
+    } catch (err) {
+      // The end may have reached the API with its answer lost on the way back, or the game may
+      // have ended already (the API then answers 400 "Game is not in progress"): ask the game itself
+      try {
+        const state = await gamesApi.getState(gameId);
+        if (toStatus(state.game.status) === 'ENDED') {
+          set((s) => fromGameState(state, s.config));
+          return { success: true };
+        }
+      } catch { /* still unknown: the host can try again */ }
+      return { success: false, error: errorMessage(err) };
+    }
   },
 
   loadResults: async (gameId = get().gameId) => {

@@ -131,3 +131,28 @@ test('a double tap on End Game asks the API to end the game once', async ({ brow
   await expect(page).toHaveURL(new RegExp(`/game/results/${game.id}`));
   expect(held.length).toBe(1);
 });
+
+test('an end whose answer is lost on the way back still takes the host to the results', async ({ browser }) => {
+  const { page, game } = await hostAtTurn(browser, async (p) => {
+    // The end reaches the API, which ends the game, but the connection drops before its answer arrives
+    await p.route('**/api/games/*/end', async (route) => {
+      await route.fetch();
+      await route.abort('connectionreset');
+    });
+  });
+  const { end } = await openEndGame(page);
+
+  await end.click();
+
+  await expect(page).toHaveURL(new RegExp(`/game/results/${game.id}`));
+});
+
+test('a game ended elsewhere before the host taps End Game takes them to the results', async ({ browser }) => {
+  const { page, game } = await hostAtTurn(browser);
+  const { end } = await openEndGame(page);
+  await api(page, 'POST', `/games/${game.id}/end`);
+
+  await end.click();
+
+  await expect(page).toHaveURL(new RegExp(`/game/results/${game.id}`));
+});

@@ -168,6 +168,15 @@ for (const [key, value] of [
   ['otp', '123456'],
   ['smsOtp', '123456'],
   ['otp_code', '123456'],
+  ['guestName', 'Jane Citizen'],
+  ['playerName', 'Jane Citizen'],
+  ['hostName', 'Jane Citizen'],
+  ['accountName', 'Jane Citizen'],
+  ['memberName', 'Jane Citizen'],
+  ['player_name', 'Jane Citizen'],
+  ['guestname', 'Jane Citizen'],
+  ['guestPlayerNames', 'Jane Citizen'],
+  ['guestplayernames', 'Jane Citizen'],
 ]) {
   test(`a value under ${key} is filtered, in text and under an object key`, () => {
     assert.equal(scrubbed(`Declined (${key}=${value}, attempt 2)`), `Declined (${key}=[Filtered], attempt 2)`);
@@ -177,12 +186,17 @@ for (const [key, value] of [
 }
 
 // Keys that only look like a sensitive one: their values stay, in text and under an object key
-for (const key of ['spin', 'spinner', 'pinot', 'mobileApp', 'mobile_os', 'cellular', 'telemetry', 'accountType', 'hotpot']) {
+for (const key of ['spin', 'spinner', 'pinot', 'mobileApp', 'mobile_os', 'cellular', 'telemetry', 'accountType', 'hotpot',
+  'fileName', 'modelName', 'eventName', 'bottleName', 'bottleNames']) {
   test(`a value under ${key} is kept, in text and under an object key`, () => {
     assert.equal(scrubbed(`Render (${key}=on, attempt 2)`), `Render (${key}=on, attempt 2)`);
     assert.deepEqual(scrubEvent({ extra: { [key]: 'on' } }).extra, { [key]: 'on' });
   });
 }
+
+test("the guests' names a game is started with are filtered, every one", () => {
+  assert.deepEqual(scrubEvent({ extra: { game: { guestPlayerNames: ['Jane Citizen', 'Guesty'], rounds: 3 } } }).extra, { game: { guestPlayerNames: '[Filtered]', rounds: 3 } });
+});
 
 test("keys that only start with mobile keep their values, and each other's", () => {
   const text = 'Startup (mobileApp=v2 mobile_os=iOS cellular=4g)';

@@ -49,6 +49,12 @@ const FAMILIES = [
     { forms: ['mobile', 'mobile no', 'mobile number'], spellings: ['contactmobile'] }, // a mobilephone is a phone
     // An account number and a bank account are payment keys of their own
     { forms: ['account', 'account no', 'acct', 'acct no'] },
+    // The names the app gives players, guests and hosts (guestPlayerNames). A fileName, a modelName
+    // or a bottle's name is no person's.
+    {
+      forms: ['player name', 'player names', 'guest name', 'guest names', 'host name', 'account name', 'member name'],
+      spellings: ['guestplayername', 'guestplayernames'],
+    },
   ]),
   // A one-time code is one word, as a token is
   ...wordFamilies({ spaced: false }, [{ forms: ['otp', 'otp code'] }]),

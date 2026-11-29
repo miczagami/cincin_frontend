@@ -174,13 +174,16 @@ const useClubStore = create((set, get) => ({
 
   /**
    * The club of the player's own that `inviteCode` invites to, or null when it is none of theirs.
-   * The club list leaves invite codes out, so this reads each club's detail.
+   * The club list gives each club's invite code. An API from before it did leaves them out, so then
+   * this reads each club's detail.
    */
   myClubWithInviteCode: async (inviteCode) => {
     try {
       const mine = await clubApi.listMyClubs();
-      const details = await Promise.allSettled(mine.map((club) => clubApi.getClub(club.id)));
-      const club = details.find((d) => d.status === 'fulfilled' && d.value.inviteCode === inviteCode)?.value;
+      const listed = mine.every((club) => 'inviteCode' in club);
+      const clubs = listed ? mine : (await Promise.allSettled(mine.map((club) => clubApi.getClub(club.id))))
+        .filter((d) => d.status === 'fulfilled').map((d) => d.value);
+      const club = clubs.find((c) => c.inviteCode === inviteCode);
       return club ? { id: club.id, name: club.name } : null;
     } catch {
       return null; // can't tell: the join itself will say

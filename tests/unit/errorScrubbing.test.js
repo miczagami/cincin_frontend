@@ -77,80 +77,99 @@ test('a scrubbed event keeps what debugging needs: the error, its stack, the pla
 /** A message as scrubbing leaves it. */
 const scrubbed = (message) => scrubEvent({ message }).message;
 
-test('a quoted value is filtered to its closing quote, spaces and all', () => {
-  assert.equal(
-    scrubbed('Sign-up failed: {"displayName":"Jane Citizen","dateOfBirth":"12 April 1990"}'),
-    'Sign-up failed: {"displayName":"[Filtered]","dateOfBirth":"[Filtered]"}',
-  );
-  assert.equal(scrubbed('{"password":"correct horse battery"}'), '{"password":"[Filtered]"}');
-});
+// The value of a sensitive key in text runs from its separator (and any opening quote) to the end
+// of its line. No guess at where a value ends (a space, a comma, a bracket, a quote) can leave any
+// of it behind: what follows it on the line goes with it.
+for (const [text, expected] of [
+  ['Join failed (name=Jane Citizen, dateOfBirth: 12 April 1990; game=g-42)', 'Join failed (name=[Filtered]'],
+  ['Sign-up failed: {"displayName":"Jane Citizen","dateOfBirth":"12 April 1990"}', 'Sign-up failed: {"displayName":"[Filtered]'],
+  ['{"password":"correct horse battery"}', '{"password":"[Filtered]'],
+  ['{"displayName":"Jane \\"JC, the Nose\\" Citizen","score":42}', '{"displayName":"[Filtered]'],
+  // A value that starts with a bracket
+  ['Join failed: name=[guest] Jane Citizen', 'Join failed: name=[Filtered]'],
+  ['Login failed: password=[old] hunter2 hunter3', 'Login failed: password=[Filtered]'],
+  ['SMS failed: phone=[+61] 412 345 678', 'SMS failed: phone=[Filtered]'],
+  ['Save failed: address=[Unit 4] 12 Main St', 'Save failed: address=[Filtered]'],
+  // A value of one thing that holds a delimiter
+  ['Join failed: name=Citizen, Jane; then', 'Join failed: name=[Filtered]'],
+  ['Login failed: password=hunter2;hunter3', 'Login failed: password=[Filtered]'],
+  ['Login failed: password=P@ss)word1; then', 'Login failed: password=[Filtered]'],
+  ['Refresh failed: token=abc,def; then', 'Refresh failed: token=[Filtered]'],
+  ['SMS failed: phone=a, b', 'SMS failed: phone=[Filtered]'],
+  // A list whose first value is an email, a Bearer token or quoted
+  ['Invite failed: guestPlayerNames=jane@x.com, Bob Smith', 'Invite failed: guestPlayerNames=[Filtered]'],
+  ['Refresh failed: tokens=Bearer abc, def456', 'Refresh failed: tokens=[Filtered]'],
+  ['Join failed: guestPlayerNames="Jane Citizen", Bob Smith', 'Join failed: guestPlayerNames="[Filtered]'],
+  // A ] or } inside a quoted item, lists four deep, brackets in brackets
+  ['{"names":["Jane ] Citizen","Bob Smith"]}', '{"names":[Filtered]'],
+  ['{"address":{"street":"1 } Main St","city":"Sydney"}}', '{"address":[Filtered]'],
+  ['{"names":[[[["Jane Citizen"]]],"Bob Smith"],"game":"g-42"}', '{"names":[Filtered]'],
+  ['Join failed: name=Jane ((JC)) Citizen, x', 'Join failed: name=[Filtered]'],
+  ['Join failed: name=Jane (J (C)) Citizen, x', 'Join failed: name=[Filtered]'],
+  // A line ends at \n or \r, and the next line is kept
+  ['Join failed: name=Jane Citizen\nRetry 2 of game=g-42', 'Join failed: name=[Filtered]\nRetry 2 of game=g-42'],
+  ['Join failed: name=Jane Citizen\r\nRetry 2 of game=g-42', 'Join failed: name=[Filtered]\r\nRetry 2 of game=g-42'],
+  ['Join failed: name=Jane Citizen\rRetry 2 of game=g-42', 'Join failed: name=[Filtered]\rRetry 2 of game=g-42'],
+]) {
+  test(`${JSON.stringify(text)} is filtered to the end of its line`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
 
-test('a quote escaped inside a quoted value does not end it', () => {
-  assert.equal(scrubbed('{"displayName":"Jane \\"JC, the Nose\\" Citizen","score":42}'), '{"displayName":"[Filtered]","score":42}');
-});
-
-test("a bare name or date of birth is filtered to the next delimiter, so no surname or year is left", () => {
-  assert.equal(
-    scrubbed('Join failed (name=Jane Citizen, dateOfBirth: 12 April 1990; game=g-42)'),
-    'Join failed (name=[Filtered], dateOfBirth: [Filtered]; game=g-42)',
-  );
-});
-
-// Payment details and passwords are written with spaces too, so they run to the next delimiter as
-// a name does: read as one word, the rest would be left in clear (and too short to read as a card)
+// Payment details and passwords, written with spaces, run to the end of the line as a name does
 for (const [shape, text, expected] of [
   ['a bare card number in groups', 'Stripe 402: cardNumber=4242 4242 4242 4242 end', 'Stripe 402: cardNumber=[Filtered]'],
   ['a bare credit card number in groups', 'Stripe 402: creditCardNumber=4242 4242 4242 4242 end', 'Stripe 402: creditCardNumber=[Filtered]'],
-  ['a bare IBAN in groups', 'Payout failed (iban=DE89 3704 0044 0532 0130 00, game=g-42)', 'Payout failed (iban=[Filtered], game=g-42)'],
-  ['a bare account number in groups', 'Payout failed: accountNumber=12 3456 7890; retrying', 'Payout failed: accountNumber=[Filtered]; retrying'],
+  ['a bare IBAN in groups', 'Payout failed (iban=DE89 3704 0044 0532 0130 00, game=g-42)', 'Payout failed (iban=[Filtered]'],
+  ['a bare account number in groups', 'Payout failed: accountNumber=12 3456 7890; retrying', 'Payout failed: accountNumber=[Filtered]'],
   ['a bare BSB in groups', 'Payout failed: bsb=062 914', 'Payout failed: bsb=[Filtered]'],
   ['a bare sort code in groups', 'Payout failed: sort_code=20 00 00', 'Payout failed: sort_code=[Filtered]'],
   ['a bare routing number in groups', 'Payout failed: routingNumber=011 000 015', 'Payout failed: routingNumber=[Filtered]'],
-  ['a bare password holding a space', 'Login failed (password=hunter2 hunter3, attempt 2)', 'Login failed (password=[Filtered], attempt 2)'],
+  ['a bare password holding a space', 'Login failed (password=hunter2 hunter3, attempt 2)', 'Login failed (password=[Filtered]'],
   ['a bare secret holding a space', 'Onfido 401: client_secret=s3cr3t s4lt', 'Onfido 401: client_secret=[Filtered]'],
-  ['a bare bank account number in groups', 'Payout failed: bankAccount=12 3456 7890; retrying', 'Payout failed: bankAccount=[Filtered]; retrying'],
-  ['an account number written as two words', 'Payout failed: Account number: 12 3456 7890; retrying', 'Payout failed: Account number: [Filtered]; retrying'],
-  ['a bare pwd', 'Login failed (pwd=hunter2, attempt 2)', 'Login failed (pwd=[Filtered], attempt 2)'],
-  ['a bare PIN', 'Card declined (pin=1234, attempt 2)', 'Card declined (pin=[Filtered], attempt 2)'],
-  ['a bare mobile number in groups', 'SMS failed: mobile=+61 412 345 678; retrying', 'SMS failed: mobile=[Filtered]; retrying'],
-  ['a bare cell number in groups', 'SMS failed: cell=+61 412 345 678; retrying', 'SMS failed: cell=[Filtered]; retrying'],
-  ['a bare tel number in groups', 'SMS failed: tel=+61 412 345 678; retrying', 'SMS failed: tel=[Filtered]; retrying'],
+  ['a bare bank account number in groups', 'Payout failed: bankAccount=12 3456 7890; retrying', 'Payout failed: bankAccount=[Filtered]'],
+  ['an account number written as two words', 'Payout failed: Account number: 12 3456 7890; retrying', 'Payout failed: Account number: [Filtered]'],
+  ['a bare pwd', 'Login failed (pwd=hunter2, attempt 2)', 'Login failed (pwd=[Filtered]'],
+  ['a bare PIN', 'Card declined (pin=1234, attempt 2)', 'Card declined (pin=[Filtered]'],
+  ['a bare mobile number in groups', 'SMS failed: mobile=+61 412 345 678; retrying', 'SMS failed: mobile=[Filtered]'],
+  ['a bare cell number in groups', 'SMS failed: cell=+61 412 345 678; retrying', 'SMS failed: cell=[Filtered]'],
+  ['a bare tel number in groups', 'SMS failed: tel=+61 412 345 678; retrying', 'SMS failed: tel=[Filtered]'],
 ]) {
-  test(`${shape} is filtered to the next delimiter, so no part of it is left`, () => {
+  test(`${shape} is filtered to the end of its line, so no part of it is left`, () => {
     assert.equal(scrubbed(text), expected);
   });
 }
 
 // A key of two words written apart is read as the two joined, however many spaces part them
 for (const [shape, text, expected] of [
-  ['a phone number', 'SMS failed: Phone number: +61 412 345 678; retrying', 'SMS failed: Phone number: [Filtered]; retrying'],
-  ['a cell number', 'SMS failed: cell number: +61 412 345 678; retrying', 'SMS failed: cell number: [Filtered]; retrying'],
-  ['a tel no', 'SMS failed: Tel no: +61 412 345 678; retrying', 'SMS failed: Tel no: [Filtered]; retrying'],
-  ['a cell no', 'SMS failed: Cell no: +61 412 345 678; retrying', 'SMS failed: Cell no: [Filtered]; retrying'],
-  ['a tel number', 'SMS failed: tel number: +61 412 345 678; retrying', 'SMS failed: tel number: [Filtered]; retrying'],
-  ['a card number', 'Stripe 402: Card number: 4242 4242 4242 4242; retrying', 'Stripe 402: Card number: [Filtered]; retrying'],
-  ['a birth date', 'Sign-up failed: Birth date: 12 April 1990; retrying', 'Sign-up failed: Birth date: [Filtered]; retrying'],
-  ['an API key, one word as a token is', 'Upload failed: API key: k3y and more', 'Upload failed: API key: [Filtered] and more'],
-  ['a bank account', 'Payout failed: Bank account: 12 3456 7890; retrying', 'Payout failed: Bank account: [Filtered]; retrying'],
-  ['a sort code', 'Payout failed: Sort code: 20 00 00; retrying', 'Payout failed: Sort code: [Filtered]; retrying'],
-  ['a routing number', 'Payout failed: Routing number = 011 000 015; retrying', 'Payout failed: Routing number = [Filtered]; retrying'],
-  ['an account number with two spaces between its words', 'Payout failed: account  number: 12 3456 7890; retrying', 'Payout failed: account  number: [Filtered]; retrying'],
+  ['a phone number', 'SMS failed: Phone number: +61 412 345 678; retrying', 'SMS failed: Phone number: [Filtered]'],
+  ['a cell number', 'SMS failed: cell number: +61 412 345 678; retrying', 'SMS failed: cell number: [Filtered]'],
+  ['a tel no', 'SMS failed: Tel no: +61 412 345 678; retrying', 'SMS failed: Tel no: [Filtered]'],
+  ['a cell no', 'SMS failed: Cell no: +61 412 345 678; retrying', 'SMS failed: Cell no: [Filtered]'],
+  ['a tel number', 'SMS failed: tel number: +61 412 345 678; retrying', 'SMS failed: tel number: [Filtered]'],
+  ['a card number', 'Stripe 402: Card number: 4242 4242 4242 4242; retrying', 'Stripe 402: Card number: [Filtered]'],
+  ['a birth date', 'Sign-up failed: Birth date: 12 April 1990; retrying', 'Sign-up failed: Birth date: [Filtered]'],
+  ['an API key, one word as a token is', 'Upload failed: API key: k3y and more', 'Upload failed: API key: [Filtered]'],
+  ['a bank account', 'Payout failed: Bank account: 12 3456 7890; retrying', 'Payout failed: Bank account: [Filtered]'],
+  ['a sort code', 'Payout failed: Sort code: 20 00 00; retrying', 'Payout failed: Sort code: [Filtered]'],
+  ['a routing number', 'Payout failed: Routing number = 011 000 015; retrying', 'Payout failed: Routing number = [Filtered]'],
+  ['an account number with two spaces between its words', 'Payout failed: account  number: 12 3456 7890; retrying', 'Payout failed: account  number: [Filtered]'],
   // Any two words that make a key when joined, and end with a word keys end with
-  ['a phone no', 'SMS failed: Phone no: +61 412 345 678; retrying', 'SMS failed: Phone no: [Filtered]; retrying'],
-  ['a telephone number', 'SMS failed: Telephone number: +61 412 345 678; retrying', 'SMS failed: Telephone number: [Filtered]; retrying'],
-  ['a secret key', 'Upload failed: Secret key: s3cr3t k3y; retrying', 'Upload failed: Secret key: [Filtered]; retrying'],
-  ['a pass code', 'Login failed: Pass code: 12 34; retrying', 'Login failed: Pass code: [Filtered]; retrying'],
-  ['a pass word', 'Login failed: Pass word: hunter2 hunter3; retrying', 'Login failed: Pass word: [Filtered]; retrying'],
-  ['a card no', 'Stripe 402: Card no: 4242 4242 4242 4242; retrying', 'Stripe 402: Card no: [Filtered]; retrying'],
-  ['a CVC code', 'Stripe 402: CVC code: 123; retrying', 'Stripe 402: CVC code: [Filtered]; retrying'],
-  ['a BSB number', 'Payout failed: BSB number: 062 914; retrying', 'Payout failed: BSB number: [Filtered]; retrying'],
-  ['given names', 'Sign-up failed: Given names: Jane Mary; retrying', 'Sign-up failed: Given names: [Filtered]; retrying'],
-  ['a session ID, one word as a token is', 'Join failed: Session id: cs_123 and more', 'Join failed: Session id: [Filtered] and more'],
-  ['an expiry date', 'Stripe 402: Expiry date: 12 30; retrying', 'Stripe 402: Expiry date: [Filtered]; retrying'],
-  ['a birth day', 'Sign-up failed: Birth day: 12 April; retrying', 'Sign-up failed: Birth day: [Filtered]; retrying'],
-  ['a card nr', 'Stripe 402: Card nr: 4242 4242; retrying', 'Stripe 402: Card nr: [Filtered]; retrying'],
-  ['a PIN num', 'Declined: PIN num: 12 34; retrying', 'Declined: PIN num: [Filtered]; retrying'],
-  ['a phone no in capitals', 'SMS failed: PHONE NO: +61 412 345 678; retrying', 'SMS failed: PHONE NO: [Filtered]; retrying'],
+  ['a phone no', 'SMS failed: Phone no: +61 412 345 678; retrying', 'SMS failed: Phone no: [Filtered]'],
+  ['a telephone number', 'SMS failed: Telephone number: +61 412 345 678; retrying', 'SMS failed: Telephone number: [Filtered]'],
+  ['a secret key', 'Upload failed: Secret key: s3cr3t k3y; retrying', 'Upload failed: Secret key: [Filtered]'],
+  ['a pass code', 'Login failed: Pass code: 12 34; retrying', 'Login failed: Pass code: [Filtered]'],
+  ['a pass word', 'Login failed: Pass word: hunter2 hunter3; retrying', 'Login failed: Pass word: [Filtered]'],
+  ['a card no', 'Stripe 402: Card no: 4242 4242 4242 4242; retrying', 'Stripe 402: Card no: [Filtered]'],
+  ['a CVC code', 'Stripe 402: CVC code: 123; retrying', 'Stripe 402: CVC code: [Filtered]'],
+  ['a BSB number', 'Payout failed: BSB number: 062 914; retrying', 'Payout failed: BSB number: [Filtered]'],
+  ['given names', 'Sign-up failed: Given names: Jane Mary; retrying', 'Sign-up failed: Given names: [Filtered]'],
+  ['a session ID, one word as a token is', 'Join failed: Session id: cs_123 and more', 'Join failed: Session id: [Filtered]'],
+  ['an expiry date', 'Stripe 402: Expiry date: 12 30; retrying', 'Stripe 402: Expiry date: [Filtered]'],
+  ['a birth day', 'Sign-up failed: Birth day: 12 April; retrying', 'Sign-up failed: Birth day: [Filtered]'],
+  ['a card nr', 'Stripe 402: Card nr: 4242 4242; retrying', 'Stripe 402: Card nr: [Filtered]'],
+  ['a PIN num', 'Declined: PIN num: 12 34; retrying', 'Declined: PIN num: [Filtered]'],
+  ['a phone no in capitals', 'SMS failed: PHONE NO: +61 412 345 678; retrying', 'SMS failed: PHONE NO: [Filtered]'],
 ]) {
   test(`${shape} under a key written as two words is filtered`, () => {
     assert.equal(scrubbed(text), expected);
@@ -196,19 +215,18 @@ for (const [key, value] of [
   ['guestplayername', 'Jane Citizen'],
 ]) {
   test(`a value under ${key} is filtered, in text and under an object key`, () => {
-    assert.equal(scrubbed(`Declined (${key}=${value}, attempt 2)`), `Declined (${key}=[Filtered], attempt 2)`);
-    assert.equal(scrubbed(`Declined (${key}: ${value}, attempt 2)`), `Declined (${key}: [Filtered], attempt 2)`);
+    assert.equal(scrubbed(`Declined (${key}=${value}, attempt 2)`), `Declined (${key}=[Filtered]`);
+    assert.equal(scrubbed(`Declined (${key}: ${value}, attempt 2)`), `Declined (${key}: [Filtered]`);
     assert.deepEqual(scrubEvent({ extra: { [key]: value } }).extra, { [key]: '[Filtered]' });
   });
 }
 
-// Keys of names, any of them but for the few the app gives things: in text, the list of names
-// runs on to the ), as what follows a comma may be another name
+// Keys of names, any of them but for the few the app gives things
 for (const key of ['guestPlayerNames', 'guestNames', 'playerNames', 'guestplayernames', 'names', 'firstNames', 'lastNames',
   'displayNames', 'userNames', 'fullNames', 'memberNames', 'invited_names']) {
   test(`a value under ${key} is filtered, in text and under an object key`, () => {
-    assert.equal(scrubbed(`Declined (${key}=Jane Citizen, attempt 2)`), `Declined (${key}=[Filtered])`);
-    assert.equal(scrubbed(`Declined (${key}: Jane Citizen, attempt 2)`), `Declined (${key}: [Filtered])`);
+    assert.equal(scrubbed(`Declined (${key}=Jane Citizen, attempt 2)`), `Declined (${key}=[Filtered]`);
+    assert.equal(scrubbed(`Declined (${key}: Jane Citizen, attempt 2)`), `Declined (${key}: [Filtered]`);
     assert.deepEqual(scrubEvent({ extra: { [key]: 'Jane Citizen' } }).extra, { [key]: '[Filtered]' });
   });
 }
@@ -222,31 +240,31 @@ for (const key of ['spin', 'spinner', 'pinot', 'mobileApp', 'mobile_os', 'cellul
   });
 }
 
-// A list in text under any sensitive key goes whole, with the lists inside it, so no value after
-// the first is left (the shapes QA found leaking, L02 to L18)
+// A list in text under any sensitive key goes with the rest of the line, so no value after the
+// first is left (the shapes QA found leaking, L02 to L18)
 for (const [text, expected] of [
-  ['{"guestPlayerNames":["Jane Citizen","Bob Smith"],"game":"g-42"}', '{"guestPlayerNames":[Filtered],"game":"g-42"}'],
-  ['{"guestPlayerNames": ["Jane Citizen", "Bob Smith"]}', '{"guestPlayerNames": [Filtered]}'],
+  ['{"guestPlayerNames":["Jane Citizen","Bob Smith"],"game":"g-42"}', '{"guestPlayerNames":[Filtered]'],
+  ['{"guestPlayerNames": ["Jane Citizen", "Bob Smith"]}', '{"guestPlayerNames": [Filtered]'],
   ['guestPlayerNames=["Jane Citizen","Bob Smith"]', 'guestPlayerNames=[Filtered]'],
   ["guestPlayerNames: [ 'Jane Citizen', 'Bob Smith' ]", 'guestPlayerNames: [Filtered]'],
-  ['{"playerNames":["Jane Citizen","Bob Smith"]}', '{"playerNames":[Filtered]}'],
-  ['{"names":["Jane Citizen","Bob Smith"]}', '{"names":[Filtered]}'],
-  ['{"name":["Jane Citizen","Bob Smith"]}', '{"name":[Filtered]}'],
-  ['{"displayName":["Jane Citizen","Bob Smith"]}', '{"displayName":[Filtered]}'],
-  ['{"emails":["a@b.co","c@d.co"]}', '{"emails":[Filtered]}'],
-  ['{"cardNumber":["4242 4242 4242 4242","5555 5555 5555 4444"]}', '{"cardNumber":[Filtered]}'],
-  ['{"phone":["+61 412 345 678","+61 400 000 000"]}', '{"phone":[Filtered]}'],
-  ['{"password":["hunter2","hunter3"]}', '{"password":[Filtered]}'],
-  ['{"token":["abc123","def456"]}', '{"token":[Filtered]}'],
-  ['{"guestPlayerNames":{"0":"Jane Citizen","1":"Bob Smith"}}', '{"guestPlayerNames":[Filtered]}'],
+  ['{"playerNames":["Jane Citizen","Bob Smith"]}', '{"playerNames":[Filtered]'],
+  ['{"names":["Jane Citizen","Bob Smith"]}', '{"names":[Filtered]'],
+  ['{"name":["Jane Citizen","Bob Smith"]}', '{"name":[Filtered]'],
+  ['{"displayName":["Jane Citizen","Bob Smith"]}', '{"displayName":[Filtered]'],
+  ['{"emails":["a@b.co","c@d.co"]}', '{"emails":[Filtered]'],
+  ['{"cardNumber":["4242 4242 4242 4242","5555 5555 5555 4444"]}', '{"cardNumber":[Filtered]'],
+  ['{"phone":["+61 412 345 678","+61 400 000 000"]}', '{"phone":[Filtered]'],
+  ['{"password":["hunter2","hunter3"]}', '{"password":[Filtered]'],
+  ['{"token":["abc123","def456"]}', '{"token":[Filtered]'],
+  ['{"guestPlayerNames":{"0":"Jane Citizen","1":"Bob Smith"}}', '{"guestPlayerNames":[Filtered]'],
   ['Game create failed: {"bottleId":"seed-x","multiplayerType":"PASS_THE_PHONE","guestPlayerNames":["Jane Citizen","Bob Smith"]}',
-    'Game create failed: {"bottleId":"seed-x","multiplayerType":"PASS_THE_PHONE","guestPlayerNames":[Filtered]}'],
+    'Game create failed: {"bottleId":"seed-x","multiplayerType":"PASS_THE_PHONE","guestPlayerNames":[Filtered]'],
   // Lists in a list, three deep, and one cut off before it closes
-  ['{"names":[["Jane","Citizen"],[["Bob","Smith"]]],"game":"g-42"}', '{"names":[Filtered],"game":"g-42"}'],
+  ['{"names":[["Jane","Citizen"],[["Bob","Smith"]]],"game":"g-42"}', '{"names":[Filtered]'],
   ['Join failed: names=["Jane Citizen", ["Bob', 'Join failed: names=[Filtered]'],
   // An object under a token goes whole, as one under a name does
-  ['{"token":{"value":"abc123","next":"def456"},"game":"g-42"}', '{"token":[Filtered],"game":"g-42"}'],
-  ['{"address":{"home":{"line":{"street":"1 Main St"}}},"score":3}', '{"address":[Filtered],"score":3}'],
+  ['{"token":{"value":"abc123","next":"def456"},"game":"g-42"}', '{"token":[Filtered]'],
+  ['{"address":{"home":{"line":{"street":"1 Main St"}}},"score":3}', '{"address":[Filtered]'],
   ['Save failed: address={"line":"1 Main St", {"city":"Perth"', 'Save failed: address=[Filtered]'],
 ]) {
   test(`${text} is filtered, every value of its list`, () => {
@@ -254,23 +272,22 @@ for (const [text, expected] of [
   });
 }
 
-// Under a key of many values (one that ends in s: names, phones, tokens, an address), a bare list
-// runs on past its commas to a ), a ; or the end of the line, and quoted values one after another
+// A bare list runs on past its commas to the end of the line, and quoted values one after another
 // go together
 for (const [text, expected] of [
-  ['guestPlayerNames=Jane Citizen, Bob Smith; then', 'guestPlayerNames=[Filtered]; then'],
+  ['guestPlayerNames=Jane Citizen, Bob Smith; then', 'guestPlayerNames=[Filtered]'],
   ['guestPlayerNames=Jane,Bob', 'guestPlayerNames=[Filtered]'],
   ['playerNames=Jane Citizen, Bob Smith', 'playerNames=[Filtered]'],
-  ['Join failed (names: Jane Citizen, Bob Smith)', 'Join failed (names: [Filtered])'],
+  ['Join failed (names: Jane Citizen, Bob Smith)', 'Join failed (names: [Filtered]'],
   ['firstNames=Jane, Bob\nnext', 'firstNames=[Filtered]\nnext'],
-  ['SMS failed: phones=+61 412 345 678, +61 400 000 000; retrying', 'SMS failed: phones=[Filtered]; retrying'],
-  ['Refresh failed: tokens=abc123, def456; retrying', 'Refresh failed: tokens=[Filtered]; retrying'],
-  ['Save failed: address=1 Main St, Perth WA 6000; retrying', 'Save failed: address=[Filtered]; retrying'],
-  ['Join failed: Player names: Jane Citizen, Bob Smith; retrying', 'Join failed: Player names: [Filtered]; retrying'],
-  ['Save failed: Address no: 12 Main St, Perth; retrying', 'Save failed: Address no: [Filtered]; retrying'],
-  ['Join failed: guestPlayerNames="Jane Citizen", "Bob Smith"; retrying', 'Join failed: guestPlayerNames="[Filtered]"; retrying'],
+  ['SMS failed: phones=+61 412 345 678, +61 400 000 000; retrying', 'SMS failed: phones=[Filtered]'],
+  ['Refresh failed: tokens=abc123, def456; retrying', 'Refresh failed: tokens=[Filtered]'],
+  ['Save failed: address=1 Main St, Perth WA 6000; retrying', 'Save failed: address=[Filtered]'],
+  ['Join failed: Player names: Jane Citizen, Bob Smith; retrying', 'Join failed: Player names: [Filtered]'],
+  ['Save failed: Address no: 12 Main St, Perth; retrying', 'Save failed: Address no: [Filtered]'],
+  ['Join failed: guestPlayerNames="Jane Citizen", "Bob Smith"; retrying', 'Join failed: guestPlayerNames="[Filtered]'],
   // A quoted value that is a JSON key's is no value of the list
-  ['{"names":"Jane Citizen","game":"g-42"}', '{"names":"[Filtered]","game":"g-42"}'],
+  ['{"names":"Jane Citizen","game":"g-42"}', '{"names":"[Filtered]'],
 ]) {
   test(`${text} is filtered, every value of its list`, () => {
     assert.equal(scrubbed(text), expected);
@@ -281,13 +298,12 @@ test("the guests' names a game is started with are filtered, every one", () => {
   assert.deepEqual(scrubEvent({ extra: { game: { guestPlayerNames: ['Jane Citizen', 'Guesty'], rounds: 3 } } }).extra, { game: { guestPlayerNames: '[Filtered]', rounds: 3 } });
 });
 
-// A bracket opened in a bare value is closed in it: what it holds goes with the value, and no
-// stray ) is left behind
+// A bracket opened in a bare value goes with it, and no stray ) is left behind
 for (const [text, expected] of [
   ['Login failed pin=1234 (attempt 2)', 'Login failed pin=[Filtered]'],
-  ['Join failed name=Jane (JC) Citizen, game=g-42', 'Join failed name=[Filtered], game=g-42'],
-  ['Join failed (name=Jane (JC) Citizen)', 'Join failed (name=[Filtered])'],
-  ['Join failed: guestPlayerNames=Jane (host), Bob Smith; retrying', 'Join failed: guestPlayerNames=[Filtered]; retrying'],
+  ['Join failed name=Jane (JC) Citizen, game=g-42', 'Join failed name=[Filtered]'],
+  ['Join failed (name=Jane (JC) Citizen)', 'Join failed (name=[Filtered]'],
+  ['Join failed: guestPlayerNames=Jane (host), Bob Smith; retrying', 'Join failed: guestPlayerNames=[Filtered]'],
   // One never closed runs to the end of its line, and no further
   ['Login failed pin=1234 (attempt 2\nRetry 2 of game=g-42', 'Login failed pin=[Filtered]\nRetry 2 of game=g-42'],
 ]) {
@@ -311,25 +327,24 @@ test('the word before a key is not part of it when the two together are no key',
 });
 
 // A word before a key that makes no key with it, a token word among them, leaves the key's value
-// to be read as the key alone reads it: a name, phone or date of birth runs to the next delimiter
+// to be read as the key alone reads it
 for (const [text, expected] of [
-  ['Join failed (session name: Jane Citizen)', 'Join failed (session name: [Filtered])'],
+  ['Join failed (session name: Jane Citizen)', 'Join failed (session name: [Filtered]'],
   ['invalid email name=Jane Citizen', 'invalid email name=[Filtered]'],
   ['Session tel: +61 412 345 678', 'Session tel: [Filtered]'],
   ['Cookie dob=12 April 1990', 'Cookie dob=[Filtered]'],
 ]) {
-  test(`"${text}" is filtered to the next delimiter, so no part of the value is left`, () => {
+  test(`"${text}" is filtered to the end of its line, so no part of the value is left`, () => {
     assert.equal(scrubbed(text), expected);
   });
 }
 
-// A key after a word that is a key whose value can hold spaces (a card, a password) is read as
-// both: its value runs to the next delimiter
+// A key after a word that is a key (a card, a password) is read as both
 for (const [text, expected] of [
-  ['Payment failed (card email=Jane Citizen, game=g-42)', 'Payment failed (card email=[Filtered], game=g-42)'],
-  ['Login failed: password token: hunter2 hunter3; retrying', 'Login failed: password token: [Filtered]; retrying'],
+  ['Payment failed (card email=Jane Citizen, game=g-42)', 'Payment failed (card email=[Filtered]'],
+  ['Login failed: password token: hunter2 hunter3; retrying', 'Login failed: password token: [Filtered]'],
 ]) {
-  test(`"${text}" is filtered to the next delimiter, so no part of the value is left`, () => {
+  test(`"${text}" is filtered to the end of its line, so no part of the value is left`, () => {
     assert.equal(scrubbed(text), expected);
   });
 }
@@ -372,16 +387,16 @@ test('a JWT whose header holds "-eyJ" is filtered whole, header and all', () => 
   assert.equal(scrubbed('Upload failed: heyJude.v2.mp3'), 'Upload failed: heyJude.v2.mp3');
 });
 
-test('a token is one word: what follows it is left', () => {
-  assert.equal(scrubbed('Refresh failed (token=abc123 expired)'), 'Refresh failed (token=[Filtered] expired)');
-  assert.equal(scrubbed('Sign-in failed (otp=123456 expired)'), 'Sign-in failed (otp=[Filtered] expired)');
+test('a token runs to the end of its line, as any value does', () => {
+  assert.equal(scrubbed('Refresh failed (token=abc123 expired)'), 'Refresh failed (token=[Filtered]');
+  assert.equal(scrubbed('Sign-in failed (otp=123456 expired)'), 'Sign-in failed (otp=[Filtered]');
 });
 
 test('a token of digits in groups is filtered whole, every group of it', () => {
   // As a card number in free text would be, which a one-time code written as a card's digits is
-  assert.equal(scrubbed('Sign-in failed (otp=4242 4242 4242 4242, attempt 2)'), 'Sign-in failed (otp=[Filtered], attempt 2)');
+  assert.equal(scrubbed('Sign-in failed (otp=4242 4242 4242 4242, attempt 2)'), 'Sign-in failed (otp=[Filtered]');
   // Its last group runs on to the end of its word, as a token does
-  assert.equal(scrubbed('Sign-in failed (otp=123 456abc, attempt 2)'), 'Sign-in failed (otp=[Filtered], attempt 2)');
+  assert.equal(scrubbed('Sign-in failed (otp=123 456abc, attempt 2)'), 'Sign-in failed (otp=[Filtered]');
 });
 
 test('a card number in free text is filtered in groups of any spacing, from 13 to 19 digits', () => {
@@ -390,10 +405,10 @@ test('a card number in free text is filtered in groups of any spacing, from 13 t
   assert.equal(scrubbed('Paid with 3782 822463 10005 today'), 'Paid with [card] today');
 });
 
-test('an object written under a personal key is filtered whole', () => {
+test('an object written under a personal key is filtered, with the rest of its line', () => {
   assert.equal(
     scrubbed('Save failed: address: {"line":{"street":"1 Main St"},"city":"Perth"}, score: 3'),
-    'Save failed: address: [Filtered], score: 3',
+    'Save failed: address: [Filtered]',
   );
 });
 
@@ -402,8 +417,12 @@ test('what scrubbing put in place of a value is left as it is, with nothing stra
   assert.equal(scrubbed('401 with authorization: Bearer abc.def'), '401 with authorization: Bearer [Filtered]');
 });
 
-test("a token in a link is filtered up to the link's next part", () => {
-  assert.equal(scrubbed('Redirect to /join?token=abc?next=/clubs#invite'), 'Redirect to /join?token=[Filtered]?next=/clubs#invite');
+test("a token of one word in a link is filtered up to the link's next parameter, and no further", () => {
+  assert.equal(scrubbed('Redirect to /join?token=abc&next=/clubs#invite'), 'Redirect to /join?token=[Filtered]&next=/clubs#invite');
+  assert.equal(scrubbed('Redirect to /join?token=abc,def&next=/clubs'), 'Redirect to /join?token=[Filtered]&next=/clubs');
+  // Anything else after it, as a second ? or a space, is no parameter of the link's: it goes too
+  assert.equal(scrubbed('Redirect to /join?token=abc?next=/clubs#invite'), 'Redirect to /join?token=[Filtered]');
+  assert.equal(scrubbed('Redirect to /join?token=abc def&next=/clubs'), 'Redirect to /join?token=[Filtered]');
 });
 
 test('a sensitive key with nothing after it is left as it is', () => {

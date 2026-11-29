@@ -6,8 +6,9 @@
  * claude/sharp-gauss-5tdzpq branch).
  *
  * Fields are judged by their key (a `displayName` or `cardNumber` goes, whatever it holds), and
- * free text by its shape (an email, a JWT, a date, a card number). A name in free text with no key
- * beside it can't be told from any other word, so messages must not be built from players' names.
+ * free text by its shape (an email, a JWT, a date, a card number) and by the keys written in it,
+ * whose values go with the rest of their line. A name in free text with no key beside it can't be
+ * told from any other word, so messages must not be built from players' names.
  */
 
 const FILTERED = '[Filtered]';
@@ -15,32 +16,28 @@ const FILTERED = '[Filtered]';
 // Keys whose values are personal or secret, compared lower-case with -, _ and spaces removed. A
 // key of two words is written with its space, as it is in text ("card number"), and compared
 // without it.
-// Personal data, payment details and passwords: written bare in text, their values can hold spaces.
-const PERSONAL_KEYS = [
+const SENSITIVE_KEYS = [
   '^name$', 'firstname', 'lastname', 'fullname', 'displayname', 'givenname', 'familyname', 'surname', 'nickname', 'username',
   // Any key of names (guestPlayerNames, memberNames), but for those of the things the app names
   '(?<!bottle|file|model|event)names$',
   '^dob', 'dateofbirth', 'birth', 'birth date', 'phone', 'phone number', '^cell$', '^cell no$', '^cell number$', '^tel$',
   '^tel no$', '^tel number$', 'address',
+  '^card', 'card number', 'ccnum', '^pan$', 'cvc', 'cvv', 'expiry', 'iban', 'account number', 'bankaccount', 'bsb',
+  'sort code', 'routing number',
+  'passw', 'pwd', 'passcode', 'secret',
+  'e?mail', 'token', 'authoriz', 'cookie', 'session', 'signature', 'api key',
 ];
-const PAYMENT_KEYS = ['^card', 'card number', 'ccnum', '^pan$', 'cvc', 'cvv', 'expiry', 'iban', 'account number', 'bankaccount', 'bsb',
-  'sort code', 'routing number'];
-const PASSWORD_KEYS = ['passw', 'pwd', 'passcode', 'secret'];
-// Tokens and the like: one word
-const TOKEN_KEYS = ['e?mail', 'token', 'authoriz', 'cookie', 'session', 'signature', 'api key'];
-const keyPattern = (keys) => new RegExp(keys.map((key) => key.replace(/ /g, '')).join('|'));
-const SPACED_VALUE_KEYS = [...PERSONAL_KEYS, ...PAYMENT_KEYS, ...PASSWORD_KEYS];
-const SPACED_VALUE_KEY = keyPattern(SPACED_VALUE_KEYS);
-const SENSITIVE_KEY = keyPattern([...SPACED_VALUE_KEYS, ...TOKEN_KEYS]);
+const SENSITIVE_KEY = new RegExp(SENSITIVE_KEYS.map((key) => key.replace(/ /g, '')).join('|'));
+// Keys of tokens, whose values are one word: in a link, one is followed by the link's next parameter
+const TOKEN_KEY = /token|authoriz|cookie|session|signature|secret|apikey|otp/;
 
 // Families of keys matched by whole words, as a short word is part of many that aren't keys (a
 // "spin", a "pinot"). A key is in a family when its last words are one of the family's forms
 // ("userPin" ends in "pin", "pin_no" is "pin no"), or when, run together in lower case, it is a
 // form or one of the family's other spellings ("pinnumber", "userpin").
-const wordFamilies = ({ spaced }, families) => families.map(({ forms, spellings = [] }) => {
+const wordFamilies = (families) => families.map(({ forms, spellings = [] }) => {
   const words = forms.map((form) => form.split(' '));
   return {
-    spaced,
     forms: words,
     spellings: new Set([...forms.map((form) => form.replace(/ /g, '')), ...spellings]),
     // The forms' first words, one of which each form and spelling holds: a key with none is no key
@@ -48,24 +45,19 @@ const wordFamilies = ({ spaced }, families) => families.map(({ forms, spellings 
     mentioned: new RegExp([...new Set(words.map(([first]) => first))].join('|')),
   };
 });
-// Those whose values can hold spaces come first, so a key in one of them and in a one-word family
-// as well is read as spaced
-const FAMILIES = [
-  ...wordFamilies({ spaced: true }, [
-    { forms: ['pin', 'pin code', 'pin no', 'pin number'], spellings: ['userpin'] },
-    { forms: ['mobile', 'mobile no', 'mobile number'], spellings: ['contactmobile'] }, // a mobilephone is a phone
-    // An account number and a bank account are payment keys of their own
-    { forms: ['account', 'account no', 'acct', 'acct no'] },
-    // The name the app gives a player, guest or host (guestPlayerName; their names are names keys).
-    // A fileName, a modelName or a bottle's name is no person's.
-    {
-      forms: ['player name', 'guest name', 'host name', 'account name', 'member name'],
-      spellings: ['guestplayername'],
-    },
-  ]),
-  // A one-time code is one word, as a token is
-  ...wordFamilies({ spaced: false }, [{ forms: ['otp', 'otp code'] }]),
-];
+const FAMILIES = wordFamilies([
+  { forms: ['pin', 'pin code', 'pin no', 'pin number'], spellings: ['userpin'] },
+  { forms: ['mobile', 'mobile no', 'mobile number'], spellings: ['contactmobile'] }, // a mobilephone is a phone
+  // An account number and a bank account are keys of their own
+  { forms: ['account', 'account no', 'acct', 'acct no'] },
+  // The name the app gives a player, guest or host (guestPlayerName; their names are names keys).
+  // A fileName, a modelName or a bottle's name is no person's.
+  {
+    forms: ['player name', 'guest name', 'host name', 'account name', 'member name'],
+    spellings: ['guestplayername'],
+  },
+  { forms: ['otp', 'otp code'] },
+]);
 
 const normaliseKey = (key) => key.toLowerCase().replace(/[-_\s]/g, '');
 /**
@@ -77,25 +69,20 @@ const endsWith = (words, form) => form.every((word, i) => words[words.length - f
 // Only a key's last words are matched to a form, so only its end is split into words: a long key
 // costs no more than a short one. Longer than any form, with the space or "_" between its words.
 const KEY_END = 32;
-/** The family `key` is in, or undefined. */
-const familyOf = (key, normalised) => {
+/** Whether `key` is in a family. */
+const inFamily = (key, normalised) => {
   const candidates = FAMILIES.filter((family) => family.mentioned.test(normalised));
   let words; // split only when no spelling is the key, as most keys of a family are
-  return candidates.find((family) => family.spellings.has(normalised)
+  return candidates.some((family) => family.spellings.has(normalised)
     || family.forms.some((form) => endsWith(words ??= keyWords(key.slice(-KEY_END)), form)));
 };
 
-/**
- * Whether the value under `key` is sensitive; whether, written bare in text, it can hold spaces, so
- * runs to a delimiter, not to the end of a word; and whether it is a list (LIST_VALUE).
- */
+/** Whether the value under `key` is sensitive, and whether it is a token's. */
 const classifyKey = (key) => {
   const normalised = normaliseKey(key);
-  const family = familyOf(key, normalised);
   return {
-    sensitive: SENSITIVE_KEY.test(normalised) || family !== undefined,
-    spaced: SPACED_VALUE_KEY.test(normalised) || family?.spaced === true,
-    list: normalised.endsWith('s'),
+    sensitive: SENSITIVE_KEY.test(normalised) || inFamily(key, normalised),
+    token: TOKEN_KEY.test(normalised),
   };
 };
 
@@ -113,56 +100,26 @@ const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9
 const JWT = /(?<![\w-])(?=([\w-]*?)\beyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
-// one word or two apart ("Phone number"), and what separates it from its value. Two words are read
-// as classifyWrittenKey says.
-const KEY = /(?<![\w-])([\w-]+)(?:[ \t]+([\w-]+))?(["']?\s*[=:]\s*)/g;
-// A quoted value runs to its closing quote (an escaped one doesn't close it)
-const QUOTED = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
-// A list or an object under any sensitive key ("names": [...], "address": {...}) goes whole, with
-// the lists or objects in it, three deep; one never closed runs to the end of the text. Every
-// bracket after the first is optional, so a match only grows and never fails: it is read once.
-const nested = (open, close, depth = 3) => {
-  const other = `[^\\${open}\\${close}]`;
-  let pattern = `\\${open}${other}*\\${close}?`;
-  for (let level = 1; level < depth; level += 1) pattern = `\\${open}(?:${other}|${pattern})*\\${close}?`;
-  return pattern;
-};
-const ARRAY = nested('[', ']');
-const OBJECT = nested('{', '}');
-const STRUCTURED = `${QUOTED}|${ARRAY}|${OBJECT}`;
-// A bare token is one word. It stops at ? and #, so a URL's query string is read as key=value
-// pairs of its own. Digits in groups are one token, the last group running on to the end of its
-// word, so a one-time code written as a card's digits goes whole, as the card would.
-const TOKEN_CHAR = String.raw`[^"'&?#\s,;)}\]]`;
-const TOKEN_VALUE = new RegExp(`${STRUCTURED}|\\d+(?:[ -]\\d+)+${TOKEN_CHAR}*|${TOKEN_CHAR}+`, 'y');
-// A bare value of more than one word runs on to one of `ends` or the end of the line. A bracket
-// opened in it is closed in it ("Jane (JC) Citizen"), so what the bracket holds goes with it, and
-// no stray ) is left; one never closed runs to the end of the line.
-const bareRun = (ends) => String.raw`(?:[^${ends}()\n]|\([^()\n]*\)?)+`;
-// A bare name, date of birth, card number or password can hold spaces ("name=Jane Citizen"), so
-// it runs on to a delimiter that plainly ends a value: the rest of a sentence may go with it, but
-// never a surname or the rest of a card number.
-const SPACED_VALUE = new RegExp(`${STRUCTURED}|${bareRun('&,;}')}`, 'y');
-// Under a key of many values (one that ends in s: names, phones, an address), a bare list runs on
-// past its commas to a ) or a ;, and quoted values one after another go together, up to one that is
-// a JSON key's ("names": "Jane", "game": ...).
-const LIST_VALUE = new RegExp(`(?:${QUOTED})(?:\\s*,\\s*(?:${QUOTED})(?!\\s*:))*|${ARRAY}|${OBJECT}|${bareRun(';')}`, 'y');
+// one word or two apart ("Phone number"), and what separates it from its value, with any opening
+// quote. Two words are read as classifyWrittenKey says. The separator stops at the end of its line.
+const KEY = /(?<![\w-])([\w-]+)(?:[ \t]+([\w-]+))?(["']?[ \t]*[=:][ \t]*["']?)/g;
+// The rest of a line
+const LINE = /[^\r\n]*/y;
+// A token of one word followed by the next parameter of a link (?token=abc&page=2)
+const QUERY_TOKEN = /[^\s&]*(?=&[\w.[\]-]+=)/y;
 // What scrubbing leaves in place of a value. Scrubbed again (an error can wrap a scrubbed message),
-// a marker after a key stays as it is.
-const MARKER = /(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]/iy;
-const quotedAs = (value, replacement) => (/^["']/.test(value) ? `${value[0]}${replacement}${value[0]}` : replacement);
+// a value that is only a marker stays as it is.
+const MARKER = /(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]/y;
 
 // The words a key written as two words apart can end with ("Phone no:", "Secret key:"). Two words
 // whose last is one of them or a key alone are read as the two joined and as the first word alone,
-// as well as the last word alone ("card email=Jane Citizen" runs on as a card does); any other two
-// words are read as the last word alone, so neither "Session expired: ..." nor "card game: ..." is
-// a key. (A name or names is a key alone, so needs no place.)
+// as well as the last word alone ("card email=Jane Citizen"); any other two words are read as the
+// last word alone, so neither "Session expired: ..." nor "card game: ..." is a key.
 const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'word', 'date', 'day', 'id']);
 
 /**
  * How a key written in text is read: as its one word, or, written as two words, as each of the
- * readings KEY_ENDINGS allows. It is sensitive when any reading is, and its value spaced when any
- * reading's is, so "session name=Jane Citizen" loses the surname as "name=Jane Citizen" does.
+ * readings KEY_ENDINGS allows. It is sensitive when any reading is, and a token's when any is.
  */
 function classifyWrittenKey(first, second) {
   if (second === undefined) return classifyKey(first);
@@ -171,12 +128,22 @@ function classifyWrittenKey(first, second) {
   if (last.sensitive || KEY_ENDINGS.has(second.toLowerCase())) readings.push(classifyKey(`${first} ${second}`), classifyKey(first));
   return {
     sensitive: readings.some((kind) => kind.sensitive),
-    spaced: readings.some((kind) => kind.spaced),
-    list: readings.some((kind) => kind.list),
+    token: readings.some((kind) => kind.token),
   };
 }
 
-/** `text` with the value of each sensitive key filtered. */
+/** Where the value of a key that starts at `start` ends. */
+function valueEnd(text, start, kind) {
+  if (kind.token) {
+    QUERY_TOKEN.lastIndex = start;
+    if (QUERY_TOKEN.test(text)) return QUERY_TOKEN.lastIndex;
+  }
+  LINE.lastIndex = start;
+  LINE.test(text);
+  return LINE.lastIndex;
+}
+
+/** `text` with the value of each sensitive key filtered, from its separator to the end of its line. */
 function scrubKeyValues(text) {
   let out = '';
   let copied = 0; // how much of `text` is in `out`
@@ -185,15 +152,13 @@ function scrubKeyValues(text) {
     const [, first, second] = match;
     const kind = classifyWrittenKey(first, second);
     if (!kind.sensitive) continue; // its value may hold keys of its own, as a URL does
-    MARKER.lastIndex = KEY.lastIndex;
-    if (MARKER.test(text)) continue;
-    const valuePattern = kind.list ? LIST_VALUE : kind.spaced ? SPACED_VALUE : TOKEN_VALUE;
-    valuePattern.lastIndex = KEY.lastIndex;
-    const value = valuePattern.exec(text)?.[0];
-    if (!value) continue;
-    out += text.slice(copied, KEY.lastIndex) + quotedAs(value, FILTERED);
-    copied = KEY.lastIndex + value.length;
-    KEY.lastIndex = copied;
+    const start = KEY.lastIndex;
+    const end = valueEnd(text, start, kind);
+    MARKER.lastIndex = start;
+    if (end === start || (MARKER.test(text) && MARKER.lastIndex === end)) continue;
+    out += text.slice(copied, start) + FILTERED;
+    copied = end;
+    KEY.lastIndex = end;
   }
   return out + text.slice(copied);
 }

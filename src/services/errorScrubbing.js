@@ -140,11 +140,11 @@ const nextLineWithText = (text, end) => {
 };
 
 /**
- * Where the value of a key that starts at `start` ends: at the end of its line, or, when it is
- * empty there or ends with a comma or an opening bracket, at the end of the last line it goes on
- * to. One that is empty on its line goes on to the next line that holds anything. It goes on to
- * each next line that starts with a space, a tab or a "-", and to the line after one that ends
- * with a comma or an opening bracket. Blank lines between are passed over.
+ * Where the value of a key that starts at `start` ends: at the end of the last line it goes on
+ * to. One that is empty on its line goes on to the next line that holds anything. Any value goes
+ * on to each next line that starts with a space, a tab or a "-" (a YAML list or block, a line of a
+ * value that wraps), and to the line after one that ends with a comma or an opening bracket.
+ * Blank lines between are passed over.
  */
 function valueEnd(text, start, kind) {
   if (kind.token) {
@@ -153,9 +153,8 @@ function valueEnd(text, start, kind) {
   }
   let end = lineEnd(text, start);
   const last = lastCharacter(text, start, end);
-  if (last !== '' && !OPENERS.has(last)) return end;
   // The value is on a line after, or the line before ends with a comma or an opening bracket
-  let opened = true;
+  let opened = last === '' || OPENERS.has(last);
   for (;;) {
     const from = nextLineWithText(text, end);
     if (from === -1 || (!opened && !/[\s-]/.test(text[from]))) return end;

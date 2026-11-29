@@ -117,10 +117,9 @@ for (const [text, expected] of [
 }
 
 // A value that is empty on its line goes on to the next line that holds anything, whatever it
-// starts with. A value that is empty on its line, or ends with a comma or an opening bracket, goes
-// on to the lines after it that start with a space, a tab or a "-" (as a YAML list does), and to
-// the line after any of them that ends with a comma or an opening bracket, up to the first line
-// that doesn't. Blank lines between change none of this.
+// starts with. Any value goes on to the lines after it that start with a space, a tab or a "-" (as
+// a YAML list or block does), and to the line after any of them that ends with a comma or an
+// opening bracket, up to the first line that doesn't. Blank lines between change none of this.
 for (const [text, expected] of [
   ['Join failed: names=Jane Citizen,\nBob Smith; then\nRetry 2 of game=g-42', 'Join failed: names=[Filtered]\nRetry 2 of game=g-42'],
   ['Join failed: names:\n  - Jane Citizen\n  - Bob Smith\nRetry 2 of game=g-42', 'Join failed: names:[Filtered]\nRetry 2 of game=g-42'],
@@ -133,8 +132,17 @@ for (const [text, expected] of [
   ['Join failed: names=(\nJane Citizen\n)', 'Join failed: names=[Filtered]\n)'],
   ['Save failed: address={\n"street": "1 Main St"\n}', 'Save failed: address=[Filtered]\n}'],
   ['Join failed: {\n  "names": [\n    "Jane Citizen",\n    "Bob Smith"\n  ],\n  "game": "g-42"\n}', 'Join failed: {\n  "names": [Filtered]\n}'],
-  // A value that ends its line goes no further
-  ['Join failed: name=Jane Citizen\n  at join (game.js:1)', 'Join failed: name=[Filtered]\n  at join (game.js:1)'],
+  // A value that ends its line goes on to the indented lines after it, and no further
+  ['Join failed: name=Jane Citizen\n  at join (game.js:1)\nRetry 2', 'Join failed: name=[Filtered]\nRetry 2'],
+  ['address: 1 Main St\n  Sydney NSW 2000', 'address: [Filtered]'],
+  ['names: Jane Citizen\n  Bob Smith\nRetry 2', 'names: [Filtered]\nRetry 2'],
+  ['names: Jane Citizen\n\n  - Bob Smith\n\nRetry 2', 'names: [Filtered]\n\nRetry 2'],
+  ['names=Jane Citizen\nBob Smith', 'names=[Filtered]\nBob Smith'],
+  // A YAML block of any kind
+  ['secret: |\n  line1 s3cr3t\n  line2\nnext: 1', 'secret: [Filtered]\nnext: 1'],
+  ['secret: >\n  line1 s3cr3t\nnext: 1', 'secret: [Filtered]\nnext: 1'],
+  ['secret: |-\n  line1 s3cr3t\nnext: 1', 'secret: [Filtered]\nnext: 1'],
+  ['secret: >-\n  line1 s3cr3t\nnext: 1', 'secret: [Filtered]\nnext: 1'],
   // A value on the line after its key, whatever that line starts with
   ['Invite failed for email:\nRetry 2 of game=g-42', 'Invite failed for email:[Filtered]'],
   ['password:\nhunter2', 'password:[Filtered]'],
@@ -713,6 +721,8 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'a key with nothing after it but lines of spaces': `password:${long('\n \t')}`,
     'many keys with nothing after them but lines of spaces': long('password:\n  \n'),
     'a value that goes on past many lines of spaces': `names:\n  - a${long('\n  ')}\n  - b`,
+    'a value that goes on to many indented lines after it': `name=a${long('\n  b')}`,
+    'many values, each with an indented line after it': long('name=a\n  b\n'),
     'many values, each ending with a comma and a long run of spaces': long(`names=a,${' '.repeat(1000)}\n`),
     'many tokens in a link': `?${long('token=a&')}`,
     'a token in a link that never ends': `token=${long('a')}&`,

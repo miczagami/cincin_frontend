@@ -181,6 +181,7 @@ for (const [key, value] of [
   ['guestNames', 'Jane Citizen'],
   ['playerNames', 'Jane Citizen'],
   ['guestplayernames', 'Jane Citizen'],
+  ['guestplayername', 'Jane Citizen'],
 ]) {
   test(`a value under ${key} is filtered, in text and under an object key`, () => {
     assert.equal(scrubbed(`Declined (${key}=${value}, attempt 2)`), `Declined (${key}=[Filtered], attempt 2)`);

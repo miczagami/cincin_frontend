@@ -58,7 +58,7 @@ const FAMILIES = [
     // or a bottle's name is no person's.
     {
       forms: ['player name', 'player names', 'guest name', 'guest names', 'host name', 'account name', 'member name'],
-      spellings: ['guestplayernames'],
+      spellings: ['guestplayername', 'guestplayernames'],
     },
   ]),
   // A one-time code is one word, as a token is

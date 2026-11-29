@@ -424,6 +424,8 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
   assert.equal(scrubbed(scrubbed(pins)), scrubbed(pins));
   const twoWords = 'SMS failed (Phone number: +61 412 345 678, Sort code: 20 00 00, account  number: 12 3456 7890)';
   assert.equal(scrubbed(scrubbed(twoWords)), scrubbed(twoWords));
+  const lists = 'Join failed (guestPlayerNames=Jane Citizen, Bob Smith; {"names":["Jane","Bob"],"token":{"a":"b"}}; Phone no: +61 412 345 678; pin=1234 (attempt 2); card email=Jane Citizen)';
+  assert.equal(scrubbed(scrubbed(lists)), scrubbed(lists));
 });
 
 test('scrubbing takes time in proportion to the text: a megabyte of text that defeats a pattern is read in under a second', () => {

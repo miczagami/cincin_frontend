@@ -8,6 +8,7 @@ import path from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
 import { policyForBuild } from './build/contentSecurityPolicy.js';
 
 const CSP_HEADER = 'Content-Security-Policy-Report-Only';
@@ -38,8 +39,40 @@ function contentSecurityPolicyHeader(policy) {
   };
 }
 
+/**
+ * Source maps for Sentry (src/services/errorMonitoring.js): the Sentry plugin gives each script
+ * and its map a matching debug ID, uploads the maps when SENTRY_AUTH_TOKEN is set (the Sevalla
+ * build), and leaves them out of dist/ either way, so the static site never serves them.
+ * `npm run build` then checks dist/ for any map left behind (build/sourceMapCheck.js).
+ * CINCIN_KEEP_SOURCE_MAPS=1 keeps the maps in the output, to check them locally; that build
+ * fails the check, so it can't be deployed. SENTRY_* are the Sevalla build's own variables, never
+ * VITE_*, so the token stays out of the bundle.
+ */
+function sentrySourceMaps(env) {
+  const authToken = process.env.SENTRY_AUTH_TOKEN;
+  return sentryVitePlugin({
+    org: process.env.SENTRY_ORG,
+    project: process.env.SENTRY_PROJECT,
+    authToken,
+    // The plugin would otherwise report its own errors and timings to Sentry's account
+    telemetry: false,
+    // Unset, the plugin names the release after the git commit when it can tell
+    release: { name: env.VITE_SENTRY_RELEASE || undefined, create: Boolean(authToken) },
+    sourcemaps: { upload: Boolean(authToken), delete: process.env.CINCIN_KEEP_SOURCE_MAPS !== '1' },
+    // The app uses neither tracing nor session replay, so their code is left out of the bundle
+    bundleSizeOptimizations: {
+      excludeDebugStatements: true,
+      excludeTracing: true,
+      excludeReplayIframe: true,
+      excludeReplayShadowDom: true,
+      excludeReplayWorker: true,
+    },
+  });
+}
+
 export default defineConfig(({ mode }) => {
-  const policy = policyForBuild(loadEnv(mode, process.cwd(), 'VITE_'), fs.readFileSync('index.html', 'utf8'));
+  const env = loadEnv(mode, process.cwd(), 'VITE_');
+  const policy = policyForBuild(env, fs.readFileSync('index.html', 'utf8'));
   return {
     plugins: [
       react(),
@@ -70,9 +103,15 @@ export default defineConfig(({ mode }) => {
         filename: 'sw.js',
         injectManifest: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+          // Sentry doesn't run in the worker, so it gets no source map (which nothing would remove)
+          sourcemap: false,
         },
       }),
+      // Last, as the Sentry docs ask, so it sees the final scripts
+      sentrySourceMaps(env),
     ],
+    // Made for the upload, with no sourceMappingURL comment in the scripts
+    build: { sourcemap: 'hidden' },
     // vite preview serves the built app under the same policy as Sevalla, so the pwa tests run under it
     preview: { headers: { [CSP_HEADER]: policy } },
     server: {

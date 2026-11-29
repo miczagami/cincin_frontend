@@ -133,3 +133,67 @@ test('on a browser without roundRect (Safari before 16), the season card is stil
   await expect.poll(shared).toHaveLength(1);
   expect((await shared())[0].image).toEqual(STORY_PNG);
 });
+
+// ── The season card's number (#44, decided in #15) ──
+
+/**
+ * Record the text each share card draws, as the canvas is asked to draw it. Returns a reader for
+ * the texts drawn so far.
+ */
+async function recordCardTexts(page) {
+  await page.addInitScript(() => {
+    window.cardTexts = [];
+    const { fillText } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.fillText = function recordedFillText(text, ...rest) {
+      window.cardTexts.push(text);
+      return fillText.call(this, text, ...rest);
+    };
+  });
+  return () => page.evaluate(() => window.cardTexts);
+}
+
+/** A new club of the host's whose first season has ended and whose second, "Harvest", is running. */
+async function clubInItsSecondSeason(page) {
+  const club = await api(page, 'POST', '/clubs', { name: `Numbered Club ${Date.now()}`, seasonType: 'ROLLING' });
+  await api(page, 'POST', `/clubs/${club.id}/seasons/${club.seasons[0].id}/end`);
+  const season = await api(page, 'POST', `/clubs/${club.id}/seasons`, { name: 'Harvest', seasonType: 'ROLLING' });
+  return { club, seasonId: season.id };
+}
+
+test("the card of a season ended on its screen is headed by the season's name and number", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const cardTexts = await recordCardTexts(page);
+  const { club } = await clubInItsSecondSeason(page);
+  await page.goto(`/clubs/${club.id}/season-end`);
+
+  await page.getByRole('button', { name: 'End Season' }).click();
+
+  await expect.poll(cardTexts).toContain('Harvest · Season 2');
+});
+
+test("the card of a season opened from its link is headed by the season's name and number", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const cardTexts = await recordCardTexts(page);
+  const { club, seasonId } = await clubInItsSecondSeason(page);
+  await api(page, 'POST', `/clubs/${club.id}/seasons/${seasonId}/end`);
+
+  await page.goto(`/clubs/${club.id}/season-end/${seasonId}`);
+
+  await expect.poll(cardTexts).toContain('Harvest · Season 2');
+});
+
+test("a season ended while the club's season history can't be read is headed by its name alone", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const cardTexts = await recordCardTexts(page);
+  const { club } = await clubInItsSecondSeason(page);
+  await page.route('**/api/clubs/*/seasons', (route) => (route.request().method() === 'GET'
+    ? route.fulfill({ status: 500, json: { error: 'Internal server error' } })
+    : route.continue()));
+  await page.goto(`/clubs/${club.id}/season-end`);
+
+  await page.getByRole('button', { name: 'End Season' }).click();
+
+  await expect(page.getByRole('button', { name: 'Share Results as Image' })).toBeEnabled();
+  expect(await cardTexts()).toContain('Harvest');
+  expect((await cardTexts()).filter((text) => /Season \d/.test(text))).toEqual([]);
+});

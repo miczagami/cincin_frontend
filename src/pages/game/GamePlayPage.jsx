@@ -45,6 +45,8 @@ export default function GamePlayPage() {
   const [guessText, setGuessText] = useState('');
   const [confirmOptOut, setConfirmOptOut] = useState(false);
   const [confirmEndGame, setConfirmEndGame] = useState(false);
+  // Set when the host's end failed: the API leaves the game running, so they can try again
+  const [endGameFailed, setEndGameFailed] = useState(false);
   const inputRef = useRef(null);
 
   useEffect(() => { loadTaxonomy(); }, [loadTaxonomy]);
@@ -102,6 +104,16 @@ export default function GamePlayPage() {
       const revealed = isMultiDevice && useGameStore.getState().roundResults;
       setPhase(isMultiDevice && !revealed ? PHASE.WAITING : PHASE.FEEDBACK);
     }
+  };
+
+  const handleEndGame = async () => {
+    const result = await endGame();
+    if (!result.success) setEndGameFailed(true);
+  };
+
+  const closeEndGame = () => {
+    setConfirmEndGame(false);
+    setEndGameFailed(false);
   };
 
   const handleOptOut = async () => {
@@ -338,13 +350,16 @@ export default function GamePlayPage() {
 
       {/* End game confirmation modal */}
       {confirmEndGame && (
-        <div className="fixed inset-0 bg-cin-espresso/80 flex items-center justify-center z-50 px-5">
+        <div className="fixed inset-0 bg-cin-espresso/80 flex items-center justify-center z-50 px-5" role="dialog" aria-modal="true" aria-labelledby="end-game-title">
           <Card className="w-full max-w-sm">
-            <h3 className="text-cin-cream font-semibold text-lg mb-2">End Game?</h3>
+            <h3 id="end-game-title" className="text-cin-cream font-semibold text-lg mb-2">End Game?</h3>
             <p className="text-cin-muted text-sm mb-4">All players will see results based on current scores.</p>
+            {endGameFailed && (
+              <p className="text-cin-red text-sm mb-4" role="alert">The game couldn't be ended. Please try again.</p>
+            )}
             <div className="flex gap-3">
-              <Button variant="outline" className="flex-1" onClick={() => setConfirmEndGame(false)}>Cancel</Button>
-              <Button variant="primary" className="flex-1 !bg-cin-red" onClick={async () => { await endGame(); }}>End Game</Button>
+              <Button variant="outline" className="flex-1" onClick={closeEndGame}>Cancel</Button>
+              <Button variant="primary" className="flex-1 !bg-cin-red" onClick={handleEndGame}>End Game</Button>
             </div>
           </Card>
         </div>

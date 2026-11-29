@@ -12,8 +12,8 @@
  * - clearError: no longer needed for display — errors go to toast
  */
 
-import { useState, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import useSubscriptionStore from '../../context/subscriptionStore';
 import useAuthStore from '../../context/authStore';
 import useToast from '../../hooks/useToast';
@@ -30,9 +30,14 @@ const PRO_FEATURES = [
   'Priority AI scanning',
 ];
 
+/** Where checkout returns the player (the backend's appLinks), and how it went. */
+const CHECKOUT_RETURNS = {
+  '/subscription/success': 'success',
+  '/subscription/cancel': 'cancel',
+};
+
 export default function SubscriptionPage() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
   const toast = useToast();
 
   const {
@@ -49,16 +54,19 @@ export default function SubscriptionPage() {
   useEffect(() => {
     fetchStatus();
     checkTrialEligibility();
-
-    // Handle Stripe redirect back to app
-    const stripeResult = searchParams.get('stripe');
-    if (stripeResult === 'success') {
-      toast.success('Subscription activated! Welcome to Pro.');
-      fetchStatus(); // Refresh subscription state
-    } else if (stripeResult === 'cancel') {
-      toast.info('Checkout cancelled — you can upgrade any time.');
-    }
   }, [fetchStatus, checkTrialEligibility]);
+
+  // Checkout returns the player to /subscription/success or /subscription/cancel. Say how it went
+  // once, though React runs this twice in development.
+  const { pathname } = useLocation();
+  const checkoutReturn = CHECKOUT_RETURNS[pathname];
+  const toldCheckoutReturn = useRef(false);
+  useEffect(() => {
+    if (!checkoutReturn || toldCheckoutReturn.current) return;
+    toldCheckoutReturn.current = true;
+    if (checkoutReturn === 'success') toast.success('Subscription activated! Welcome to Pro.');
+    else toast.info('Checkout cancelled — you can upgrade any time.');
+  }, [checkoutReturn]);
 
   const handleCheckout = async () => {
     // Email verification gate

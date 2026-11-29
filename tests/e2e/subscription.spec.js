@@ -135,3 +135,29 @@ test('a Pro player with no billing period on record is shown no renewal date', a
   await expect(page.getByText('Pro — Active')).toBeVisible();
   await expect(page.getByText(/Renews|Access until/)).toHaveCount(0);
 });
+
+/** The toast with `message`, and how many of it the screen shows once it has had time to show them all. */
+async function toastsShown(page, message) {
+  await expect(toast(page, message).first()).toBeVisible();
+  await settle(page);
+  return toast(page, message).count();
+}
+
+test('back from checkout, the screen welcomes the player to Pro, once', async ({ page }) => {
+  await newVerifiedPlayer(page, 'Welcome Player');
+  await page.goto('/subscription');
+
+  await page.getByRole('button', { name: /Start 7-Day Free Trial|Subscribe/ }).click();
+
+  await expect(page).toHaveURL(/\/subscription\/success/);
+  expect(await toastsShown(page, 'Subscription activated! Welcome to Pro.')).toBe(1);
+  await expect(page.getByText('Pro — Active')).toBeVisible();
+});
+
+test('back from a checkout the player cancelled, the screen says they can upgrade any time, once', async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com');
+
+  await page.goto('/subscription/cancel');
+
+  expect(await toastsShown(page, 'Checkout cancelled — you can upgrade any time.')).toBe(1);
+});

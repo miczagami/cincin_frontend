@@ -252,6 +252,11 @@ test('a token is one word: what follows it is left', () => {
   assert.equal(scrubbed('Sign-in failed (otp=123456 expired)'), 'Sign-in failed (otp=[Filtered] expired)');
 });
 
+test('a token of digits in groups is filtered whole, every group of it', () => {
+  // As a card number in free text would be, which a one-time code written as a card's digits is
+  assert.equal(scrubbed('Sign-in failed (otp=4242 4242 4242 4242, attempt 2)'), 'Sign-in failed (otp=[Filtered], attempt 2)');
+});
+
 test('a card number in free text is filtered in groups of any spacing, from 13 to 19 digits', () => {
   assert.equal(scrubbed('Paid with 4242-4242-4242-4242 today'), 'Paid with [card] today');
   assert.equal(scrubbed('Paid with 6222 0000 0000 0000 004 today'), 'Paid with [card] today');
@@ -322,6 +327,9 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'many keys whose words make a PIN': long('userPin=1 '),
     'many mobile numbers that never end': `contactMobile=${long('+61 4 ')}`,
     'many account numbers': long('acct_no=12 3456; '),
+    'a token of digits in groups that never ends': `otp=${long('1 ')}x`,
+    'many tokens of digits in groups': long('otp=1 2-3x '),
+    'many keys of two words that are no key of two words': long('Token refresh: '),
   };
   for (const [name, text] of Object.entries(texts)) {
     const started = performance.now();

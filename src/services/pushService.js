@@ -237,7 +237,7 @@ async function acquireToken(swRegistration) {
 
       // Register with backend
       await notifications.registerPushToken({ token, platform });
-      console.log(`[Push] Token registered (${platform}): ${token.slice(0, 20)}...`);
+      console.log(`[Push] Token registered (${platform})`);
     }
 
     return token;
@@ -287,9 +287,10 @@ function setupForegroundListener() {
   if (!_messaging) return;
 
   onMessage(_messaging, (payload) => {
-    console.log("[Push] Foreground message:", payload);
-
     const data = payload.data || {};
+    // Its title and body can name players, so only its type is logged
+    console.log("[Push] Foreground message:", data.type || "general");
+
     const notification = payload.notification || {};
 
     const parsed = {

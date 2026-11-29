@@ -29,7 +29,7 @@ test('a renewal whose answer is slow to arrive keeps the player signed in', asyn
 
   await expect(page.getByRole('button', { name: 'Edit Profile' })).toBeVisible();
   const renewed = await page.request.post('/api/auth/refresh', {
-    data: { refreshToken: await page.evaluate(() => sessionStorage.getItem('cin_refresh_token')) },
+    data: { refreshToken: (await deviceTokens(page))[1] },
   });
   expect(renewed.status()).toBe(200);
 });

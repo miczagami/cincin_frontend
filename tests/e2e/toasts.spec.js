@@ -60,7 +60,7 @@ test('logging out once the access token has expired still ends the session on th
   });
   // The session's newest refresh token: each renewal replaces it (and spends the one before, which
   // the server would refuse whatever logout did)
-  let refreshToken = await page.evaluate(() => sessionStorage.getItem('cin_refresh_token'));
+  let [, refreshToken] = await deviceTokens(page);
   page.on('response', async (response) => {
     if (new URL(response.url()).pathname === '/api/auth/refresh' && response.ok()) ({ refreshToken } = await response.json());
   });

@@ -58,7 +58,7 @@ const INDEX = /\[[^\][]*\]|\.\d+/g;
  * The ways one key is read: whole, without its indexes, and as each name in it, so the names of
  * an index or a path count too (name[first], user[name], user.email).
  */
-const keyReadings = (key) => [key.replace(INDEX, ''), ...(key.match(/[\w-]+/g) ?? [])];
+const keyReadings = (key) => (/^[\w-]+$/.test(key) ? [key] : [key.replace(INDEX, ''), ...(key.match(/[\w-]+/g) ?? [])]);
 const classifyKey = (key) => classifyReadings(keyReadings(key));
 
 // Each pattern starts a match only where its text can start (after a character that couldn't be
@@ -107,6 +107,7 @@ const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'word',
  * a key.
  */
 function writtenKeyReadings(written) {
+  if (/^[\w-]+$/.test(written)) return [written]; // one word, as most keys are
   const words = written.split(/[ \t]+/);
   const last = words[words.length - 1];
   const lastName = last.match(/[\w-]+/)[0];

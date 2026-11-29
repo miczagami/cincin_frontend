@@ -220,6 +220,7 @@ test('a season named for any number is headed by its name alone, not given its o
 for (const [name, number, heading] of [
   ['Summer Season 2026', 3, 'Summer Season 2026 · Season 3'],
   ['Season 1 Redux', 4, 'Season 1 Redux · Season 4'],
+  ['Season 2026', 4, 'Season 2026 · Season 4'],
   ['Summer season 3', 3, 'Summer season 3 · Season 3'],
   ['Season 10', 1, 'Season 10'],
   ['Season 3', 3, 'Season 3'],

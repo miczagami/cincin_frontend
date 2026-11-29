@@ -53,7 +53,7 @@ const FAMILIES = [
     // or a bottle's name is no person's.
     {
       forms: ['player name', 'player names', 'guest name', 'guest names', 'host name', 'account name', 'member name'],
-      spellings: ['guestplayername', 'guestplayernames'],
+      spellings: ['guestplayernames'],
     },
   ]),
   // A one-time code is one word, as a token is
@@ -130,11 +130,11 @@ const quotedAs = (value, replacement) => (/^["']/.test(value) ? `${value[0]}${re
 // Keys of two words, as a key written in text as two words apart is read when its words end with
 // one ("Phone number: ..."): any other two words are read as the last word alone, so neither
 // "Session expired: ..." nor "card game: ..." is a key. The families' keys of two words are among
-// them. A date of birth is read by its last word, "birth".
+// them. Those whose last word is a key of its own need no place here: a name (first name, guest
+// name) or a bank account is read by its last word, as a date of birth is by "birth".
 const TWO_WORD_KEYS = [
-  'phone number', 'cell number', 'cell no', 'tel number', 'tel no', 'card number', 'bank account', 'account number',
-  'sort code', 'routing number', 'birth date', 'first name', 'last name', 'full name', 'given name', 'family name',
-  'nick name', 'display name', 'user name', 'api key',
+  'phone number', 'cell number', 'cell no', 'tel number', 'tel no', 'card number', 'account number', 'sort code',
+  'routing number', 'birth date', 'api key',
   ...FAMILIES.flatMap(({ forms }) => forms.filter((form) => form.length === 2).map((form) => form.join(' '))),
 ].map((form) => ({ words: form.split(' '), kind: classifyKey(form) }));
 // The words keys of two words end with: two words whose last ends with none of them are no key of

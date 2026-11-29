@@ -16,15 +16,22 @@ const FILTERED = '[Filtered]';
 // A key is sensitive when, lower-case with -, _ and spaces removed, it holds one of these words
 // anywhere (userDob, homeTel, profileNames), ends with "code" or "key", or with a code's or a key's
 // ID, hash or value, with or without an s (securityCode, accessKeys, keyId), or is "pan", but for
-// the keys of NOT_SENSITIVE. Many keys that are no one's data hold one of
-// the words as well (a "shipping" holds "pin"), and are filtered too: a value filtered for nothing
-// costs less than one sent.
-const SENSITIVE_WORDS = [
-  'name', 'dob', 'birth', 'phone', 'mobile', 'cell', 'tel', 'address', 'mail',
-  'card', 'ccnum', 'cvc', 'cvv', 'expiry', 'iban', 'bsb', 'account', 'acct', 'routing',
-  'passw', 'pwd', 'passphrase', 'passcode', 'apikey', 'sortcode', 'secret', 'pin', 'otp', 'token', 'auth', 'cookie', 'session', 'signature', 'credential',
-];
-const SENSITIVE = new RegExp(`${SENSITIVE_WORDS.join('|')}|(?:code|key)(?:id|hash|value)?s?$|^pan$`);
+// the keys of NOT_SENSITIVE. Many keys that are no one's data hold one of the words as well (a
+// "shipping" holds "pin"), and are filtered too: a value filtered for nothing costs less than one
+// sent. A word is a token's (whose value is one word: in a link, one is followed by the link's
+// next parameter) or a number's (which can be written straight after the key with no separator,
+// as in "phone 0412 345 678"), or neither.
+const SENSITIVE_WORDS = {
+  name: '', dob: '', birth: '', phone: 'number', mobile: 'number', cell: 'number', tel: 'number', address: '', mail: '',
+  card: '', ccnum: '', cvc: '', cvv: '', expiry: '', iban: '', bsb: '', account: 'number', acct: 'number', routing: '',
+  passw: '', pwd: '', passphrase: '', passcode: '', apikey: 'token', sortcode: '', secret: 'token', pin: 'number',
+  otp: 'token number', token: 'token', auth: 'token', cookie: 'token', session: 'token', signature: 'token', credential: '',
+};
+const wordsOf = (kind) => Object.keys(SENSITIVE_WORDS).filter((word) => SENSITIVE_WORDS[word].split(' ').includes(kind));
+const SENSITIVE = new RegExp(`${Object.keys(SENSITIVE_WORDS).join('|')}|(?:code|key)(?:id|hash|value)?s?$|^pan$`);
+// Keys of tokens, and of numbers: a code's is both ("verification code 482913")
+const TOKEN = new RegExp(`${wordsOf('token').join('|')}|(?:code|key)$`);
+const NUMBER = new RegExp(`${wordsOf('number').join('|')}|code`);
 // Keys that hold a sensitive word but are known to be no one's data, each the whole key, with or
 // without an s
 const NOT_SENSITIVE = new Set([
@@ -32,11 +39,6 @@ const NOT_SENSITIVE = new Set([
   'pinot', 'accounttype', 'hotpot', 'errorcode', 'statuscode', 'httpcode', 'gamecode', 'countrycode', 'keycode', 'primarykey',
   'foreignkey', 'sortkey', 'cachekey',
 ]);
-// Keys of tokens, whose values are one word: in a link, one is followed by the link's next parameter
-const TOKEN = /token|auth|cookie|session|signature|secret|otp|apikey|(?:code|key)$/;
-// Keys of numbers, which can be written straight after the key with no separator ("phone 0412 345 678",
-// "verification code 482913")
-const NUMBER = /phone|mobile|cell|tel|account|acct|pin|otp|code/;
 
 const normaliseKey = (key) => key.toLowerCase().replace(/[-_\s]/g, '');
 const isException = (normalised) => NOT_SENSITIVE.has(normalised) || NOT_SENSITIVE.has(`${normalised}s`)

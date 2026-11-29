@@ -28,9 +28,6 @@ test("when the session can't be refreshed, the player is signed out and the work
   await expireAccessToken(page);
   // The app calls the API (/users/me) as it starts
   await page.reload();
-  // Ending the session loads /auth afresh, while the app also routes there in-page as it signs the
-  // player out: check the fresh page, not the one it is about to replace
-  await page.waitForEvent('load');
 
   await signedOut(page);
   await page.context().unrouteAll({ behavior: 'ignoreErrors' });
@@ -107,5 +104,18 @@ test('a session with no refresh token left ends the same way, without asking the
 
   await signedOut(page);
   expect(refreshes).toEqual([]);
+  expect(await servedOffline(page, theirs)).toEqual([]);
+});
+
+test("a refresh that fails on its way as the app starts leaves none of the player's API responses on the device", async ({ player: page }) => {
+  const theirs = ['/api/users/me', '/api/clubs'];
+  await fetchAndCache(page, theirs);
+  await page.context().route('**/api/auth/refresh', (route) => route.fulfill({ status: 502, body: 'Bad Gateway' }));
+
+  await expireAccessToken(page);
+  await page.reload();
+
+  await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
+  await page.context().unrouteAll({ behavior: 'ignoreErrors' });
   expect(await servedOffline(page, theirs)).toEqual([]);
 });

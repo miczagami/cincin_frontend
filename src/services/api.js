@@ -86,7 +86,13 @@ api.interceptors.response.use(
         original.headers.Authorization = `Bearer ${accessToken}`;
         return api(original);
       } catch (refreshErr) {
-        if (refreshErr instanceof SessionRefused) await endExpiredSession();
+        if (refreshErr instanceof SessionRefused) {
+          await endExpiredSession();
+          // The browser is loading /auth afresh: the call stays pending until the page goes, so no
+          // caller reacts in-page (an in-app route to /auth would cancel the load, and with it the
+          // wipe of everything this page still holds of the player)
+          return new Promise(() => {});
+        }
         return Promise.reject(err);
       }
     }

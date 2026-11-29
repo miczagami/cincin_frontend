@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { auth as authApi, ageVerify as ageApi, setAuth, clearAuth, endSessionOnDevice, getToken } from '../services/api';
+import { auth as authApi, ageVerify as ageApi, setAuth, endSessionOnDevice, getToken } from '../services/api';
 import { clearPlayerCaches } from '../services/workerCaches';
 
 const useAuthStore = create((set, get) => ({
@@ -17,7 +17,8 @@ const useAuthStore = create((set, get) => ({
       const user = await authApi.me();
       set({ user, token, isAuthenticated: true, ageVerified: user.ageVerified || false, isLoading: false });
     } catch {
-      clearAuth();
+      // Signed out on this device, so the player's cached API responses go with the tokens
+      await endSessionOnDevice();
       set({ isLoading: false, isAuthenticated: false, token: null, user: null });
     }
   },

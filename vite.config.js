@@ -51,11 +51,17 @@ function contentSecurityPolicyHeader(policy) {
  */
 function sentrySourceMaps(env) {
   const authToken = process.env.SENTRY_AUTH_TOKEN;
+  // The plugin uploads through the Sentry CLI's library, which sends its own telemetry (the org,
+  // the project and local paths) to Sentry's account in the US region. Its only off switch is this
+  // variable, which it reads when it runs, so setting it here covers every build. The app's data
+  // stays in the EU region only.
+  process.env.SENTRY_CLI_NO_TELEMETRY = '1';
   return sentryVitePlugin({
     org: process.env.SENTRY_ORG,
     project: process.env.SENTRY_PROJECT,
     authToken,
-    // The plugin would otherwise report its own errors and timings to Sentry's account
+    // The plugin would otherwise report its own errors and timings to Sentry's account. This
+    // switches off only the plugin's own client, not the CLI's above.
     telemetry: false,
     // A failed upload warns in the build log and lets the deploy go on (build/sentryBuildErrors.js)
     errorHandler: sentryBuildErrorHandler(),

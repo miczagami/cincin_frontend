@@ -22,25 +22,36 @@ const FILTERED = '[Filtered]';
 // by the link's next parameter), a number's (which can be written straight after the key with no
 // separator, as in "phone 0412 345 678"), both or neither.
 const SENSITIVE_WORDS = {
-  name: [], dob: [], birth: [], phone: ['number'], mobile: ['number'], cell: ['number'], tel: ['number'], address: [], mail: [],
-  card: [], ccnum: [], cvc: ['number'], cvv: ['number'], expiry: [], iban: ['number'], bsb: ['number'], account: ['number'], acct: ['number'],
-  routing: [], passw: [], pwd: [], passphrase: [], passcode: [], apikey: ['token'], sortcode: [], secret: ['token'], pin: ['number'],
-  otp: ['token', 'number'], token: ['token'], auth: ['token'], cookie: ['token'], session: ['token'], signature: ['token'], credential: [],
+  name: [], nick: [], label: [], holder: [], owner: [], recipient: [], contact: [], author: [],
+  dob: ['number'], birth: ['number'], born: ['number'], phone: ['number'], mobile: ['number'], cell: ['number'], tel: ['number'],
+  msisdn: ['number'], address: [], mail: [], card: [], ccnum: [], cvc: ['number'], cvv: ['number'], expir: ['number'], iban: ['number'],
+  bsb: ['number'], account: ['number'], acct: ['number'], routing: [], pass: [], pwd: [], apikey: ['token'], sortcode: [],
+  secret: ['token'], pin: ['number'], otp: ['token', 'number'], token: ['token'], jwt: ['token'], fcm: ['token'], xaccess: ['token'],
+  auth: ['token'], cookie: ['token'], session: ['token'], signature: ['token'], credential: [],
 };
-const wordsOf = (kind) => Object.keys(SENSITIVE_WORDS).filter((word) => SENSITIVE_WORDS[word].includes(kind));
-const SENSITIVE = new RegExp(`${Object.keys(SENSITIVE_WORDS).join('|')}|(?:code|key)(?:id|hash|value)?s?$|^pan$`);
+// Keys too short to be read inside others, sensitive only whole: a pan, a pw, a sid, a ph, a mob, an
+// acc, an A/C, an exp, an alt
+const WHOLE_KEYS = {
+  pan: [], pw: [], sid: ['token'], ph: ['number'], mob: ['number'], acc: ['number'], 'a/c': ['number'], exp: ['number'], alt: [],
+};
+const wordsOf = (words, kind) => Object.keys(words).filter((word) => words[word].includes(kind));
+const anyOf = (words, kind) => [...wordsOf(SENSITIVE_WORDS, kind), `^(?:${wordsOf(WHOLE_KEYS, kind).join('|')})$`, ...words].join('|');
+const SENSITIVE = new RegExp(`${Object.keys(SENSITIVE_WORDS).join('|')}|(?:code|key)(?:id|hash|value)?s?$|^(?:${Object.keys(WHOLE_KEYS).join('|')})$`);
 // Keys of tokens, and of numbers: a code's is both ("verification code 482913")
-const TOKEN_KEY = new RegExp(`${wordsOf('token').join('|')}|(?:code|key)$`);
+const TOKEN_KEY = new RegExp(anyOf(['(?:code|key)$'], 'token'));
 // The words a number can follow, with a space or glued on ("phone 0412 345 678", "code482913")
-const NUMBER_WORDS = [...wordsOf('number'), 'code'];
-const NUMBER_KEY = new RegExp(NUMBER_WORDS.join('|'));
+const NUMBER_WORDS = [...wordsOf(SENSITIVE_WORDS, 'number'), 'code', 'acc'];
+const NUMBER_KEY = new RegExp(anyOf(['code'], 'number'));
 // Keys that hold a sensitive word but are known to be no one's data, each the whole key, with or
 // without an s
 const NOT_SENSITIVE = new Set([
   'bottlenames', 'filenames', 'modelnames', 'eventnames', 'classname', 'pathname', 'namespace', 'mobileapp', 'mobileos', 'phonemodel', 'telemetry', 'spinner',
   'pinot', 'accounttype', 'hotpot', 'errorcode', 'statuscode', 'httpcode', 'gamecode', 'countrycode', 'keycode', 'primarykey',
-  'foreignkey', 'sortkey', 'cachekey',
+  'foreignkey', 'sortkey', 'cachekey', 'passport', 'passenger', 'passed', 'compass', 'bypass', 'passive', 'passthrough', 'placeholder',
 ]);
+// Keys sensitive only in text, and only alone, as they are short and their values are often no one's
+// data: To: and From: name people, "value": is what express-validator writes a field's value under
+const TEXT_KEYS = new Set(['to', 'from', 'value']);
 
 const normaliseKey = (key) => key.toLowerCase().replace(/[-_\s]/g, '');
 const isException = (normalised) => NOT_SENSITIVE.has(normalised) || NOT_SENSITIVE.has(`${normalised}s`)
@@ -127,7 +138,7 @@ const SIGNED_IN = /\b((?:signed|logged)[^\S\r\n]+in[^\S\r\n]+as[^\S\r\n]+)[^\r\n
 const SPACE = String.raw`[^\S\r\n]`;
 // An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D, as in a URL
 const KEY_INDEX = String.raw`(?:\[|%5[Bb])${SPACE}*(?:(?:"[^"\r\n\]]*"|'[^'\r\n\]]*'|[\w.-]+)${SPACE}*)?(?:\]|%5[Dd])`;
-const KEY_WORD = String.raw`(?:\d*\.?${KEY_INDEX})*\.?(?:\d+\.)?[\d-]*[A-Za-z_][\w-]*(?:\.?${KEY_INDEX}|\.[\w-]+)*\]?`;
+const KEY_WORD = String.raw`(?:\d*\.?${KEY_INDEX})*\.?(?:\d+\.)?(?:[Aa]\/[Cc]|[\d-]*[A-Za-z_][\w-]*)(?:\.?${KEY_INDEX}|\.[\w-]+)*\]?`;
 // A quote, a backtick or either escaped once or more (JSON written in a string: {\"name\":\"Jane\"})
 const QUOTE = String.raw`(?:\\*["'\`])?`;
 // The words that separate a key from its value as a separator does ("password was hunter2")
@@ -154,6 +165,7 @@ const MARKER = /^(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban|stri
 const WORDS_APART = new RegExp(`${SPACE}+`);
 const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'word', 'date', 'day', 'id']);
 const NOT_A_KEY = classifyReadings([]);
+const TEXT_KEY = { sensitive: true, token: false, numberKey: false };
 
 /**
  * Whether the value under a key written in text as `written` is sensitive, and whether it is a
@@ -166,7 +178,7 @@ const NOT_A_KEY = classifyReadings([]);
 function classifyWrittenKey(written) {
   // Spaces in an index part no words
   const words = withBrackets(written).replace(/\[[^\][]*\]/g, (index) => index.replace(/\s+/g, '')).split(WORDS_APART);
-  if (words.length === 1) return classifyKey(written);
+  if (words.length === 1) return TEXT_KEYS.has(normaliseKey(written)) ? TEXT_KEY : classifyKey(written);
   const names = words.map(nameOf);
   const isEnding = (i) => KEY_ENDINGS.has(names[i].toLowerCase());
   const lastIsKey = !isEnding(names.length - 1) && classifyKey(words[words.length - 1]).sensitive;

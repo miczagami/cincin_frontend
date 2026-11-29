@@ -552,6 +552,65 @@ for (const [text, expected] of [
   });
 }
 
+// More keys of personal data and secrets: who holds, owns, gets or wrote something, a label or a
+// nickname, a pass, a JWT, an FCM token, an MSISDN, a birth or expiry; and keys that are sensitive
+// only whole, as they are short (pw, sid, ph, mob, acc, A/C, exp, alt), or only in text, alone
+// (to, from, value)
+for (const [text, expected] of [
+  ['holder: Jane Citizen', 'holder: [Filtered]'],
+  ['owner: Jane Citizen', 'owner: [Filtered]'],
+  ['recipient: Jane Citizen', 'recipient: [Filtered]'],
+  ['contact: Jane Citizen', 'contact: [Filtered]'],
+  ['author: Jane Citizen', 'author: [Filtered]'],
+  ['label: Jane Citizen', 'label: [Filtered]'],
+  ['button[aria-label="Remove Jane Citizen"]', 'button[aria-label="[Filtered]'],
+  ['img[alt="Jane Citizen avatar"]', 'img[alt="[Filtered]'],
+  ['nick=JaneC', 'nick=[Filtered]'],
+  ['pass: hunter2', 'pass: [Filtered]'],
+  ['jwt: abc123def', 'jwt: [Filtered]'],
+  ['x-access: abc123def', 'x-access: [Filtered]'],
+  ['FCM: fGx1Yk3nQ2a_bc:APA91bHk8sLm0pQrStUvWxYz registered', 'FCM: [Filtered]'],
+  ['msisdn=61412345678', 'msisdn=[Filtered]'],
+  ['pw=hunter2', 'pw=[Filtered]'],
+  ['sid=abc123def', 'sid=[Filtered]'],
+  ['Mob: 412 345 678', 'Mob: [Filtered]'],
+  ['Ph 412 345 678', 'Ph [Filtered]'],
+  ['Acc 12345678', 'Acc [Filtered]'],
+  ['Acc no: 12345678', 'Acc no: [Filtered]'],
+  ['A/C 12345678', 'A/C [Filtered]'],
+  ['Acc#12345678', 'Acc#[Filtered]'],
+  ['exp 12/29', 'exp [Filtered]'],
+  ['expiry 12/29', 'expiry [Filtered]'],
+  ['card expires 12/2029', 'card expires [Filtered]'],
+  ['dob 12/04/90', 'dob [Filtered]'],
+  ['DOB 12.04.90', 'DOB [Filtered]'],
+  ['dob 19900412', 'dob [Filtered]'],
+  ['born 19900412', 'born [Filtered]'],
+  ['To: Bob Smith', 'To: [Filtered]'],
+  ['from: Jane Citizen <jane@example.com>', 'from: [Filtered]'],
+  ['[{"type":"field","value":"Jane Citizen","msg":"Invalid value","path":"displayName"}]', '[{"type":"field","value":"[Filtered]'],
+  ['{"field":"password","value":"hunter2"}', '{"field":"password","value":"[Filtered]'],
+]) {
+  test(`"${text}" is filtered by its key`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
+// But words that only hold a pass, or a short key, are kept, as are those words with others
+for (const text of [
+  'Scan failed: passport: expired',
+  'Booking failed: passenger: 2',
+  'Tests passed: 3',
+  'Redirect failed: path to: /clubs',
+  'Install failed: pwa: 2',
+  'Render failed: side: left',
+  'Load failed: phase: 2',
+]) {
+  test(`"${text}" is kept as it is, as no key of personal data`, () => {
+    assert.equal(scrubbed(text), text);
+  });
+}
+
 // Shapes filtered anywhere in text, written as players and providers write them
 for (const [text, expected] of [
   // Phone numbers with a country code, an area code in brackets, dots, double spaces, no-break

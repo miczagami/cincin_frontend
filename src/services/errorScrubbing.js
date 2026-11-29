@@ -253,7 +253,9 @@ function valueEnd(text, start, kind, quote) {
     if (QUERY_TOKEN.test(text)) return QUERY_TOKEN.lastIndex;
   }
   let end = lineEnd(text, start);
-  for (let lines = 0; quote && !text.slice(start, end).includes(quote) && lines < QUOTED_LINES; lines += 1) {
+  // What scrubbing put in place of a value in a quote took the quote's close with it
+  const inQuote = quote && !MARKER.test(text.slice(start, end).trim());
+  for (let lines = 0; inQuote && !text.slice(start, end).includes(quote) && lines < QUOTED_LINES; lines += 1) {
     const from = nextLineWithText(text, end);
     if (from === -1) break;
     end = lineEnd(text, from);

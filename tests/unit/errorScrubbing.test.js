@@ -1206,6 +1206,10 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
     '0412 345 678-4242424242424242', 'GB33BUKB20201555555555-4242 4242 4242 4242']) {
     assert.equal(scrubbed(scrubbed(glued)), scrubbed(glued), glued);
   }
+  // A value in quotes over lines, as Prisma writes an object, is filtered to the quote's close, which
+  // goes with it
+  const prisma = 'Invalid `prisma.user.create()` invocation:\n{\n  data: {\n    email: "jane@example.com",\n    displayName: "Jane Citizen"\n  }\n}\n\nUnique constraint failed on the fields: (`email`)';
+  assert.equal(scrubbed(scrubbed(prisma)), scrubbed(prisma));
   const lines = 'Join failed: names:\n  - Jane\n  - Bob\nRetry: names=Jane,\nBob\n{\n  "names": [\n    "Jane"\n  ]\n}\nemail:\nphone 0412 345 678\nGET /join?token=abc&page=2 guestPlayerNames[1]=Bob user.name.first=Jane';
   assert.equal(scrubbed(scrubbed(lines)), scrubbed(lines));
 });

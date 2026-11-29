@@ -23,7 +23,7 @@ const FILTERED = '[Filtered]';
 // as in "phone 0412 345 678"), or neither.
 const SENSITIVE_WORDS = {
   name: '', dob: '', birth: '', phone: 'number', mobile: 'number', cell: 'number', tel: 'number', address: '', mail: '',
-  card: '', ccnum: '', cvc: '', cvv: '', expiry: '', iban: '', bsb: '', account: 'number', acct: 'number', routing: '',
+  card: '', ccnum: '', cvc: 'number', cvv: 'number', expiry: '', iban: 'number', bsb: 'number', account: 'number', acct: 'number', routing: '',
   passw: '', pwd: '', passphrase: '', passcode: '', apikey: 'token', sortcode: '', secret: 'token', pin: 'number',
   otp: 'token number', token: 'token', auth: 'token', cookie: 'token', session: 'token', signature: 'token', credential: '',
 };
@@ -31,7 +31,9 @@ const wordsOf = (kind) => Object.keys(SENSITIVE_WORDS).filter((word) => SENSITIV
 const SENSITIVE = new RegExp(`${Object.keys(SENSITIVE_WORDS).join('|')}|(?:code|key)(?:id|hash|value)?s?$|^pan$`);
 // Keys of tokens, and of numbers: a code's is both ("verification code 482913")
 const TOKEN_KEY = new RegExp(`${wordsOf('token').join('|')}|(?:code|key)$`);
-const NUMBER_KEY = new RegExp(`${wordsOf('number').join('|')}|code`);
+// The words a number can follow, with a space or glued on ("phone 0412 345 678", "code482913")
+const NUMBER_WORDS = [...wordsOf('number'), 'code'];
+const NUMBER_KEY = new RegExp(NUMBER_WORDS.join('|'));
 // Keys that hold a sensitive word but are known to be no one's data, each the whole key, with or
 // without an s
 const NOT_SENSITIVE = new Set([
@@ -227,9 +229,13 @@ const IBAN = /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,3})?\b/g;
 // A + or a 0 and 8 to 12 more digits, or an area code in brackets and 8 to 12 more, in groups or
 // not, that is no part of a word or a longer number
 const PHONE = /(?<![\w+])(?:\+|\(\d{1,4}\)|0)(?:[ -]?\d){8,12}(?!\d)/g;
-// A number of four digits or more glued to a phone, PIN or account word ("phone0412345678",
-// "pin1234", "account_12 3456"), and the rest of its line
-const GLUED_NUMBER = /(?<=(?:phone|mobile|tel|cell|pin|account|acct)(?:no|num|number|nr)?[-_#]?)\+?\d(?:[ -]?\d){3}[^\r\n]*/gi;
+// A number of four digits or more glued to a word a number can follow ("phone0412345678",
+// "pin1234", "account_12 3456", "code482913"), or of three to a card's security code word
+// ("cvc123"), and the rest of its line. Words that only end with one are read so too ("hotel2024").
+const GLUED_NUMBER = new RegExp(
+  String.raw`(?:(?<=(?:${NUMBER_WORDS.join('|')})(?:no|num|number|nr)?[-_#]?)\+?\d(?:[ -]?\d){3}|(?<=cv[cv][-_#]?)\d{3})[^\r\n]*`,
+  'gi',
+);
 
 function passesLuhn(digits) {
   let sum = 0;

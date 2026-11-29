@@ -469,6 +469,9 @@ for (const [text, expected] of [
   ['SMS failed: cell 0412 345 678', 'SMS failed: cell [Filtered]'],
   ['Payout failed: acct 12 3456', 'Payout failed: acct [Filtered]'],
   ['SMS failed: phone (02) 9876 5432, retrying', 'SMS failed: phone [Filtered]'],
+  ['Stripe 402: cvc 123, retrying', 'Stripe 402: cvc [Filtered]'],
+  ['Stripe 402: CVV 1234', 'Stripe 402: CVV [Filtered]'],
+  ['Payout failed: bsb 062 914', 'Payout failed: bsb [Filtered]'],
   // Or after a word of a one-time code, or of any code but one that is no one's data
   ['Verify failed: otp 482913', 'Verify failed: otp [Filtered]'],
   ['Verify failed: code 482913', 'Verify failed: code [Filtered]'],
@@ -484,6 +487,17 @@ for (const [text, expected] of [
   ['Payout failed: account_12 3456 7890', 'Payout failed: account_[Filtered]'],
   ['Payout failed: acct#12345678', 'Payout failed: acct#[Filtered]'],
   ['SMS failed: phoneNo0412345678', 'SMS failed: phoneNo[Filtered]'],
+  // Of every word a number can follow: an OTP's, a code's, a card's security code's, a BSB's
+  ['Verify failed: otp482913', 'Verify failed: otp[Filtered]'],
+  ['Verify failed: code482913', 'Verify failed: code[Filtered]'],
+  ['Verify failed: Your code482913 expired', 'Verify failed: Your code[Filtered]'],
+  ['Verify failed: verificationcode482913', 'Verify failed: verificationcode[Filtered]'],
+  ['Payout failed: bsb062914', 'Payout failed: bsb[Filtered]'],
+  ['Payout failed: iban12345678', 'Payout failed: iban[Filtered]'],
+  ['Stripe 402: cvv1234', 'Stripe 402: cvv[Filtered]'],
+  // A security code has three digits
+  ['Stripe 402: cvc123 entered', 'Stripe 402: cvc[Filtered]'],
+  ['Stripe 402: cvv-123', 'Stripe 402: cvv-[Filtered]'],
   // Words whose last is a key are read as each of them too, so a phone word among them counts
   ['SMS failed: phone name 0412 345 678', 'SMS failed: phone name [Filtered]'],
   // A number after any other word is kept, as one after a key that is no one's data
@@ -1037,6 +1051,8 @@ test('scrubbing takes time in proportion to the text: twice as much text that de
       'many short numbers glued to a phone word': long('phone1 '),
       'a long number glued to a phone word': `phone${long('1')}`,
       'many PINs glued to their word': long('pin1234\n'),
+      'many short numbers glued to a code word': long('verificationcode12 '),
+      'many short numbers glued to a security code word': long('cvc1 '),
       'many words before a number that are not keys of a number': long('game 1 '),
       'many words of three before a number': long('a b c 1 '),
       'many words of six before a number': long('a b c d e f 1 '),

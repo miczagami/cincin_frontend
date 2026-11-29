@@ -128,11 +128,13 @@ export default function SubscriptionPage() {
                 <p className="text-sm font-bold text-cin-cream">
                   {isOnTrial ? 'Pro Trial' : 'Pro'} — Active
                 </p>
-                <p className="text-xs text-cin-muted">
-                  {isCancellingState
-                    ? `Access until ${new Date(status?.periodEnd).toLocaleDateString()}`
-                    : `Renews ${new Date(status?.periodEnd).toLocaleDateString()}`}
-                </p>
+                {status?.currentPeriodEnd && (
+                  <p className="text-xs text-cin-muted">
+                    {isCancellingState
+                      ? `Access until ${new Date(status.currentPeriodEnd).toLocaleDateString()}`
+                      : `Renews ${new Date(status.currentPeriodEnd).toLocaleDateString()}`}
+                  </p>
+                )}
               </div>
               <Pill color="gold">PRO</Pill>
             </div>

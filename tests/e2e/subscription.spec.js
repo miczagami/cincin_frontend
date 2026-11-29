@@ -4,7 +4,7 @@
  * so checkout is its mock checkout, which makes the player Pro at once.
  */
 import { test, expect } from '@playwright/test';
-import { signUp, api, toast, emailedLink, currentUserId } from './helpers';
+import { signIn, signUp, api, toast, emailedLink, currentUserId } from './helpers';
 
 test.skip(!process.env.BACKEND_LOG, 'set BACKEND_LOG to the backend output file: these players verify their email from its link');
 
@@ -99,4 +99,39 @@ test('reactivating says Pro continues, with no error', async ({ page }) => {
   await expect(toast(page, 'Subscription reactivated!')).toHaveCount(1);
   await settle(page);
   expect(await toast(page, 'Could not reactivate').count()).toBe(0);
+});
+
+/** How the screen writes the player's period end, which the API sends as `currentPeriodEnd`. */
+async function periodEndOnScreen(page) {
+  const { currentPeriodEnd } = await api(page, 'GET', '/subscription/status');
+  return page.evaluate((date) => new Date(date).toLocaleDateString(), currentPeriodEnd);
+}
+
+test("a Pro player's screen says when Pro renews", async ({ page }) => {
+  await newProPlayer(page, 'Renewing Player');
+
+  await page.goto('/subscription');
+
+  await expect(page.getByText(`Renews ${await periodEndOnScreen(page)}`)).toBeVisible();
+});
+
+test("a cancelling Pro player's screen says until when Pro lasts", async ({ page }) => {
+  await newProPlayer(page, 'Leaving Pro Player');
+  await page.route('**/api/subscription/status', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), status: 'canceling' } });
+  });
+
+  await page.goto('/subscription');
+
+  await expect(page.getByText(`Access until ${await periodEndOnScreen(page)}`)).toBeVisible();
+});
+
+test('a Pro player with no billing period on record is shown no renewal date', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com'); // seeded Pro, never through checkout
+
+  await page.goto('/subscription');
+
+  await expect(page.getByText('Pro — Active')).toBeVisible();
+  await expect(page.getByText(/Renews|Access until/)).toHaveCount(0);
 });

@@ -77,8 +77,8 @@ const JWT = /(?<![\w-])(?=([\w-]*?)\beyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
 // one word or as up to five apart ("Phone number", "Password (old)", "Name of guest"), and what
-// separates it from its value, with any opening quote; or, after a key of a number, the space
-// before a number (captured). A word holds a letter, so is no part of a number, and can have a
+// separates it from its value (=, :, =>, -> or the word is, was or on), with any opening quote;
+// or, after a key of a number, the space before a number (captured). A word holds a letter, so is no part of a number, and can have a
 // path or indexes after its name (user.name, names[1], names.1, name[first]), or digits and a dot
 // before it (2.phone). After the first, a word can be one in brackets, with no separator or digit
 // in them, or what scrubbing put in place of a value ("Password for [email]:"). The words are read as
@@ -89,9 +89,11 @@ const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 const KEY_WORD = String.raw`(?:\d+\.)?[\d-]*[A-Za-z_][\w-]*(?:\.[\w-]+|\[["']?[\w.-]*["']?\])*`;
 // Any space but a line break
 const SPACE = String.raw`[^\S\r\n]`;
+// The words that separate a key from its value as a separator does ("password was hunter2")
+const WORD_SEPARATOR = String.raw`(?:[Ii][Ss]|[Ww][Aa][Ss]|[Oo][Nn])`;
 const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)|\[[A-Za-z]+\]`;
 const KEY = new RegExp(
-  String.raw`(?<![\w-]|[\w-]\.)(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4})(?:["']?\s*[=:]${SPACE}*["']?|(\.?${SPACE}+)(?=[#(]?\+?\d))`,
+  String.raw`(?<![\w-]|[\w-]\.)(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4})(?:["']?\s*(?:=>|->|[=:])${SPACE}*["']?|${SPACE}+${WORD_SEPARATOR}${SPACE}+|(\.?${SPACE}+)(?=[#(]?\+?\d))`,
   'g',
 );
 // The rest of a line, and the break after it

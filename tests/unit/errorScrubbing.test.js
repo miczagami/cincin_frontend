@@ -196,6 +196,27 @@ for (const [shape, text, expected] of [
   });
 }
 
+// An arrow, or the word "is", "was" or "on", separates a key from its value as = and : do
+for (const [text, expected] of [
+  ['name => Jane Citizen', 'name => [Filtered]'],
+  ['name -> Jane Citizen', 'name -> [Filtered]'],
+  ['{"name"=>"Jane Citizen"}', '{"name"=>"[Filtered]'],
+  ['Login failed: password was hunter2', 'Login failed: password was [Filtered]'],
+  ['Login failed: password is hunter2 really', 'Login failed: password is [Filtered]'],
+  ['Join failed: the name was Jane Citizen', 'Join failed: the name was [Filtered]'],
+  ['Join failed: Name Is Jane Citizen', 'Join failed: Name Is [Filtered]'],
+  ['Refresh failed: token on abc123', 'Refresh failed: token on [Filtered]'],
+  ['Join failed: guest name on the list was Jane Citizen', 'Join failed: guest name on the list was [Filtered]'],
+  // As part of a word, it is no separator
+  ['Login failed: password isolated', 'Login failed: password isolated'],
+  // After a key that is no one's data, the rest is read for keys
+  ['Retry on name=Jane Citizen', 'Retry on name=[Filtered]'],
+]) {
+  test(`${JSON.stringify(text)} is filtered after an arrow or a word that separates a key from its value`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
 // Any space but a line break can part a key from its separator, a separator from its value and the
 // words of a key from each other (a no-break space, a narrow one), and a separator can be on the
 // line after its key
@@ -857,6 +878,9 @@ test('scrubbing takes time in proportion to the text: twice as much text that de
       'many words, each with a word in brackets after it': long('a (b) '),
       'words in brackets that never close': `x (${long('b ')}`,
       'many keys of words apart that are no key': long('Name of guest '),
+      'many words that each separate a key from its value': long('is was on '),
+      'many arrows': long('=>->'),
+      'many keys, each with a word separating it from its value': long('name is a, '),
       'many words in brackets, each cut off': long('a (b c d '),
     };
   };

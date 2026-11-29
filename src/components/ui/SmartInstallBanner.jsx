@@ -6,7 +6,7 @@
  * Only shows when useInstallPrompt's `shouldShow` is true
  * (after first game or 3+ visits, respecting dismiss cooldown).
  *
- * Mount in AppShell alongside ToastContainer and GlobalOfflineBanner.
+ * Mount in AppShell alongside GlobalOfflineBanner.
  *
  * Usage:
  *   import SmartInstallBanner from '../components/ui/SmartInstallBanner';

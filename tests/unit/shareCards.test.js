@@ -1,7 +1,7 @@
 // The share cards (#44): what each card shows, and how the one renderer lays it out on 1080×1920
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wrappedCard, seasonCard, seasonShareText, layoutCard } from '../../src/utils/shareCards.js';
+import { wrappedCard, wrappedShareText, seasonCard, seasonShareText, layoutCard } from '../../src/utils/shareCards.js';
 
 /** A month as POST /api/palate/wrapped sends it. */
 const OCTOBER = {
@@ -83,6 +83,25 @@ test('the Wrapped card fits its 1080×1920 canvas, with no line over another and
 test('the Wrapped card keeps its footer: the link and the tagline', () => {
   const texts = textsOn(wrappedCard(OCTOBER));
   assert.deepEqual(texts.slice(-2), ['playcincin.com', 'play your palate']);
+});
+
+test('a Wrapped share says the accuracy, the notes found and the top flavour, never the games (#34, J4)', () => {
+  assert.equal(wrappedShareText(OCTOBER),
+    '🍷 My CinCin Palate Profile: 62.5% accuracy, 7 notes found. Top flavour: cherry. Check out CinCin!');
+});
+
+test('a Wrapped share of one note found says "1 note found"', () => {
+  assert.match(wrappedShareText({ ...OCTOBER, notesFound: 1 }), /62\.5% accuracy, 1 note found\./);
+});
+
+test('a Wrapped share from an API that sends no notes found gives the accuracy alone', () => {
+  const { notesFound, ...older } = OCTOBER;
+  assert.equal(wrappedShareText(older), '🍷 My CinCin Palate Profile: 62.5% accuracy. Top flavour: cherry. Check out CinCin!');
+});
+
+test('a Wrapped share for a month with no flavour found leaves the top flavour out', () => {
+  assert.equal(wrappedShareText({ ...OCTOBER, notesFound: 0, topFlavourHit: null }),
+    '🍷 My CinCin Palate Profile: 62.5% accuracy, 0 notes found. Check out CinCin!');
 });
 
 // ── The season-end card ──

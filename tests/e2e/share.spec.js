@@ -57,6 +57,9 @@ test('Palate Wrapped shares and copies a playcincin.com link', async ({ browser 
   expect((await shared())[0].image).toEqual(STORY_PNG);
   expect(sharedWords((await shared())[0])).toContain(APP_LINK);
   expect(sharedWords((await shared())[0])).not.toContain('undefined');
+  // It counts the notes found, never the games played (#34, J4)
+  expect(sharedWords((await shared())[0])).toMatch(/% accuracy, \d+ notes? found\./);
+  expect(sharedWords((await shared())[0])).not.toMatch(/\bgames?\b/i);
 
   // Without file sharing: text and link
   shared = await recordShares(page, { files: false });
@@ -68,6 +71,7 @@ test('Palate Wrapped shares and copies a playcincin.com link', async ({ browser 
   expect(copied).toContain(APP_LINK);
   expect(copied).not.toContain('cincin.app');
   expect(copied).not.toContain('undefined');
+  expect(copied).not.toMatch(/\bgames?\b/i);
 });
 
 test('season results share a playcincin.com link', async ({ browser }) => {

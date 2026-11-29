@@ -11,23 +11,11 @@ import usePalateStore from '../../context/palateStore';
 import { ScreenHeader, Button, Card, Spinner } from '../../components/ui';
 import { SHARE_URL } from '../../services/shareLinks';
 import { wrappedStats, wrappedHighlights } from '../../utils/wrappedSummary';
-import { wrappedCard } from '../../utils/shareCards';
+import { wrappedCard, wrappedShareText } from '../../utils/shareCards';
 import { cardImage } from '../../utils/cardCanvas';
 import { shareImage } from '../../utils/shareImage';
 
 const HIGHLIGHT_TONES = { good: 'text-cin-green', bad: 'text-cin-red', plain: 'text-cin-cream' };
-
-/** The words a Palate Wrapped share sends, from the fields the API returns (no link). */
-function wrappedShareText(wrapped) {
-  const topFlavour = wrapped.topFlavourHit?.category;
-  const parts = [
-    '🍷 My CinCin Palate Profile:',
-    `${wrapped.overallAccuracy}% accuracy across ${wrapped.gamesPlayed} games.`,
-    topFlavour ? `Top flavour: ${topFlavour}.` : null,
-    'Check out CinCin!',
-  ];
-  return parts.filter(Boolean).join(' ');
-}
 
 export default function PalateWrappedPage() {
   const navigate = useNavigate();

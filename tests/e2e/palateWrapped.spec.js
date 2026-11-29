@@ -1,5 +1,6 @@
 /**
- * The Palate Wrapped screen shows the numbers POST /api/palate/wrapped sends (#52).
+ * The Palate Wrapped screen shows the numbers POST /api/palate/wrapped sends (#52). The screen is
+ * the player's own, so it keeps the games count; what they share counts notes found (#34, J4).
  */
 import { test, expect } from '@playwright/test';
 import { signIn, api, BOTTLE_ID } from './helpers';
@@ -12,6 +13,7 @@ const OCTOBER = {
   displayName: 'Host Player',
   avatarUrl: null,
   gamesPlayed: 4,
+  notesFound: 7,
   overallAccuracy: 62.5,
   topFlavourHit: { category: 'cherry', count: 3 },
   biggestMiss: { category: 'oak', count: 2 },
@@ -40,6 +42,19 @@ test('Wrapped shows the accuracy, top flavour and the rest of what the API sends
   await expect(card).not.toContainText('undefined');
 });
 
+test('what Wrapped shares counts the notes found, not the games played', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.route('**/api/palate/wrapped', (route) => route.fulfill({ json: OCTOBER }));
+  await page.goto('/palate/wrapped');
+  await expect(wrappedCard(page).getByTestId('stat-games')).toHaveText('4Games'); // the screen keeps them
+
+  await page.getByRole('button', { name: 'Copy Link' }).click();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain('62.5% accuracy, 7 notes found. Top flavour: cherry.');
+  expect(copied).not.toMatch(/\bgames?\b/i);
+});
+
 test("Wrapped for a player who has played this month shows the API's own numbers", async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
   const game = await api(page, 'POST', '/games', { bottleId: BOTTLE_ID, multiplayerType: 'PASS_THE_PHONE', guestPlayerNames: ['Guesty'] });
@@ -50,6 +65,8 @@ test("Wrapped for a player who has played this month shows the API's own numbers
   const sent = page.waitForResponse((r) => r.url().endsWith('/api/palate/wrapped') && r.ok());
   await page.goto('/palate/wrapped');
   const wrapped = await (await sent).json();
+
+  expect(wrapped.notesFound).toEqual(expect.any(Number)); // what the share card counts
 
   const card = wrappedCard(page);
   await expect(card.getByTestId('stat-games')).toHaveText(`${wrapped.gamesPlayed}Games`);

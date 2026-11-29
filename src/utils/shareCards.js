@@ -26,6 +26,24 @@ export function wrappedCard(wrapped) {
 }
 
 /**
+ * The words a Palate Wrapped share sends with its card (no link). Like the card, it counts notes
+ * found, never games (#34, J4), and leaves the count out when an older API sends none.
+ */
+export function wrappedShareText(wrapped) {
+  const found = typeof wrapped.notesFound === 'number'
+    ? `, ${wrapped.notesFound} ${wrapped.notesFound === 1 ? 'note' : 'notes'} found`
+    : '';
+  const topFlavour = wrapped.topFlavourHit?.category;
+  const parts = [
+    '🍷 My CinCin Palate Profile:',
+    `${wrapped.overallAccuracy}% accuracy${found}.`,
+    topFlavour ? `Top flavour: ${topFlavour}.` : null,
+    'Check out CinCin!',
+  ];
+  return parts.filter(Boolean).join(' ');
+}
+
+/**
  * The card laid out as drawing operations, in paint order. Each is one of:
  * { type: 'backdrop' }, { type: 'logo', cx, top, width }, { type: 'pill', text, x, y, size },
  * { type: 'text', text, x, y, size, weight, tone, align, maxWidth } or { type: 'rule', x1, x2, y }.

@@ -14,6 +14,7 @@ import { create } from 'zustand';
 import { games as gamesApi, scan as scanApi } from '../services/api';
 import socketService from '../services/socketService';
 import useAuthStore from './authStore';
+import { afterEndFailed } from '../utils/gameEnd';
 
 // ─── Backend → UI normalisers ───
 // Backend game statuses: LOBBY | IN_PROGRESS | COMPLETED | ABANDONED. The UI uses ENDED for finished games.
@@ -108,6 +109,7 @@ const useGameStore = create((set, get) => ({
   waitingForResults: false,
   disconnectedPlayers: [],
   gamePaused: false,
+  autoEndFailed: false, // the server couldn't end the game itself: the host has to (game:end-failed)
 
   // ── Taxonomy ──
   taxonomySuggestions: [],
@@ -338,6 +340,7 @@ const useGameStore = create((set, get) => ({
       : s.roundResults,
   })),
   handleGameEnded: () => set({ status: 'ENDED' }),
+  handleGameEndFailed: (data) => set((s) => afterEndFailed(s.gameId, data)),
   handleHostDisconnected: () => set({ gamePaused: true }),
   handlePlayerDisconnected: (data) => set((s) => ({
     disconnectedPlayers: s.disconnectedPlayers.includes(data.userId) ? s.disconnectedPlayers : [...s.disconnectedPlayers, data.userId],
@@ -354,7 +357,7 @@ const useGameStore = create((set, get) => ({
     status: null, gameId: null, gameCode: null, bottle: null, noteRange: null, isHost: false,
     players: [], currentPlayer: null, currentRound: 1, turnOrder: [],
     claimedNotes: [], scores: {}, lastGuessResult: null, roundResults: null,
-    submittedPlayers: [], waitingForResults: false, disconnectedPlayers: [], gamePaused: false,
+    submittedPlayers: [], waitingForResults: false, disconnectedPlayers: [], gamePaused: false, autoEndFailed: false,
     guestPlayerNames: [],
     config: { multiplayerType: 'PASS_THE_PHONE', gameMode: 'PARALLEL', roundTimer: 60, maxRounds: 20, optOutTiming: 'START_OF_ROUND', scoreboardVisible: true, cellarClubId: null },
     isLoading: false, error: null,

@@ -18,6 +18,7 @@ import useGameTimer from '../../hooks/useGameTimer';
 import useMultiDeviceGame from '../../hooks/useMultiDeviceGame';
 import { Button, Card, Pill, Input } from '../../components/ui';
 import FocusTrap from '../../components/ui/FocusTrap';
+import { endFailedNotice } from '../../utils/gameEnd';
 
 const PHASE = {
   INTERSTITIAL: 'interstitial', // Pass-the-phone only
@@ -36,7 +37,7 @@ export default function GamePlayPage() {
     isHost, isLoading, error, players,
     submitGuess, optOut, advanceToNextTurn, skipTurn, endGame, refreshState,
     loadTaxonomy, searchTaxonomy, taxonomySuggestions,
-    submittedPlayers, waitingForResults, disconnectedPlayers, gamePaused,
+    submittedPlayers, waitingForResults, disconnectedPlayers, gamePaused, autoEndFailed,
   } = useGameStore();
 
   // Phase 3: multi-device WebSocket orchestration
@@ -153,6 +154,17 @@ export default function GamePlayPage() {
     </div>
   ) : null;
 
+  // ── The server couldn't end the game itself (game:end-failed): the host ends it, the rest wait ──
+  const endFailed = autoEndFailed ? endFailedNotice({ isHost }) : null;
+  const EndFailedNotice = endFailed ? (
+    <Card className="mb-4 border-cin-orange/30 text-center" role="status">
+      <p className="text-cin-cream text-sm">{endFailed.message}</p>
+      {endFailed.canEnd && (
+        <Button variant="primary" className="w-full mt-3 !bg-cin-red" onClick={() => setConfirmEndGame(true)}>End Game</Button>
+      )}
+    </Card>
+  ) : null;
+
   // ── End game confirmation modal ──
   const endGameDialog = confirmEndGame ? (
     <FocusTrap active onEscape={closeEndGame}>
@@ -182,7 +194,9 @@ export default function GamePlayPage() {
           <span className="text-4xl mb-4 block">⏸️</span>
           <h3 className="text-cin-cream text-lg font-bold mb-2">Game Paused</h3>
           <p className="text-cin-muted text-sm">The host has disconnected. Waiting for them to reconnect...</p>
-          <p className="text-cin-muted text-xs mt-2">Game will end if the host doesn't return within 2 minutes.</p>
+          <p className="text-cin-muted text-xs mt-2">
+            {endFailed ? endFailed.message : "Game will end if the host doesn't return within 2 minutes."}
+          </p>
         </Card>
       </div>
     );
@@ -283,12 +297,14 @@ export default function GamePlayPage() {
             </Card>
           )}
 
-          {isMultiDevice ? (
+          {/* No next round comes once the server has failed to end the game */}
+          {endFailed ? EndFailedNotice : isMultiDevice ? (
             <p className="text-cin-muted text-sm">Next round starting soon…</p>
           ) : (
             <Button variant="primary" className="w-full" onClick={handleNextTurn}>Next Turn</Button>
           )}
         </div>
+        {endGameDialog}
       </div>
     );
   }
@@ -297,6 +313,7 @@ export default function GamePlayPage() {
   return (
     <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
       {ConnectionBanner}
+      {EndFailedNotice}
 
       {/* Round & timer header */}
       <div className="flex items-center justify-between mb-4">
@@ -370,8 +387,8 @@ export default function GamePlayPage() {
         </Card>
       )}
 
-      {/* Host end game */}
-      {isHost && (
+      {/* Host end game (the notice offers it once the server has failed to end the game) */}
+      {isHost && !endFailed?.canEnd && (
         <button className="w-full text-cin-red text-xs mt-4 py-2" onClick={() => setConfirmEndGame(true)}>
           End Game
         </button>

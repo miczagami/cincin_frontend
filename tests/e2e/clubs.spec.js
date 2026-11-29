@@ -127,3 +127,122 @@ test('leaving an invite while the app checks it leaves the Clubs tab free to joi
 
   await expect(page.getByRole('button', { name: 'Join', exact: true })).toBeEnabled();
 });
+
+test('the club screen, opened from a link, has a back arrow to the Clubs list', async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com');
+  const club = await seededClub(page);
+  await page.goto(`/clubs/${club.id}`);
+
+  await page.getByRole('button', { name: '← Clubs' }).click();
+
+  await expect(page).toHaveURL((url) => url.pathname === '/clubs');
+  await expect(page.getByRole('heading', { name: 'Cellar Clubs' })).toBeVisible();
+});
+
+/** A new club of the host's whose first season has ended; returns the club and that season. */
+async function clubWithEndedSeason(page, { name = `Ended Club ${Date.now()}`, seasonName } = {}) {
+  const club = await api(page, 'POST', '/clubs', { name, seasonName, seasonType: 'ROLLING' });
+  const [season] = club.seasons;
+  await api(page, 'POST', `/clubs/${club.id}/seasons/${season.id}/end`);
+  return { club, season };
+}
+
+test("season results, opened from a link, have a back arrow to that season's club", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const { club, season } = await clubWithEndedSeason(page);
+  await page.goto(`/clubs/${club.id}/season-end/${season.id}`);
+  await expect(page.getByText('Final Standings')).toBeVisible();
+
+  await page.getByRole('button', { name: '← Club' }).click();
+
+  await expect(page).toHaveURL((url) => url.pathname === `/clubs/${club.id}`);
+  await expect(page.getByRole('heading', { name: club.name })).toBeVisible();
+});
+
+test("a link to a season the club doesn't have has a back arrow to the club", async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com');
+  const club = await seededClub(page);
+  await page.goto(`/clubs/${club.id}/season-end/no-such-season`);
+  await expect(page.getByText("We couldn't find that season's results.")).toBeVisible();
+
+  await page.getByRole('button', { name: '← Club' }).click();
+
+  await expect(page).toHaveURL((url) => url.pathname === `/clubs/${club.id}`);
+});
+
+test("End Season, opened from a link, has a back arrow to the club", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const club = await api(page, 'POST', '/clubs', { name: `Rolling Club ${Date.now()}`, seasonType: 'ROLLING' });
+  await page.goto(`/clubs/${club.id}/season-end`);
+  await expect(page.getByText('End Current Season?')).toBeVisible();
+
+  await page.getByRole('button', { name: '← Club' }).click();
+
+  await expect(page).toHaveURL((url) => url.pathname === `/clubs/${club.id}`);
+});
+
+test("What's Next? has a back arrow to the season's results", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const { club, season } = await clubWithEndedSeason(page);
+  await page.goto(`/clubs/${club.id}/season-end/${season.id}`);
+  await page.getByRole('button', { name: "What's Next?" }).click();
+  await expect(page.getByText('New Season (Same Settings)')).toBeVisible();
+
+  await page.getByRole('button', { name: '← Results' }).click();
+
+  await expect(page.getByText('Final Standings')).toBeVisible();
+  await expect(page).toHaveURL((url) => url.pathname === `/clubs/${club.id}/season-end/${season.id}`);
+});
+
+test('season results, opened from a link, name the club and the season', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const { club } = await clubWithEndedSeason(page, { seasonName: 'Harvest Season' });
+  const [season] = club.seasons;
+
+  await page.goto(`/clubs/${club.id}/season-end/${season.id}`);
+
+  await expect(page.getByText(new RegExp(`${club.name}.*Harvest Season`))).toBeVisible();
+});
+
+test("season results opened while the app still holds another club never name that club", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const { club } = await clubWithEndedSeason(page, { seasonName: 'Harvest Season' });
+  const [season] = club.seasons;
+  await page.goto(`/clubs/${(await seededClub(page)).id}`);
+  await expect(page.getByRole('heading', { name: 'Friday Night Vino' })).toBeVisible();
+  // The results' own club is slow to come, until the test lets it through
+  let letThrough;
+  const held = new Promise((resolve) => { letThrough = resolve; });
+  await page.route(`**/api/clubs/${club.id}`, async (route) => { await held; await route.continue(); });
+
+  // In-app navigation, so the app still holds Friday Night Vino
+  await page.evaluate((path) => {
+    window.history.pushState({}, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, `/clubs/${club.id}/season-end/${season.id}`);
+
+  await expect(page.getByText('Harvest Season')).toBeVisible();
+  await expect(page.getByText('Friday Night Vino')).toHaveCount(0);
+  letThrough();
+  await expect(page.getByText(new RegExp(`${club.name}.*Harvest Season`))).toBeVisible();
+});
+
+/** React's warnings that a component passed a prop the DOM doesn't know, logged from now on. */
+function unknownPropWarnings(page) {
+  const warnings = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && msg.text().includes('does not recognize the')) warnings.push(msg.text());
+  });
+  return warnings;
+}
+
+test("a rolling club's screen, opened by its admin, logs no unknown-prop warning", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const club = await api(page, 'POST', '/clubs', { name: `Rolling Club ${Date.now()}`, seasonType: 'ROLLING' });
+  const warnings = unknownPropWarnings(page);
+
+  await page.goto(`/clubs/${club.id}`);
+
+  await expect(page.getByRole('button', { name: 'End Season & See Results' })).toBeVisible();
+  expect(warnings).toEqual([]);
+});

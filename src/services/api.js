@@ -15,6 +15,7 @@
 import axios from 'axios';
 import { API_BASE_URL } from './apiBaseUrl';
 import { clearPlayerCaches, releasePlayerCaches } from './workerCaches';
+import { rejectAfter } from '../utils/waitAtMost';
 
 // How long a call to the API waits for an answer, and for a renewal of the session it needs
 export const API_TIMEOUT_MS = 15000;
@@ -33,7 +34,7 @@ const api = axios.create({
 api.interceptors.request.use((config) => {
   const token = sessionStorage.getItem('cin_access_token');
   // A call made again after a renewal keeps the token that renewal gave it, whoever is signed in now
-  if (token && !config._retry) config.headers.Authorization = `Bearer ${token}`;
+  if (token && !config._renewed) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
@@ -44,14 +45,17 @@ let refreshInFlight = null;
 
 // The session can't be renewed: there's no refresh token, or the server turned it away. A refresh
 // that fails on its way (no connection, a 502 mid-deploy) throws its own error instead.
+/** Whether `refreshToken` is still the session on this device (not ended, nor another player's since). */
+function sessionOnDevice(refreshToken) {
+  return sessionStorage.getItem('cin_refresh_token') === refreshToken;
+}
+
 class SessionRefused extends Error {
   constructor(message, refreshToken) {
     super(message);
-    this.refreshToken = refreshToken;
+    // Settled as the refusal arrives, so every call that shared it reads the same
+    this.onDevice = sessionOnDevice(refreshToken);
   }
-
-  /** Whether the refused session is still the one on this device (not ended, nor another player's since). */
-  get onDevice() { return sessionStorage.getItem('cin_refresh_token') === this.refreshToken; }
 }
 
 function refreshSession() {
@@ -68,7 +72,7 @@ function refreshSession() {
       });
       // Unless the session has ended on this device meanwhile (a Log Out that stopped waiting):
       // it mustn't come back
-      const onDevice = sessionStorage.getItem('cin_refresh_token') === refreshToken;
+      const onDevice = sessionOnDevice(refreshToken);
       if (onDevice) {
         sessionStorage.setItem('cin_access_token', data.accessToken);
         sessionStorage.setItem('cin_refresh_token', data.refreshToken);
@@ -107,22 +111,24 @@ api.interceptors.response.use(
   (res) => res.data,
   async (err) => {
     const original = err.config;
-    if (err.response?.status === 401 && !original._retry && !CREDENTIAL_ENDPOINTS.test(original.url || '')) {
-      original._retry = true;
+    if (err.response?.status === 401 && !original._renewed && !CREDENTIAL_ENDPOINTS.test(original.url || '')) {
+      // Renewed once, and made again with the token the renewal gives
+      original._renewed = true;
+      const isLogout = LOGOUT.test(original.url || '');
       try {
         // A call waits the usual time for the renewal. The logout waits for it to the end, so that
-        // it can still end the renewed session on the server (Log Out itself doesn't wait for it)
-        const { accessToken, onDevice } = await (LOGOUT.test(original.url || '') ? refreshSession() : Promise.race([
-          refreshSession(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Session renewal is taking too long')), API_TIMEOUT_MS)),
-        ]));
+        // it can still end the renewed session on the server (Log Out itself doesn't wait for it),
+        // and so does a call that asks to (waitsOutRenewal): giving up on it would sign the player out
+        const { accessToken, onDevice } = await (isLogout || original.waitsOutRenewal
+          ? refreshSession()
+          : rejectAfter(refreshSession(), API_TIMEOUT_MS, 'Session renewal is taking too long'));
         // The session ended on this device while the call waited: it isn't made again, except for
         // the logout, which ends the renewed session on the server
-        if (!onDevice && !LOGOUT.test(original.url || '')) return Promise.reject(err);
+        if (!onDevice && !isLogout) return Promise.reject(err);
         original.headers.Authorization = `Bearer ${accessToken}`;
         return api(original);
       } catch (refreshErr) {
-        if (refreshErr instanceof SessionRefused && refreshErr.onDevice && !LOGOUT.test(original.url || '')) {
+        if (refreshErr instanceof SessionRefused && refreshErr.onDevice && !isLogout) {
           await endExpiredSession();
           // The browser is loading /auth afresh: the call stays pending until the page goes, so no
           // caller reacts in-page (an in-app route to /auth would cancel the load, and with it the
@@ -172,7 +178,7 @@ export const auth = {
   refresh: (data) => api.post('/auth/refresh', data),
   logout: () => api.post('/auth/logout'),
   /** Current user's profile (backend serves this at /users/me) */
-  me: () => api.get('/users/me'),
+  me: (config) => api.get('/users/me', config),
   forgotPassword: (email) => api.post('/auth/password-reset/request', { email }),
   resetPassword: ({ token, newPassword }) => api.post('/auth/password-reset', { token, newPassword }),
   changePassword: ({ currentPassword, newPassword }) =>

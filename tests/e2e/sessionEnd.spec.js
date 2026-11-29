@@ -57,3 +57,19 @@ test('going Back while the sign-in screen loads after the session ended still la
 
   await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
 });
+
+test('every call that shared a refused renewal waits for the fresh sign-in page, none is turned away in-page', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await openProfile(page);
+  await page.route('**/api/auth/refresh', (route) => route.fulfill({ status: 401, json: { error: 'Invalid refresh token' } }));
+  const turnedAway = [];
+  page.on('console', (message) => { if (message.text().startsWith('turned away')) turnedAway.push(message.text()); });
+
+  await expireAccessToken(page);
+  await page.evaluate(() => import('/src/services/api.js').then(({ default: api }) => {
+    for (const path of ['/users/me', '/clubs']) api.get(path).catch(() => console.log(`turned away: ${path}`));
+  }));
+
+  await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
+  expect(turnedAway).toEqual([]);
+});

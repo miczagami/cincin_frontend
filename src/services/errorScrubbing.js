@@ -111,10 +111,10 @@ const KEY = /(?<![\w-])([\w-]+)(?:[ \t]+([\w-]+))?(["']?\s*[=:]\s*)/g;
 // A quoted value runs to its closing quote (an escaped one doesn't close it)
 const QUOTED = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
 // A bare token is one word. It stops at ? and #, so a URL's query string is read as key=value
-// pairs of its own. Digits in groups are one token, so a one-time code written as a card's digits
-// goes whole, as the card would.
+// pairs of its own. Digits in groups are one token, the last group running on to the end of its
+// word, so a one-time code written as a card's digits goes whole, as the card would.
 const TOKEN_CHAR = String.raw`[^"'&?#\s,;)}\]]`;
-const TOKEN_VALUE = new RegExp(`${QUOTED}|\\d+(?:[ -]\\d+)+(?!${TOKEN_CHAR})|${TOKEN_CHAR}+`, 'y');
+const TOKEN_VALUE = new RegExp(`${QUOTED}|\\d+(?:[ -]\\d+)+${TOKEN_CHAR}*|${TOKEN_CHAR}+`, 'y');
 // A bare name, date of birth, card number or password can hold spaces ("name=Jane Citizen"), so
 // it runs on to a delimiter that plainly ends a value, or the end of the line: the rest of a
 // sentence may go with it, but never a surname or the rest of a card number. An object under such

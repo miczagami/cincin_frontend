@@ -271,6 +271,8 @@ test('a token is one word: what follows it is left', () => {
 test('a token of digits in groups is filtered whole, every group of it', () => {
   // As a card number in free text would be, which a one-time code written as a card's digits is
   assert.equal(scrubbed('Sign-in failed (otp=4242 4242 4242 4242, attempt 2)'), 'Sign-in failed (otp=[Filtered], attempt 2)');
+  // Its last group runs on to the end of its word, as a token does
+  assert.equal(scrubbed('Sign-in failed (otp=123 456abc, attempt 2)'), 'Sign-in failed (otp=[Filtered], attempt 2)');
 });
 
 test('a card number in free text is filtered in groups of any spacing, from 13 to 19 digits', () => {

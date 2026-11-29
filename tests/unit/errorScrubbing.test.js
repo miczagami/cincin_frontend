@@ -445,6 +445,9 @@ for (const [text, expected] of [
   ['Call guest on +441234567890', 'Call guest on [phone]'],
   ['Reach Jane on (02) 9876 5432 today', 'Reach Jane on [phone] today'],
   ['Reach Jane on 02 9876 5432', 'Reach Jane on [phone]'],
+  // Before keys are read, so a key with a phone number among its words is read as it will be
+  // scrubbed again
+  ['Password for 0412345678: hunter2', 'Password for [phone]: [Filtered]'],
   // Digits that are no phone number are kept: too few, part of a longer number or a word
   ['Retry 2 of game=g-42 at 1732870000001 (status: 503)', 'Retry 2 of game=g-42 at 1732870000001 (status: 503)'],
   ['Bottle 0412 345', 'Bottle 0412 345'],
@@ -731,8 +734,8 @@ test('an object written under a personal key is filtered, with the rest of its l
 test('what scrubbing put in place of a value is left as it is, with nothing stray beside it', () => {
   assert.equal(scrubbed('Invite failed for email=jane@example.com'), 'Invite failed for email=[email]');
   assert.equal(scrubbed('401 with authorization: Bearer abc.def'), '401 with authorization: Bearer [Filtered]');
-  // As one scrub leaves a phone number, scrubbed again
-  assert.equal(scrubbed('SMS failed: mobile: [phone]'), 'SMS failed: mobile: [phone]');
+  // But for a phone number, which goes as any value does
+  assert.equal(scrubbed('SMS failed: mobile: [phone]'), 'SMS failed: mobile: [Filtered]');
 });
 
 test("a token of one word in a link is filtered up to the link's next parameter, and no further", () => {

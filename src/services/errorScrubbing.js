@@ -93,7 +93,7 @@ const SPACE = String.raw`[^\S\r\n]`;
 const WORD_SEPARATOR = String.raw`(?:[Ii][Ss]|[Ww][Aa][Ss]|[Oo][Nn])`;
 const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)|\[[A-Za-z]+\]`;
 const KEY = new RegExp(
-  String.raw`(?<![\w-]|[\w-]\.)(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4})(?:["']?\s*(?:=>|->|[=:])${SPACE}*["']?|${SPACE}+${WORD_SEPARATOR}${SPACE}+|(\.?${SPACE}+)(?=[#(]?\+?\d))`,
+  String.raw`(?<![\w-]|[\w-]\.)(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4})(?:["']?\s*(?:=>|->|[=:])${SPACE}*["']?|${SPACE}+${WORD_SEPARATOR}${SPACE}+|(\.?${SPACE}+)(?=[#(]?\+?\d|\[phone\]))`,
   'g',
 );
 // The rest of a line, and the break after it
@@ -104,8 +104,9 @@ const OPENERS = new Set([',', '[', '{', '(']);
 // A token of one word followed by the next parameter of a link (?token=abc&page=2)
 const QUERY_TOKEN = /[^\s&]*(?=&[\w.[\]-]+=)/y;
 // What scrubbing leaves in place of a value. Scrubbed again (an error can wrap a scrubbed message),
-// a value that is only a marker stays as it is.
-const MARKER = /^(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban|phone)\]$/;
+// a value that is only a marker stays as it is. A phone number under a key goes as the key's
+// value does, as one after a phone word goes with the rest of its line.
+const MARKER = /^(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]$/;
 
 // The words a key written as words apart can end with ("Phone no:", "Secret key:"), which are no
 // key alone
@@ -223,8 +224,7 @@ function passesLuhn(digits) {
 
 /**
  * `text` with every email, token, date, card number, phone number and sensitive key=value
- * replaced. The shapes a key can hold go first, so keys are read in text as a second scrub would
- * read them; phone numbers go last, as the number after a phone word goes with the rest of its line.
+ * replaced. The shapes go first, so keys are read in text as a second scrub would read them.
  */
 function scrubText(text) {
   if (typeof text !== 'string') return text;
@@ -235,8 +235,9 @@ function scrubText(text) {
     .replace(DATE, '[date]')
     .replace(CARD, (match) => (passesLuhn(match.replace(/\D/g, '')) ? '[card]' : match))
     .replace(IBAN, '[iban]')
-    .replace(GLUED_NUMBER, FILTERED);
-  return scrubKeyValues(withShapesFiltered).replace(PHONE, '[phone]');
+    .replace(GLUED_NUMBER, FILTERED)
+    .replace(PHONE, '[phone]');
+  return scrubKeyValues(withShapesFiltered);
 }
 
 /** A URL without its query string or fragment, where tokens and Stripe session IDs travel. */

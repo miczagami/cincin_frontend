@@ -79,6 +79,48 @@ test("a member who opens their club's invite is told they're in it and taken to 
   expect(joins).toHaveLength(0);
 });
 
+/** The club detail requests (GET /api/clubs/:id) the page sends while it is still on the invite. */
+function clubDetailsReadOnInvite(page) {
+  const reads = [];
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url());
+    if (request.method() === 'GET' && /^\/api\/clubs\/[^/]+$/.test(pathname) && new URL(page.url()).pathname === '/clubs/join') {
+      reads.push(pathname);
+    }
+  });
+  return reads;
+}
+
+test("opening an invite to one of the player's clubs reads no club's detail to find it", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com'); // a Pro player in several clubs
+  await api(page, 'POST', '/clubs', { name: `Another Club ${Date.now()}`, seasonType: 'ROLLING' });
+  const club = await seededClub(page);
+  const reads = clubDetailsReadOnInvite(page);
+
+  await page.goto('/clubs/join?code=FNV001');
+
+  await expect(page).toHaveURL((url) => url.pathname === `/clubs/${club.id}`);
+  expect(reads).toEqual([]);
+});
+
+test("an API whose club list has no invite codes still takes a member to their club, reading each club's detail", async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com'); // a Friday Night Vino member
+  const club = await seededClub(page);
+  // The club list as an API from before it carried invite codes sends it
+  await page.route('**/api/clubs', async (route) => {
+    const response = await route.fetch();
+    const clubs = (await response.json()).map(({ inviteCode, ...rest }) => rest);
+    await route.fulfill({ response, json: clubs });
+  });
+  const reads = clubDetailsReadOnInvite(page);
+
+  await page.goto('/clubs/join?code=FNV001');
+
+  await expect(page).toHaveURL((url) => url.pathname === `/clubs/${club.id}`);
+  await expect(toast(page, "You're already in Friday Night Vino.")).toBeVisible();
+  expect(reads).toContain(`/api/clubs/${club.id}`);
+});
+
 test("while the app checks whether an invite is to one of the player's clubs, Join waits", async ({ browser }) => {
   const page = await signIn(browser, 'player4@test.com'); // in no club
   // The player's club list is slow to come, until the test lets it through

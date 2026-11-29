@@ -33,7 +33,7 @@ export function wrappedSharedStats(wrapped) {
   return wrappedStats(wrapped).flatMap((stat) => (stat.key === 'games' ? notes : [stat]));
 }
 
-/** The month's lines under the headline numbers, each { label, value, tone }. */
+/** The month's lines under the headline numbers, each { label, value, tone }: a tone of src/utils/highlightTones.js. */
 export function wrappedHighlights(wrapped) {
   const { topFlavourHit, biggestMiss, mostScannedDrinkType, improvementTrend } = wrapped;
   return [

@@ -10,6 +10,7 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { sentryVitePlugin } from '@sentry/bundler-plugins/vite';
 import { policyForBuild } from './build/contentSecurityPolicy.js';
+import { sentryBuildErrorHandler } from './build/sentryBuildErrors.js';
 
 const CSP_HEADER = 'Content-Security-Policy-Report-Only';
 
@@ -56,6 +57,8 @@ function sentrySourceMaps(env) {
     authToken,
     // The plugin would otherwise report its own errors and timings to Sentry's account
     telemetry: false,
+    // A failed upload warns in the build log and lets the deploy go on (build/sentryBuildErrors.js)
+    errorHandler: sentryBuildErrorHandler(),
     // Unset, the plugin names the release after the git commit when it can tell
     release: { name: env.VITE_SENTRY_RELEASE || undefined, create: Boolean(authToken) },
     sourcemaps: { upload: Boolean(authToken), delete: process.env.CINCIN_KEEP_SOURCE_MAPS !== '1' },

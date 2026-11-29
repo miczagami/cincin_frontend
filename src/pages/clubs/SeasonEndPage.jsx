@@ -12,7 +12,7 @@
  * - All silent failures now surfaced
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import useClubStore from '../../context/clubStore';
 import useAuthStore from '../../context/authStore';
@@ -20,8 +20,7 @@ import useToast from '../../hooks/useToast';
 import { ScreenHeader, Button, Card, Spinner } from '../../components/ui';
 import { SHARE_URL } from '../../services/shareLinks';
 import { seasonCard, seasonShareText } from '../../utils/shareCards';
-import { cardImage } from '../../utils/cardCanvas';
-import { shareImage } from '../../utils/shareImage';
+import { useCardImage } from '../../hooks/useCardImage';
 
 const SEASON_TYPES = [
   { value: 'FIXED_DATE', label: 'Fixed End Date' },
@@ -98,7 +97,6 @@ export default function SeasonEndPage() {
   const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
   const [showModifyConfig, setShowModifyConfig] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
-  const [cardBlob, setCardBlob] = useState(null);
   const isAdmin = activeClub?.role === 'ADMIN' || activeClub?.adminId === user?.id;
 
   useEffect(() => { if (activeClub?.id !== clubId) loadClub(clubId); }, [clubId, activeClub]);
@@ -166,38 +164,30 @@ export default function SeasonEndPage() {
   // The season card (#44), drawn once the results and this club's name are in, so a tap on Share
   // has it ready
   const clubName = activeClub?.id === clubId ? activeClub.name : null;
-  const cardSeason = phase === 'celebration' && clubName && seasonData
+  const cardSeason = useMemo(() => (phase === 'celebration' && clubName && seasonData
     ? { clubName, season: seasonData.season, leaderboard: seasonData.leaderboard || [], awards: seasonData.awards || [] }
-    : null;
-  useEffect(() => {
-    setCardBlob(null);
-    if (!cardSeason) return undefined;
-    let cancelled = false;
-    cardImage(seasonCard(cardSeason))
-      .then((blob) => { if (!cancelled) setCardBlob(blob); })
-      .catch((err) => console.error('Season card failed:', err));
-    return () => { cancelled = true; };
-  }, [phase, seasonData, clubName]);
+    : null), [phase, seasonData, clubName]);
+  const card = useMemo(() => (cardSeason ? seasonCard(cardSeason) : null), [cardSeason]);
+  const { ready: cardReady, share } = useCardImage(card);
 
   const handleShareResults = useCallback(async () => {
-    if (!cardBlob || !cardSeason) return;
+    if (!cardReady || !cardSeason) return;
     setIsSharing(true);
     try {
-      const outcome = await shareImage({
-        blob: cardBlob,
+      const outcome = await share({
         fileName: 'cincin-season-results.png',
         title: `${cardSeason.clubName} Season Results`,
         text: seasonShareText(cardSeason),
         link: SHARE_URL,
       });
-      if (outcome === 'image' || outcome === 'link') toast.success('Season results shared!');
+      if (outcome === 'shared') toast.success('Season results shared!');
       if (outcome === 'copied') toast.success('Link copied to clipboard!');
     } catch (err) {
       toast.error('Share failed. Try again.');
     } finally {
       setIsSharing(false);
     }
-  }, [cardBlob, cardSeason, toast]);
+  }, [cardReady, share, cardSeason, toast]);
 
   // Phase: confirm end
   if (phase === 'confirm') {
@@ -281,7 +271,7 @@ export default function SeasonEndPage() {
           variant="outline"
           className="w-full mt-4"
           onClick={handleShareResults}
-          disabled={isSharing || !cardBlob}
+          disabled={isSharing || !cardReady}
         >
           {isSharing ? 'Sharing…' : 'Share Results as Image'}
         </Button>

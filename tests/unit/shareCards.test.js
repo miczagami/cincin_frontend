@@ -196,3 +196,16 @@ test('a season with no Champion still shares its results', () => {
 test('a season with no awards draws no empty Awards heading', () => {
   assert.ok(!textsOn(seasonCard({ ...SEASON, awards: [] })).includes('Awards'));
 });
+
+test('a season with a name of its own is headed by the name and its number', () => {
+  assert.equal(textsOn(seasonCard({ ...SEASON, season: { name: 'Harvest Season', number: 3 } }))[0], 'Harvest Season · Season 3');
+});
+
+test('a season named for its number is headed by its name alone', () => {
+  assert.equal(textsOn(seasonCard({ ...SEASON, season: { name: 'Season 3', number: 3 } }))[0], 'Season 3');
+  assert.equal(textsOn(seasonCard({ ...SEASON, season: { name: 'Summer season 3', number: 3 } }))[0], 'Summer season 3');
+});
+
+test('a season with no name is headed by its number', () => {
+  assert.equal(textsOn(seasonCard({ ...SEASON, season: { name: null, number: 2 } }))[0], 'Season 2');
+});

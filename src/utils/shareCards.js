@@ -114,13 +114,25 @@ export const SEASON_FOOTER = 'playcincin.com · Taste responsibly · Sip or spit
 const CARD_AWARDS = ['Champion', 'Sharpest Palate', 'Steady Palate'];
 
 /**
+ * What heads the season card: the season's name and number (#15), as "Harvest Season · Season 3".
+ * `season.number` counts the club's seasons from its first; with no number, the name alone.
+ */
+function seasonHeading(season) {
+  const numbered = season.number ? `Season ${season.number}` : null;
+  if (!season.name) return numbered || 'Season';
+  // A name that already reads "Season 3" isn't given its number twice
+  if (!numbered || new RegExp(`\\bseason\\s*${season.number}\\b`, 'i').test(season.name)) return season.name;
+  return `${season.name} · ${numbered}`;
+}
+
+/**
  * The season-end card (#15): the club and season, the top 3 by average score and the award
  * winners. It shows no game counts, point totals, drink counts or volume stats.
  */
 export function seasonCard({ clubName, season, leaderboard, awards }) {
   const ranked = seasonTopThree(leaderboard);
   return {
-    pill: season.name || 'Season',
+    pill: seasonHeading(season),
     title: clubName,
     stats: [],
     sections: [{

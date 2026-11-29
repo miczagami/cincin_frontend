@@ -1,7 +1,7 @@
 /**
  * Starts error monitoring (Sentry) for a production build that has a DSN. Without one, or in
  * development, nothing starts and the app runs as it did: reportError only logs to the console.
- * research/error-monitoring.md has the setup this follows.
+ * The setup it follows is in research/error-monitoring.md, on the claude/sharp-gauss-5tdzpq branch.
  *
  * Started from src/errorMonitoringStart.js, the first import of src/main.jsx, so it sees errors
  * from everything after it.

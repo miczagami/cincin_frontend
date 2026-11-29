@@ -196,6 +196,24 @@ for (const [shape, text, expected] of [
   });
 }
 
+// A key and its value can be quoted with escaped quotes (JSON in a string) or backticks, and a key
+// can be in square brackets
+for (const [text, expected] of [
+  ['{\\"password\\":\\"hunter2\\"}', '{\\"password\\":\\"[Filtered]'],
+  ['{\\"guestName\\":\\"Jane Citizen\\",\\"game\\":\\"g-42\\"}', '{\\"guestName\\":\\"[Filtered]'],
+  ['"body":"{\\"guestName\\":\\"Jane Citizen\\"}"', '"body":"{\\"guestName\\":\\"[Filtered]'],
+  ["{\\'password\\':\\'hunter2\\'}", "{\\'password\\':\\'[Filtered]"],
+  ['{\\\\\\"password\\\\\\":\\\\\\"hunter2\\\\\\"}', '{\\\\\\"password\\\\\\":\\\\\\"[Filtered]'],
+  ['`password`: hunter2', '`password`: [Filtered]'],
+  ['`password`=`hunter2`', '`password`=`[Filtered]'],
+  ['[password]=hunter2', '[password]=[Filtered]'],
+  ['Login failed: [password]: hunter2', 'Login failed: [password]: [Filtered]'],
+]) {
+  test(`${JSON.stringify(text)} is filtered under a key in escaped quotes, backticks or brackets`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
 // An arrow, or the word "is", "was" or "on", separates a key from its value as = and : do
 for (const [text, expected] of [
   ['name => Jane Citizen', 'name => [Filtered]'],
@@ -883,6 +901,11 @@ test('scrubbing takes time in proportion to the text: twice as much text that de
       'many keys of words apart that are no key': long('Name of guest '),
       'many words that each separate a key from its value': long('is was on '),
       'many arrows': long('=>->'),
+      'a long run of backslashes after a key': `name${long('\\')}`,
+      'many keys in escaped quotes with no value': long('\\"a\\":'),
+      'many words in brackets': long('[a]'),
+      'many brackets, each before a word': long('[a'),
+      'many words in backticks': long('`a` '),
       'many keys, each with a word separating it from its value': long('name is a, '),
       'many words in brackets, each cut off': long('a (b c d '),
     };

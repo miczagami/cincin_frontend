@@ -77,23 +77,27 @@ const JWT = /(?<![\w-])(?=([\w-]*?)\beyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
 // one word or as up to five apart ("Phone number", "Password (old)", "Name of guest"), and what
-// separates it from its value (=, :, =>, -> or the word is, was or on), with any opening quote;
-// or, after a key of a number, the space before a number (captured). A word holds a letter, so is no part of a number, and can have a
-// path or indexes after its name (user.name, names[1], names.1, name[first]), or digits and a dot
-// before it (2.phone). After the first, a word can be one in brackets, with no separator or digit
-// in them, or what scrubbing put in place of a value ("Password for [email]:"). The words are read as
-// classifyWrittenKey says. A key starts after no word, or after a dot that follows no word: a
-// path written from its middle ($.names, [0].name, guests.[0].name) is read from its last name,
-// and "Retrying...token=" as "token", but the "name" of "user.name" is no key of its own. The
-// separator can be on the line after its key, and its value starts on the separator's line.
-const KEY_WORD = String.raw`(?:\d+\.)?[\d-]*[A-Za-z_][\w-]*(?:\.[\w-]+|\[["']?[\w.-]*["']?\])*`;
+// separates it from its value (=, :, =>, -> or the word is, was or on), with any quotes or
+// backticks, escaped or not; or, after a key of a number, the space before a number (captured). A
+// word holds a letter, so is no part of a number, and can have a path or indexes after its name
+// (user.name, names[1], names.1, name[first]), digits and a dot before it (2.phone), or a closing
+// square bracket after it, as a word in square brackets has ([password], and what scrubbing put in
+// place of a value, as in "Password for [email]:", is read from its name). After the first, a word
+// can be one in round brackets, with no separator or digit in them ("Password (old)"). The words are read as classifyWrittenKey says. A key starts after no
+// word, or after a dot that follows no word: a path written from its middle ($.names, [0].name,
+// guests.[0].name) is read from its last name, and "Retrying...token=" as "token", but the "name"
+// of "user.name" is no key of its own. The separator can be on the line after its key, and its
+// value starts on the separator's line.
+const KEY_WORD = String.raw`(?:\d+\.)?[\d-]*[A-Za-z_][\w-]*(?:\.[\w-]+|\[["']?[\w.-]*["']?\])*\]?`;
 // Any space but a line break
 const SPACE = String.raw`[^\S\r\n]`;
+// A quote, a backtick or either escaped once or more (JSON written in a string: {\"name\":\"Jane\"})
+const QUOTE = String.raw`(?:\\*["'\`])?`;
 // The words that separate a key from its value as a separator does ("password was hunter2")
 const WORD_SEPARATOR = String.raw`(?:[Ii][Ss]|[Ww][Aa][Ss]|[Oo][Nn])`;
-const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)|\[[A-Za-z]+\]`;
+const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)`;
 const KEY = new RegExp(
-  String.raw`(?<![\w-]|[\w-]\.)(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4})(?:["']?\s*(?:=>|->|[=:])${SPACE}*["']?|${SPACE}+${WORD_SEPARATOR}${SPACE}+|(\.?${SPACE}+)(?=[#(]?\+?\d|\[phone\]))`,
+  String.raw`(?<![\w-]|[\w-]\.)(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4})(?:${QUOTE}\s*(?:=>|->|[=:])${SPACE}*${QUOTE}|${SPACE}+${WORD_SEPARATOR}${SPACE}+|(\.?${SPACE}+)(?=[#(]?\+?\d|\[phone\]))`,
   'g',
 );
 // The rest of a line, and the break after it

@@ -28,7 +28,8 @@ const api = axios.create({
 // ─── Request interceptor: attach JWT ───
 api.interceptors.request.use((config) => {
   const token = sessionStorage.getItem('cin_access_token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  // A call made again after a renewal keeps the token that renewal gave it, whoever is signed in now
+  if (token && !config._retry) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
@@ -54,11 +55,12 @@ function refreshSession() {
       });
       // Unless the session has ended on this device meanwhile (a Log Out that stopped waiting):
       // it mustn't come back
-      if (sessionStorage.getItem('cin_refresh_token') === refreshToken) {
+      const onDevice = sessionStorage.getItem('cin_refresh_token') === refreshToken;
+      if (onDevice) {
         sessionStorage.setItem('cin_access_token', data.accessToken);
         sessionStorage.setItem('cin_refresh_token', data.refreshToken);
       }
-      return data.accessToken;
+      return { accessToken: data.accessToken, onDevice };
     })().finally(() => { refreshInFlight = null; });
   }
   return refreshInFlight;
@@ -95,7 +97,10 @@ api.interceptors.response.use(
     if (err.response?.status === 401 && !original._retry && !CREDENTIAL_ENDPOINTS.test(original.url || '')) {
       original._retry = true;
       try {
-        const accessToken = await refreshSession();
+        const { accessToken, onDevice } = await refreshSession();
+        // The session ended on this device while the call waited: it isn't made again, except for
+        // the logout, which ends the renewed session on the server
+        if (!onDevice && !LOGOUT.test(original.url || '')) return Promise.reject(err);
         original.headers.Authorization = `Bearer ${accessToken}`;
         return api(original);
       } catch (refreshErr) {

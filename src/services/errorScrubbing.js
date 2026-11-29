@@ -86,8 +86,8 @@ const familyOf = (key, normalised) => {
 };
 
 /**
- * Whether the value under `key` is sensitive, and whether, written bare in text, it can hold spaces,
- * so runs to a delimiter, not to the end of a word.
+ * Whether the value under `key` is sensitive; whether, written bare in text, it can hold spaces, so
+ * runs to a delimiter, not to the end of a word; and whether it is a list (LIST_VALUE).
  */
 const classifyKey = (key) => {
   const normalised = normaliseKey(key);
@@ -95,6 +95,7 @@ const classifyKey = (key) => {
   return {
     sensitive: SENSITIVE_KEY.test(normalised) || family !== undefined,
     spaced: SPACED_VALUE_KEY.test(normalised) || family?.spaced === true,
+    list: normalised.endsWith('s'),
   };
 };
 
@@ -138,6 +139,10 @@ const TOKEN_VALUE = new RegExp(`${STRUCTURED}|\\d+(?:[ -]\\d+)+${TOKEN_CHAR}*|${
 // it runs on to a delimiter that plainly ends a value, or the end of the line: the rest of a
 // sentence may go with it, but never a surname or the rest of a card number.
 const SPACED_VALUE = new RegExp(`${STRUCTURED}|[^&,;})\\n]+`, 'y');
+// Under a key of many values (one that ends in s: names, phones, an address), a bare list runs on
+// past its commas to a ), a ; or the end of the line, and quoted values one after another go
+// together, up to one that is a JSON key's ("names": "Jane", "game": ...).
+const LIST_VALUE = new RegExp(`(?:${QUOTED})(?:\\s*,\\s*(?:${QUOTED})(?!\\s*:))*|${ARRAY}|${OBJECT}|[^;)\\n]+`, 'y');
 // What scrubbing leaves in place of a value. Scrubbed again (an error can wrap a scrubbed message),
 // a marker after a key stays as it is.
 const MARKER = /(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]/iy;
@@ -160,7 +165,11 @@ function classifyWrittenKey(first, second) {
   const last = classifyKey(second);
   const readings = [last];
   if (last.sensitive || KEY_ENDINGS.has(second.toLowerCase())) readings.push(classifyKey(`${first} ${second}`), classifyKey(first));
-  return { sensitive: readings.some((kind) => kind.sensitive), spaced: readings.some((kind) => kind.spaced) };
+  return {
+    sensitive: readings.some((kind) => kind.sensitive),
+    spaced: readings.some((kind) => kind.spaced),
+    list: readings.some((kind) => kind.list),
+  };
 }
 
 /** `text` with the value of each sensitive key filtered. */
@@ -174,7 +183,7 @@ function scrubKeyValues(text) {
     if (!kind.sensitive) continue; // its value may hold keys of its own, as a URL does
     MARKER.lastIndex = KEY.lastIndex;
     if (MARKER.test(text)) continue;
-    const valuePattern = kind.spaced ? SPACED_VALUE : TOKEN_VALUE;
+    const valuePattern = kind.list ? LIST_VALUE : kind.spaced ? SPACED_VALUE : TOKEN_VALUE;
     valuePattern.lastIndex = KEY.lastIndex;
     const value = valuePattern.exec(text)?.[0];
     if (!value) continue;

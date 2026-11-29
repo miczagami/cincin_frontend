@@ -193,25 +193,23 @@ for (const [key, value] of [
   ['memberName', 'Jane Citizen'],
   ['player_name', 'Jane Citizen'],
   ['guestname', 'Jane Citizen'],
-  ['guestPlayerNames', 'Jane Citizen'],
-  ['guestNames', 'Jane Citizen'],
-  ['playerNames', 'Jane Citizen'],
-  ['guestplayernames', 'Jane Citizen'],
   ['guestplayername', 'Jane Citizen'],
-  // Any key of names, but for the few the app gives things
-  ['names', 'Jane Citizen'],
-  ['firstNames', 'Jane Mary'],
-  ['lastNames', 'Citizen Smith'],
-  ['displayNames', 'Jane Citizen'],
-  ['userNames', 'Jane Citizen'],
-  ['fullNames', 'Jane Citizen'],
-  ['memberNames', 'Jane Citizen'],
-  ['invited_names', 'Jane Citizen'],
 ]) {
   test(`a value under ${key} is filtered, in text and under an object key`, () => {
     assert.equal(scrubbed(`Declined (${key}=${value}, attempt 2)`), `Declined (${key}=[Filtered], attempt 2)`);
     assert.equal(scrubbed(`Declined (${key}: ${value}, attempt 2)`), `Declined (${key}: [Filtered], attempt 2)`);
     assert.deepEqual(scrubEvent({ extra: { [key]: value } }).extra, { [key]: '[Filtered]' });
+  });
+}
+
+// Keys of names, any of them but for the few the app gives things: in text, the list of names
+// runs on to the ), as what follows a comma may be another name
+for (const key of ['guestPlayerNames', 'guestNames', 'playerNames', 'guestplayernames', 'names', 'firstNames', 'lastNames',
+  'displayNames', 'userNames', 'fullNames', 'memberNames', 'invited_names']) {
+  test(`a value under ${key} is filtered, in text and under an object key`, () => {
+    assert.equal(scrubbed(`Declined (${key}=Jane Citizen, attempt 2)`), `Declined (${key}=[Filtered])`);
+    assert.equal(scrubbed(`Declined (${key}: Jane Citizen, attempt 2)`), `Declined (${key}: [Filtered])`);
+    assert.deepEqual(scrubEvent({ extra: { [key]: 'Jane Citizen' } }).extra, { [key]: '[Filtered]' });
   });
 }
 
@@ -250,6 +248,29 @@ for (const [text, expected] of [
   ['{"token":{"value":"abc123","next":"def456"},"game":"g-42"}', '{"token":[Filtered],"game":"g-42"}'],
   ['{"address":{"home":{"line":{"street":"1 Main St"}}},"score":3}', '{"address":[Filtered],"score":3}'],
   ['Save failed: address={"line":"1 Main St", {"city":"Perth"', 'Save failed: address=[Filtered]'],
+]) {
+  test(`${text} is filtered, every value of its list`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
+// Under a key of many values (one that ends in s: names, phones, tokens, an address), a bare list
+// runs on past its commas to a ), a ; or the end of the line, and quoted values one after another
+// go together
+for (const [text, expected] of [
+  ['guestPlayerNames=Jane Citizen, Bob Smith; then', 'guestPlayerNames=[Filtered]; then'],
+  ['guestPlayerNames=Jane,Bob', 'guestPlayerNames=[Filtered]'],
+  ['playerNames=Jane Citizen, Bob Smith', 'playerNames=[Filtered]'],
+  ['Join failed (names: Jane Citizen, Bob Smith)', 'Join failed (names: [Filtered])'],
+  ['firstNames=Jane, Bob\nnext', 'firstNames=[Filtered]\nnext'],
+  ['SMS failed: phones=+61 412 345 678, +61 400 000 000; retrying', 'SMS failed: phones=[Filtered]; retrying'],
+  ['Refresh failed: tokens=abc123, def456; retrying', 'Refresh failed: tokens=[Filtered]; retrying'],
+  ['Save failed: address=1 Main St, Perth WA 6000; retrying', 'Save failed: address=[Filtered]; retrying'],
+  ['Join failed: Player names: Jane Citizen, Bob Smith; retrying', 'Join failed: Player names: [Filtered]; retrying'],
+  ['Save failed: Address no: 12 Main St, Perth; retrying', 'Save failed: Address no: [Filtered]; retrying'],
+  ['Join failed: guestPlayerNames="Jane Citizen", "Bob Smith"; retrying', 'Join failed: guestPlayerNames="[Filtered]"; retrying'],
+  // A quoted value that is a JSON key's is no value of the list
+  ['{"names":"Jane Citizen","game":"g-42"}', '{"names":"[Filtered]","game":"g-42"}'],
 ]) {
   test(`${text} is filtered, every value of its list`, () => {
     assert.equal(scrubbed(text), expected);
@@ -427,6 +448,10 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'many tokens of lists in lists': long('token=[[[a] '),
     'an object that never closes': `address=${long('{"a":1, ')}`,
     'objects in objects that never close': `token=${long('{')}`,
+    'a list of names that never ends': `names=${long('Jane Citizen, ')}`,
+    'many lists of names': long('names=a, b; '),
+    'quoted names that never end': `names=${long('"a", ')}`,
+    'quoted names, each followed by a long run of spaces': long(`names="a"${' '.repeat(1000)}`),
   };
   for (const [name, text] of Object.entries(texts)) {
     const started = performance.now();

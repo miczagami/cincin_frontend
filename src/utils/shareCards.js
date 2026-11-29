@@ -6,7 +6,7 @@
  * positioned drawing operations, and src/utils/cardCanvas.js paints them, so what a card shows and
  * where it goes are tested here without a canvas.
  */
-import { wrappedStats, wrappedHighlights } from './wrappedSummary.js';
+import { wrappedSharedStats, wrappedHighlights } from './wrappedSummary.js';
 
 export const CARD_WIDTH = 1080;
 export const CARD_HEIGHT = 1920;
@@ -19,10 +19,28 @@ export function wrappedCard(wrapped) {
   return {
     pill: `Palate Wrapped · ${wrapped.periodLabel}`,
     title: 'Your Palate DNA',
-    stats: wrappedStats(wrapped),
+    stats: wrappedSharedStats(wrapped),
     sections: [{ rows: wrappedHighlights(wrapped) }],
     footer: [{ text: 'playcincin.com', tone: 'muted' }, { text: 'play your palate', tone: 'gold' }],
   };
+}
+
+/**
+ * The words a Palate Wrapped share sends with its card (no link). Like the card, it counts notes
+ * found, never games (#34, J4), and leaves the count out when an older API sends none.
+ */
+export function wrappedShareText(wrapped) {
+  const found = typeof wrapped.notesFound === 'number'
+    ? `, ${wrapped.notesFound} ${wrapped.notesFound === 1 ? 'note' : 'notes'} found`
+    : '';
+  const topFlavour = wrapped.topFlavourHit?.category;
+  const parts = [
+    '🍷 My CinCin Palate Profile:',
+    `${wrapped.overallAccuracy}% accuracy${found}.`,
+    topFlavour ? `Top flavour: ${topFlavour}.` : null,
+    'Check out CinCin!',
+  ];
+  return parts.filter(Boolean).join(' ');
 }
 
 /**

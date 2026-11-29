@@ -1,12 +1,13 @@
 // The share cards (#44): what each card shows, and how the one renderer lays it out on 1080×1920
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wrappedCard, seasonCard, seasonShareText, layoutCard } from '../../src/utils/shareCards.js';
+import { wrappedCard, wrappedShareText, seasonCard, seasonShareText, layoutCard } from '../../src/utils/shareCards.js';
 
 /** A month as POST /api/palate/wrapped sends it. */
 const OCTOBER = {
   periodLabel: 'October 2026',
   gamesPlayed: 4,
+  notesFound: 7,
   overallAccuracy: 62.5,
   topFlavourHit: { category: 'cherry', count: 3 },
   biggestMiss: { category: 'oak', count: 2 },
@@ -20,7 +21,7 @@ const textsOn = (card) => layoutCard(card).filter((op) => op.text !== undefined)
 
 test('the Wrapped card draws its period, headline numbers and the month’s highlights', () => {
   const texts = textsOn(wrappedCard(OCTOBER));
-  for (const text of ['Palate Wrapped · October 2026', 'Your Palate DNA', '4', 'Games', '62.5%', 'Accuracy', 'cherry', 'Best',
+  for (const text of ['Palate Wrapped · October 2026', 'Your Palate DNA', '7', 'Notes found', '62.5%', 'Accuracy', 'cherry', 'Best',
     'Top flavour', 'cherry (found 3 times)', 'Biggest miss', 'oak (missed 2 times)', 'Most played', 'Wine', 'Accuracy trend', '+12.5 pts']) {
     assert.ok(texts.includes(text), `missing "${text}" in ${JSON.stringify(texts)}`);
   }
@@ -60,6 +61,21 @@ function assertFits(card) {
   }));
 }
 
+test('the Wrapped card counts the notes found, never the games played (#34, J4)', () => {
+  const texts = textsOn(wrappedCard(OCTOBER));
+  assert.ok(!texts.includes('4'), `the games count reaches the card: ${JSON.stringify(texts)}`);
+  assert.doesNotMatch(texts.join(' | '), /\bgames?\b/i);
+});
+
+test('a Wrapped month from an API that sends no notes found leaves the stat off the card', () => {
+  const { notesFound, ...older } = OCTOBER;
+  const texts = textsOn(wrappedCard(older));
+  assert.ok(!texts.includes('Notes found'), `an empty notes-found stat is drawn: ${JSON.stringify(texts)}`);
+  assert.ok(!texts.some((text) => text.includes('undefined')), `"undefined" is drawn: ${JSON.stringify(texts)}`);
+  assert.doesNotMatch(texts.join(' | '), /\bgames?\b/i);
+  assert.ok(texts.includes('62.5%') && texts.includes('cherry'), 'the other headline numbers stay');
+});
+
 test('the Wrapped card fits its 1080×1920 canvas, with no line over another and its footer clear of its content', () => {
   assertFits(wrappedCard(OCTOBER));
 });
@@ -67,6 +83,25 @@ test('the Wrapped card fits its 1080×1920 canvas, with no line over another and
 test('the Wrapped card keeps its footer: the link and the tagline', () => {
   const texts = textsOn(wrappedCard(OCTOBER));
   assert.deepEqual(texts.slice(-2), ['playcincin.com', 'play your palate']);
+});
+
+test('a Wrapped share says the accuracy, the notes found and the top flavour, never the games (#34, J4)', () => {
+  assert.equal(wrappedShareText(OCTOBER),
+    '🍷 My CinCin Palate Profile: 62.5% accuracy, 7 notes found. Top flavour: cherry. Check out CinCin!');
+});
+
+test('a Wrapped share of one note found says "1 note found"', () => {
+  assert.match(wrappedShareText({ ...OCTOBER, notesFound: 1 }), /62\.5% accuracy, 1 note found\./);
+});
+
+test('a Wrapped share from an API that sends no notes found gives the accuracy alone', () => {
+  const { notesFound, ...older } = OCTOBER;
+  assert.equal(wrappedShareText(older), '🍷 My CinCin Palate Profile: 62.5% accuracy. Top flavour: cherry. Check out CinCin!');
+});
+
+test('a Wrapped share for a month with no flavour found leaves the top flavour out', () => {
+  assert.equal(wrappedShareText({ ...OCTOBER, notesFound: 0, topFlavourHit: null }),
+    '🍷 My CinCin Palate Profile: 62.5% accuracy, 0 notes found. Check out CinCin!');
 });
 
 // ── The season-end card ──

@@ -12,13 +12,25 @@ function trend(points) {
 }
 const titleCase = (word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
 
-/** The three headline numbers: games, accuracy and the best flavour. */
+/** The three headline numbers the Wrapped screen shows: games, accuracy and the best flavour. */
 export function wrappedStats(wrapped) {
   return [
     { key: 'games', label: 'Games', value: String(wrapped.gamesPlayed) },
     { key: 'accuracy', label: 'Accuracy', value: `${wrapped.overallAccuracy}%` },
     { key: 'best', label: 'Best', value: wrapped.topFlavourHit?.category || '—' },
   ];
+}
+
+/**
+ * The headline numbers on what a player shares (the card): notes found in place of games, so a
+ * month's play never reads as a count of drinking sessions (#34, J4). The private screen keeps games.
+ */
+export function wrappedSharedStats(wrapped) {
+  // An API from before notesFound sends none: leave the stat off rather than draw "undefined"
+  const notes = typeof wrapped.notesFound === 'number'
+    ? [{ key: 'notes', label: 'Notes found', value: String(wrapped.notesFound) }]
+    : [];
+  return wrappedStats(wrapped).flatMap((stat) => (stat.key === 'games' ? notes : [stat]));
 }
 
 /** The month's lines under the headline numbers, each { label, value, tone }. */

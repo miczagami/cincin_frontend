@@ -224,6 +224,38 @@ for (const key of ['spin', 'spinner', 'pinot', 'mobileApp', 'mobile_os', 'cellul
   });
 }
 
+// A list in text under any sensitive key goes whole, with the lists inside it, so no value after
+// the first is left (the shapes QA found leaking, L02 to L18)
+for (const [text, expected] of [
+  ['{"guestPlayerNames":["Jane Citizen","Bob Smith"],"game":"g-42"}', '{"guestPlayerNames":[Filtered],"game":"g-42"}'],
+  ['{"guestPlayerNames": ["Jane Citizen", "Bob Smith"]}', '{"guestPlayerNames": [Filtered]}'],
+  ['guestPlayerNames=["Jane Citizen","Bob Smith"]', 'guestPlayerNames=[Filtered]'],
+  ["guestPlayerNames: [ 'Jane Citizen', 'Bob Smith' ]", 'guestPlayerNames: [Filtered]'],
+  ['{"playerNames":["Jane Citizen","Bob Smith"]}', '{"playerNames":[Filtered]}'],
+  ['{"names":["Jane Citizen","Bob Smith"]}', '{"names":[Filtered]}'],
+  ['{"name":["Jane Citizen","Bob Smith"]}', '{"name":[Filtered]}'],
+  ['{"displayName":["Jane Citizen","Bob Smith"]}', '{"displayName":[Filtered]}'],
+  ['{"emails":["a@b.co","c@d.co"]}', '{"emails":[Filtered]}'],
+  ['{"cardNumber":["4242 4242 4242 4242","5555 5555 5555 4444"]}', '{"cardNumber":[Filtered]}'],
+  ['{"phone":["+61 412 345 678","+61 400 000 000"]}', '{"phone":[Filtered]}'],
+  ['{"password":["hunter2","hunter3"]}', '{"password":[Filtered]}'],
+  ['{"token":["abc123","def456"]}', '{"token":[Filtered]}'],
+  ['{"guestPlayerNames":{"0":"Jane Citizen","1":"Bob Smith"}}', '{"guestPlayerNames":[Filtered]}'],
+  ['Game create failed: {"bottleId":"seed-x","multiplayerType":"PASS_THE_PHONE","guestPlayerNames":["Jane Citizen","Bob Smith"]}',
+    'Game create failed: {"bottleId":"seed-x","multiplayerType":"PASS_THE_PHONE","guestPlayerNames":[Filtered]}'],
+  // Lists in a list, three deep, and one cut off before it closes
+  ['{"names":[["Jane","Citizen"],[["Bob","Smith"]]],"game":"g-42"}', '{"names":[Filtered],"game":"g-42"}'],
+  ['Join failed: names=["Jane Citizen", ["Bob', 'Join failed: names=[Filtered]'],
+  // An object under a token goes whole, as one under a name does
+  ['{"token":{"value":"abc123","next":"def456"},"game":"g-42"}', '{"token":[Filtered],"game":"g-42"}'],
+  ['{"address":{"home":{"line":{"street":"1 Main St"}}},"score":3}', '{"address":[Filtered],"score":3}'],
+  ['Save failed: address={"line":"1 Main St", {"city":"Perth"', 'Save failed: address=[Filtered]'],
+]) {
+  test(`${text} is filtered, every value of its list`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
 test("the guests' names a game is started with are filtered, every one", () => {
   assert.deepEqual(scrubEvent({ extra: { game: { guestPlayerNames: ['Jane Citizen', 'Guesty'], rounds: 3 } } }).extra, { game: { guestPlayerNames: '[Filtered]', rounds: 3 } });
 });
@@ -389,6 +421,12 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'a token of digits in groups that never ends': `otp=${long('1 ')}x`,
     'many tokens of digits in groups': long('otp=1 2-3x '),
     'many keys of two words that are no key of two words': long('Token refresh: '),
+    'a list that never closes': `names=${long('["a", ')}`,
+    'lists in lists that never close': `names=${long('[')}`,
+    'many lists, each cut off': long('names=[a '),
+    'many tokens of lists in lists': long('token=[[[a] '),
+    'an object that never closes': `address=${long('{"a":1, ')}`,
+    'objects in objects that never close': `token=${long('{')}`,
   };
   for (const [name, text] of Object.entries(texts)) {
     const started = performance.now();

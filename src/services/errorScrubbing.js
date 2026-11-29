@@ -117,18 +117,27 @@ const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 const KEY = /(?<![\w-])([\w-]+)(?:[ \t]+([\w-]+))?(["']?\s*[=:]\s*)/g;
 // A quoted value runs to its closing quote (an escaped one doesn't close it)
 const QUOTED = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
+// A list or an object under any sensitive key ("names": [...], "address": {...}) goes whole, with
+// the lists or objects in it, three deep; one never closed runs to the end of the text. Every
+// bracket after the first is optional, so a match only grows and never fails: it is read once.
+const nested = (open, close, depth = 3) => {
+  const other = `[^\\${open}\\${close}]`;
+  let pattern = `\\${open}${other}*\\${close}?`;
+  for (let level = 1; level < depth; level += 1) pattern = `\\${open}(?:${other}|${pattern})*\\${close}?`;
+  return pattern;
+};
+const ARRAY = nested('[', ']');
+const OBJECT = nested('{', '}');
+const STRUCTURED = `${QUOTED}|${ARRAY}|${OBJECT}`;
 // A bare token is one word. It stops at ? and #, so a URL's query string is read as key=value
 // pairs of its own. Digits in groups are one token, the last group running on to the end of its
 // word, so a one-time code written as a card's digits goes whole, as the card would.
 const TOKEN_CHAR = String.raw`[^"'&?#\s,;)}\]]`;
-const TOKEN_VALUE = new RegExp(`${QUOTED}|\\d+(?:[ -]\\d+)+${TOKEN_CHAR}*|${TOKEN_CHAR}+`, 'y');
+const TOKEN_VALUE = new RegExp(`${STRUCTURED}|\\d+(?:[ -]\\d+)+${TOKEN_CHAR}*|${TOKEN_CHAR}+`, 'y');
 // A bare name, date of birth, card number or password can hold spaces ("name=Jane Citizen"), so
 // it runs on to a delimiter that plainly ends a value, or the end of the line: the rest of a
-// sentence may go with it, but never a surname or the rest of a card number. An object under such
-// a key ("address": {...}) goes whole, with one level of objects inside it; one never closed runs
-// to the end of the text.
-const OBJECT = String.raw`\{(?:[^{}]|\{[^{}]*\})*\}?`;
-const SPACED_VALUE = new RegExp(`${QUOTED}|${OBJECT}|[^&,;})\\n]+`, 'y');
+// sentence may go with it, but never a surname or the rest of a card number.
+const SPACED_VALUE = new RegExp(`${STRUCTURED}|[^&,;})\\n]+`, 'y');
 // What scrubbing leaves in place of a value. Scrubbed again (an error can wrap a scrubbed message),
 // a marker after a key stays as it is.
 const MARKER = /(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]/iy;

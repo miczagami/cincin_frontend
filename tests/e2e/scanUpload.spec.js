@@ -55,6 +55,10 @@ const WHOLE_LABEL = [
   ...[[0.15, MERLOT], [0.185, GOLD], [0.815, GOLD], [0.85, MERLOT]].flatMap(([at, colour]) => [[at, 0.5, colour], [0.5, at, colour]]),
 ];
 
+// The sideways fixture's mark covers 20–80 px of both sides of its upright 600×800 image. Gold at the
+// mark's centre and merlot in the other three corners means the photo isn't upside down or mirrored.
+const CORNER_MARK_TOP_LEFT_ONLY = [[50 / 600, 50 / 800, GOLD], [550 / 600, 50 / 800, MERLOT], [50 / 600, 750 / 800, MERLOT], [550 / 600, 750 / 800, MERLOT]];
+
 /** Whether the uploaded photo shows the whole label, scaled down rather than cropped or blank. */
 function showsWholeLabel(page, imageBase64) {
   return hasColours(page, imageBase64, WHOLE_LABEL);
@@ -69,7 +73,7 @@ async function describeUpload(page, upload) {
   };
 }
 
-/** Scan the fixture through the scan store and return the request body that reached POST /scan/label. */
+/** Scan the fixture through the scan store: the request body that reached POST /scan/label, and its description. */
 async function scanFixture(page, fixture) {
   let upload;
   await page.route('**/api/scan/label', async (route) => {
@@ -86,23 +90,23 @@ async function scanFixture(page, fixture) {
   }, imageBase64);
   expect(result.success).toBe(true);
 
-  return upload;
+  return { upload, description: await describeUpload(page, upload) };
 }
 
 test('a large photo is uploaded as a JPEG at most 1568 px on its long edge, without its EXIF data', async ({ page }) => {
-  expect(await describeUpload(page, await scanFixture(page, 'label-with-gps.jpg'))).toEqual({ mimeType: 'image/jpeg', width: 1176, height: 1568, hasExif: false, showsWholeLabel: true });
+  expect((await scanFixture(page, 'label-with-gps.jpg')).description).toEqual({ mimeType: 'image/jpeg', width: 1176, height: 1568, hasExif: false, showsWholeLabel: true });
 });
 
 test('a small photo is uploaded at its own size, without its EXIF data', async ({ page }) => {
-  expect(await describeUpload(page, await scanFixture(page, 'small-label-with-gps.jpg'))).toEqual({ mimeType: 'image/jpeg', width: 600, height: 800, hasExif: false, showsWholeLabel: true });
+  expect((await scanFixture(page, 'small-label-with-gps.jpg')).description).toEqual({ mimeType: 'image/jpeg', width: 600, height: 800, hasExif: false, showsWholeLabel: true });
 });
 
 test('a photo stored sideways is uploaded upright', async ({ page }) => {
-  const upload = await scanFixture(page, 'sideways-label-with-gps.jpg');
+  const { upload, description } = await scanFixture(page, 'sideways-label-with-gps.jpg');
 
-  expect(await describeUpload(page, upload)).toEqual({ mimeType: 'image/jpeg', width: 600, height: 800, hasExif: false, showsWholeLabel: true });
+  expect(description).toEqual({ mimeType: 'image/jpeg', width: 600, height: 800, hasExif: false, showsWholeLabel: true });
   // Its mark is in the top-left corner and no other, so it isn't upside down or mirrored either
-  expect(await hasColours(page, upload.imageBase64, [[0.083, 0.062, GOLD], [0.917, 0.062, MERLOT], [0.083, 0.938, MERLOT], [0.917, 0.938, MERLOT]])).toBe(true);
+  expect(await hasColours(page, upload.imageBase64, CORNER_MARK_TOP_LEFT_ONLY)).toBe(true);
 });
 
 test('a label photographed with the camera is uploaded resized and without EXIF data, then confirmed', async ({ browser }) => {

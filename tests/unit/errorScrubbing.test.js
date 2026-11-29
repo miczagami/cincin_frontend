@@ -198,6 +198,15 @@ for (const [key, value] of [
   ['playerNames', 'Jane Citizen'],
   ['guestplayernames', 'Jane Citizen'],
   ['guestplayername', 'Jane Citizen'],
+  // Any key of names, but for the few the app gives things
+  ['names', 'Jane Citizen'],
+  ['firstNames', 'Jane Mary'],
+  ['lastNames', 'Citizen Smith'],
+  ['displayNames', 'Jane Citizen'],
+  ['userNames', 'Jane Citizen'],
+  ['fullNames', 'Jane Citizen'],
+  ['memberNames', 'Jane Citizen'],
+  ['invited_names', 'Jane Citizen'],
 ]) {
   test(`a value under ${key} is filtered, in text and under an object key`, () => {
     assert.equal(scrubbed(`Declined (${key}=${value}, attempt 2)`), `Declined (${key}=[Filtered], attempt 2)`);
@@ -208,7 +217,7 @@ for (const [key, value] of [
 
 // Keys that only look like a sensitive one: their values stay, in text and under an object key
 for (const key of ['spin', 'spinner', 'pinot', 'mobileApp', 'mobile_os', 'cellular', 'telemetry', 'accountType', 'hotpot',
-  'fileName', 'modelName', 'eventName', 'bottleName', 'bottleNames']) {
+  'fileName', 'modelName', 'eventName', 'bottleName', 'bottleNames', 'fileNames', 'modelNames', 'eventNames', 'file_names', 'namespace']) {
   test(`a value under ${key} is kept, in text and under an object key`, () => {
     assert.equal(scrubbed(`Render (${key}=on, attempt 2)`), `Render (${key}=on, attempt 2)`);
     assert.deepEqual(scrubEvent({ extra: { [key]: 'on' } }).extra, { [key]: 'on' });

@@ -18,6 +18,8 @@ const FILTERED = '[Filtered]';
 // Personal data, payment details and passwords: written bare in text, their values can hold spaces.
 const PERSONAL_KEYS = [
   '^name$', 'firstname', 'lastname', 'fullname', 'displayname', 'givenname', 'familyname', 'surname', 'nickname', 'username',
+  // Any key of names (guestPlayerNames, memberNames), but for those of the things the app names
+  '(?<!bottle|file|model|event)names$',
   '^dob', 'dateofbirth', 'birth', 'birth date', 'phone', 'phone number', '^cell$', '^cell no$', '^cell number$', '^tel$',
   '^tel no$', '^tel number$', 'address',
 ];
@@ -54,11 +56,11 @@ const FAMILIES = [
     { forms: ['mobile', 'mobile no', 'mobile number'], spellings: ['contactmobile'] }, // a mobilephone is a phone
     // An account number and a bank account are payment keys of their own
     { forms: ['account', 'account no', 'acct', 'acct no'] },
-    // The names the app gives players, guests and hosts (guestPlayerNames). A fileName, a modelName
-    // or a bottle's name is no person's.
+    // The name the app gives a player, guest or host (guestPlayerName; their names are names keys).
+    // A fileName, a modelName or a bottle's name is no person's.
     {
-      forms: ['player name', 'player names', 'guest name', 'guest names', 'host name', 'account name', 'member name'],
-      spellings: ['guestplayername', 'guestplayernames'],
+      forms: ['player name', 'guest name', 'host name', 'account name', 'member name'],
+      spellings: ['guestplayername'],
     },
   ]),
   // A one-time code is one word, as a token is
@@ -136,8 +138,8 @@ const quotedAs = (value, replacement) => (/^["']/.test(value) ? `${value[0]}${re
 // whose last is one of them or a key alone are read as the two joined and as the first word alone,
 // as well as the last word alone ("card email=Jane Citizen" runs on as a card does); any other two
 // words are read as the last word alone, so neither "Session expired: ..." nor "card game: ..." is
-// a key. (A name is a key alone, so needs no place.)
-const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'names', 'word', 'date', 'day', 'id']);
+// a key. (A name or names is a key alone, so needs no place.)
+const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'word', 'date', 'day', 'id']);
 
 /**
  * How a key written in text is read: as its one word, or, written as two words, as each of the

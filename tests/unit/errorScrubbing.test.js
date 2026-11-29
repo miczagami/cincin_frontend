@@ -134,6 +134,34 @@ for (const [shape, text, expected] of [
   });
 }
 
+// Keys as they are spelled in the wild, each with a value it holds: filtered in text and under an
+// object key alike
+for (const [key, value] of [
+  ['pinNumber', '1234'],
+  ['pin_no', '1234'],
+  ['userPin', '1234'],
+  ['PIN code', '1234'],
+  ['pinnumber', '1234'],
+  ['pinno', '1234'],
+  ['userpin', '1234'],
+  ['loginPin', '1234'],
+  ['pin', '12 34'],
+]) {
+  test(`a value under ${key} is filtered, in text and under an object key`, () => {
+    assert.equal(scrubbed(`Declined (${key}=${value}, attempt 2)`), `Declined (${key}=[Filtered], attempt 2)`);
+    assert.equal(scrubbed(`Declined (${key}: ${value}, attempt 2)`), `Declined (${key}: [Filtered], attempt 2)`);
+    assert.deepEqual(scrubEvent({ extra: { [key]: value } }).extra, { [key]: '[Filtered]' });
+  });
+}
+
+// Keys that only look like a sensitive one: their values stay, in text and under an object key
+for (const key of ['spin', 'spinner', 'pinot']) {
+  test(`a value under ${key} is kept, in text and under an object key`, () => {
+    assert.equal(scrubbed(`Render (${key}=on, attempt 2)`), `Render (${key}=on, attempt 2)`);
+    assert.deepEqual(scrubEvent({ extra: { [key]: 'on' } }).extra, { [key]: 'on' });
+  });
+}
+
 test('a key that only has pin, tel or cell inside a longer word is kept, as is a bare number', () => {
   const text = 'Checkout failed (shipping=express, hotel=Hilton, cellar=Tuesday, number: 3)';
   assert.equal(scrubbed(text), text);
@@ -198,6 +226,8 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
   assert.equal(scrubbed(scrubbed(payment)), scrubbed(payment));
   const more = 'Payout failed (bankAccount=12 3456 7890, account number: 12 3456 7890, pwd=hunter2, pin=1234, mobile=+61 412 345 678)';
   assert.equal(scrubbed(scrubbed(more)), scrubbed(more));
+  const pins = 'Declined (pinNumber=1234, pin_no=1234, userPin=1234, PIN code: 1234)';
+  assert.equal(scrubbed(scrubbed(pins)), scrubbed(pins));
   const twoWords = 'SMS failed (Phone number: +61 412 345 678, Sort code: 20 00 00, account  number: 12 3456 7890)';
   assert.equal(scrubbed(scrubbed(twoWords)), scrubbed(twoWords));
 });
@@ -225,6 +255,8 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'words that could each start a key of two words': long('Mobile '),
     'a long run of spaces between two words': `phone${' '.repeat(MB)}x`,
     'many keys that are not sensitive': long('x: '),
+    'one long key of many words in camel case': `${long('aB')}=1`,
+    'many keys whose words make a PIN': long('userPin=1 '),
   };
   for (const [name, text] of Object.entries(texts)) {
     const started = performance.now();

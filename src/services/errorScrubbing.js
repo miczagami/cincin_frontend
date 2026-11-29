@@ -18,7 +18,7 @@ const PERSONAL_KEYS = [
   '^name$', 'firstname', 'lastname', 'fullname', 'displayname', 'givenname', 'familyname', 'surname', 'nickname', 'username',
   '^dob', 'dateofbirth', 'birth', 'phone', '^mobile', '^cell(?:no|number)?$', '^tel(?:no|number)?$', 'address',
 ];
-const PAYMENT_KEYS = ['^card', 'cardnumber', 'ccnum', '^pan$', 'cvc', 'cvv', 'expiry', 'iban', 'accountnumber', 'bankaccount', 'bsb', 'sortcode', 'routingnumber', '^pin(?:code)?$'];
+const PAYMENT_KEYS = ['^card', 'cardnumber', 'ccnum', '^pan$', 'cvc', 'cvv', 'expiry', 'iban', 'accountnumber', 'bankaccount', 'bsb', 'sortcode', 'routingnumber'];
 const PASSWORD_KEYS = ['passw', 'pwd', 'secret'];
 // Tokens and the like: one word
 const TOKEN_KEYS = ['e?mail', 'token', 'authoriz', 'cookie', 'session', 'signature', 'apikey'];
@@ -26,10 +26,29 @@ const SPACED_VALUE_KEYS = [...PERSONAL_KEYS, ...PAYMENT_KEYS, ...PASSWORD_KEYS];
 const SPACED_VALUE_KEY = new RegExp(SPACED_VALUE_KEYS.join('|'));
 const SENSITIVE_KEY = new RegExp([...SPACED_VALUE_KEYS, ...TOKEN_KEYS].join('|'));
 
+// Families of keys matched by whole words, as a short word is part of many that aren't keys (a
+// "spin", a "pinot"). A key is in a family when its last words are one of the family's forms
+// ("userPin" ends in "pin", "pin_no" is "pin no"), or when, run together in lower case, it is a
+// form or one of the family's other spellings ("pinnumber", "userpin"). Their values can hold spaces.
+const SPACED_VALUE_FAMILIES = [
+  { forms: ['pin', 'pin code', 'pin no', 'pin number'], spellings: ['userpin'] },
+].map(({ forms, spellings }) => ({
+  forms: forms.map((form) => form.split(' ')),
+  spellings: new Set([...forms.map((form) => form.replace(/ /g, '')), ...spellings]),
+}));
+
+/** A key's words: apart at "-", "_", spaces and a capital after a small letter ("userPin", "userPIN"). */
+const keyWords = (key) => key.replace(/([a-z\d])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z\d]+/).filter(Boolean);
+const endsWith = (words, form) => form.every((word, i) => words[words.length - form.length + i] === word);
+const inFamily = (key, families) => {
+  const words = keyWords(key);
+  return families.some((family) => family.spellings.has(words.join('')) || family.forms.some((form) => endsWith(words, form)));
+};
+
 const normaliseKey = (key) => key.toLowerCase().replace(/[-_\s]/g, '');
-const isSensitiveKey = (key) => SENSITIVE_KEY.test(normaliseKey(key));
+const isSensitiveKey = (key) => SENSITIVE_KEY.test(normaliseKey(key)) || inFamily(key, SPACED_VALUE_FAMILIES);
 /** Whether a bare value under `key` can hold spaces, so runs to a delimiter, not to the end of a word. */
-const hasSpacedValue = (key) => SPACED_VALUE_KEY.test(normaliseKey(key));
+const hasSpacedValue = (key) => SPACED_VALUE_KEY.test(normaliseKey(key)) || inFamily(key, SPACED_VALUE_FAMILIES);
 
 // Each pattern starts a match only where its text can start (after a character that couldn't be
 // part of it), so a long run of the characters it reads is read once, not once from each position
@@ -72,7 +91,7 @@ function scrubKeyValues(text) {
   KEY.lastIndex = 0;
   for (let match = KEY.exec(text); match; match = KEY.exec(text)) {
     const [, first, second] = match;
-    const key = (second === undefined ? [first] : [first + second, second]).find(isSensitiveKey);
+    const key = (second === undefined ? [first] : [`${first} ${second}`, second]).find(isSensitiveKey);
     if (!key) continue; // its value may hold keys of its own, as a URL does
     MARKER.lastIndex = KEY.lastIndex;
     if (MARKER.test(text)) continue;

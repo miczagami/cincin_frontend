@@ -95,11 +95,11 @@ function passesLuhn(digits) {
 /** `text` with every email, token, date, card number and sensitive key=value replaced. */
 function scrubText(text) {
   if (typeof text !== 'string') return text;
-  const shaped = text
+  const withShapesFiltered = text
     .replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`)
     .replace(JWT, FILTERED)
     .replace(EMAIL, '[email]');
-  return scrubKeyValues(shaped)
+  return scrubKeyValues(withShapesFiltered)
     .replace(DATE, '[date]')
     .replace(CARD, (match) => (passesLuhn(match.replace(/\D/g, '')) ? '[card]' : match))
     .replace(IBAN, '[iban]');

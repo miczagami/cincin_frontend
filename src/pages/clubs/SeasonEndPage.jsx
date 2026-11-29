@@ -2,7 +2,9 @@
  * SeasonEndPage — Priority 4 (Updated)
  * Spec ref: Sections 5.5–5.6
  *
- * Changes from Phase 3 (Priority 2 delivered the canvas card work):
+ * The season card is drawn by the shared card renderer (src/utils/cardCanvas.js, #44).
+ *
+ * Changes from Phase 3:
  * - handleEndSeason: toast on success/error
  * - handleNewSeason: toast on success ('New season started!') and error
  * - handleArchive: toast on success ('Club archived') and error
@@ -10,14 +12,16 @@
  * - All silent failures now surfaced
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import useClubStore from '../../context/clubStore';
 import useAuthStore from '../../context/authStore';
 import useToast from '../../hooks/useToast';
 import { ScreenHeader, Button, Card, Spinner } from '../../components/ui';
-import { renderSeasonCard, canvasToBlob } from '../../utils/canvasCards';
 import { SHARE_URL } from '../../services/shareLinks';
+import { seasonCard, seasonShareText } from '../../utils/shareCards';
+import { cardImage } from '../../utils/cardCanvas';
+import { shareImage } from '../../utils/shareImage';
 
 const SEASON_TYPES = [
   { value: 'FIXED_DATE', label: 'Fixed End Date' },
@@ -94,7 +98,7 @@ export default function SeasonEndPage() {
   const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
   const [showModifyConfig, setShowModifyConfig] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
-  const canvasRef = useRef(null);
+  const [cardBlob, setCardBlob] = useState(null);
   const isAdmin = activeClub?.role === 'ADMIN' || activeClub?.adminId === user?.id;
 
   useEffect(() => { if (activeClub?.id !== clubId) loadClub(clubId); }, [clubId, activeClub]);
@@ -159,65 +163,46 @@ export default function SeasonEndPage() {
     }
   };
 
-  const handleShareResults = useCallback(async () => {
-    const lb = seasonData?.leaderboard || leaderboard;
-    if (!canvasRef.current || !lb?.length) {
-      toast.error('Nothing to share yet.');
-      return;
-    }
+  // The season card (#44), drawn once the results and this club's name are in, so a tap on Share
+  // has it ready
+  const clubName = activeClub?.id === clubId ? activeClub.name : null;
+  const cardSeason = phase === 'celebration' && clubName && seasonData
+    ? { clubName, season: seasonData.season, leaderboard: seasonData.leaderboard || [], awards: seasonData.awards || [] }
+    : null;
+  useEffect(() => {
+    setCardBlob(null);
+    if (!cardSeason) return undefined;
+    let cancelled = false;
+    cardImage(seasonCard(cardSeason))
+      .then((blob) => { if (!cancelled) setCardBlob(blob); })
+      .catch((err) => console.error('Season card failed:', err));
+    return () => { cancelled = true; };
+  }, [phase, seasonData, clubName]);
 
+  const handleShareResults = useCallback(async () => {
+    if (!cardBlob || !cardSeason) return;
     setIsSharing(true);
     try {
-      renderSeasonCard(canvasRef.current, {
-        clubName: activeClub?.name,
-        seasonLabel: `${shownSeason?.name || 'Season'} Complete`,
-        champion: lb[0],
-        awards: seasonData?.awards || [],
-        standings: lb,
+      const outcome = await shareImage({
+        blob: cardBlob,
+        fileName: 'cincin-season-results.png',
+        title: `${cardSeason.clubName} Season Results`,
+        text: seasonShareText(cardSeason),
+        link: SHARE_URL,
       });
-
-      const blob = await canvasToBlob(canvasRef.current);
-      const file = new File([blob], 'cincin-season-results.png', { type: 'image/png' });
-      const shareText = `🏆 ${lb[0]?.displayName} won ${activeClub?.name} with ${lb[0]?.totalScore} points! Play CinCin.`;
-
-      if (navigator.share && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({
-          title: `${activeClub?.name} Season Results`,
-          // The link rides in the caption: share targets often drop a url sent with files
-          text: `${shareText} ${SHARE_URL}`,
-          files: [file],
-        });
-        toast.success('Season results shared!');
-      } else if (navigator.share) {
-        await navigator.share({
-          title: `${activeClub?.name} Season Results`,
-          text: shareText,
-          url: SHARE_URL,
-        });
-        toast.success('Season results shared!');
-      } else {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url; a.download = 'cincin-season-results.png';
-        document.body.appendChild(a); a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        toast.success('Image saved to downloads!');
-      }
+      if (outcome === 'image' || outcome === 'link') toast.success('Season results shared!');
+      if (outcome === 'copied') toast.success('Link copied to clipboard!');
     } catch (err) {
-      if (err.name !== 'AbortError') toast.error('Share failed. Try again.');
+      toast.error('Share failed. Try again.');
     } finally {
       setIsSharing(false);
     }
-  }, [seasonData, leaderboard, activeClub, toast]);
-
-  const offscreenCanvas = <canvas ref={canvasRef} style={{ display: 'none' }} aria-hidden="true" />;
+  }, [cardBlob, cardSeason, toast]);
 
   // Phase: confirm end
   if (phase === 'confirm') {
     return (
       <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
-        {offscreenCanvas}
         <ScreenHeader title="End Season" onBack={() => navigate(`/clubs/${clubId}`)} />
         <Card className="mt-4">
           <h3 className="text-cin-cream font-semibold text-lg mb-2">End Current Season?</h3>
@@ -257,7 +242,6 @@ export default function SeasonEndPage() {
     const lb = seasonData?.leaderboard || leaderboard;
     return (
       <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
-        {offscreenCanvas}
         <ScreenHeader title="Season Complete! 🏆" />
 
         {/* Awards */}
@@ -292,9 +276,9 @@ export default function SeasonEndPage() {
           variant="outline"
           className="w-full mt-4"
           onClick={handleShareResults}
-          disabled={isSharing}
+          disabled={isSharing || !cardBlob}
         >
-          {isSharing ? 'Generating…' : 'Share Results as Image'}
+          {isSharing ? 'Sharing…' : 'Share Results as Image'}
         </Button>
 
         {canChooseNext ? (
@@ -313,7 +297,6 @@ export default function SeasonEndPage() {
   // Phase: decision (admin chooses next action)
   return (
     <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
-      {offscreenCanvas}
       <ScreenHeader title="What's Next?" />
 
       <Card className="mb-4 cursor-pointer hover:border-cin-gold/40" onClick={() => handleNewSeason()}>

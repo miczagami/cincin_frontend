@@ -6,6 +6,8 @@ import { test, expect } from '@playwright/test';
 import { signIn, api, BOTTLE_ID } from './helpers';
 
 const APP_LINK = 'https://app.playcincin.com';
+/** A share card as drawn: a 9:16 PNG at 1080×1920 (#15). */
+const STORY_PNG = { type: 'image/png', width: 1080, height: 1920 };
 
 /** Play one finished pass-the-phone game as the signed-in player; returns its ID. */
 async function playGame(page) {
@@ -24,7 +26,14 @@ async function recordShares(page, { files }) {
   await page.evaluate((canShareFiles) => {
     window.shared = [];
     navigator.canShare = () => canShareFiles;
-    navigator.share = async ({ files: shared, ...data }) => { window.shared.push({ ...data, files: shared?.length ?? 0 }); };
+    navigator.share = async ({ files: shared, ...data }) => {
+      // What the shared image is: its type and the size it was drawn at
+      const image = shared?.[0] && await createImageBitmap(shared[0]).then(
+        (bitmap) => ({ type: shared[0].type, width: bitmap.width, height: bitmap.height }),
+        () => ({ type: shared[0].type, unreadable: true }),
+      );
+      window.shared.push({ ...data, files: shared?.length ?? 0, ...(image && { image }) });
+    };
   }, files);
   return () => page.evaluate(() => window.shared);
 }
@@ -45,6 +54,7 @@ test('Palate Wrapped shares and copies a playcincin.com link', async ({ browser 
   await share.click();
   await expect.poll(shared).toHaveLength(1);
   expect((await shared())[0].files).toBe(1);
+  expect((await shared())[0].image).toEqual(STORY_PNG);
   expect(sharedWords((await shared())[0])).toContain(APP_LINK);
   expect(sharedWords((await shared())[0])).not.toContain('undefined');
 

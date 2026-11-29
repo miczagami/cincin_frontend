@@ -1,8 +1,8 @@
 /**
  * What a label scan uploads. The scan API is answered here, so only the camera test, which signs in,
  * needs the backend.
- * The fixtures are JPEGs with GPS EXIF data, each a gold square centred on a merlot ground (the square spans
- * the middle two thirds of the width):
+ * The fixtures are JPEGs with GPS EXIF data, each a gold square across the middle two thirds of a merlot
+ * ground:
  * label-with-gps.jpg is 2400×3200, small-label-with-gps.jpg is 600×800, and
  * sideways-label-with-gps.jpg is stored as 800×600 with an EXIF orientation that shows it upright at 600×800.
  */
@@ -32,19 +32,22 @@ function inspectJpeg(bytes) {
 
 /**
  * Whether the uploaded photo shows the whole label, scaled down rather than cropped or blank: its centre
- * is the gold label, and a point a tenth of the way in from the left is still the merlot ground.
+ * is the gold label, and points a tenth of the way in from the left and from the right are still the
+ * merlot ground.
  */
 async function showsWholeLabel(page, imageBase64) {
-  const [centre, side] = await page.evaluate(async (imageBase64) => {
+  const [centre, left, right] = await page.evaluate(async (imageBase64) => {
     const bitmap = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${imageBase64}`)).blob());
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
     const context = canvas.getContext('2d');
     context.drawImage(bitmap, 0, 0);
     const pixel = (x, y) => [...context.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3)];
-    return [pixel(bitmap.width / 2, bitmap.height / 2), pixel(bitmap.width / 10, bitmap.height / 2)];
+    const y = bitmap.height / 2;
+    return [pixel(bitmap.width / 2, y), pixel(bitmap.width / 10, y), pixel((bitmap.width * 9) / 10, y)];
   }, imageBase64);
   const near = ([r, g, b], [R, G, B]) => Math.abs(r - R) < 30 && Math.abs(g - G) < 30 && Math.abs(b - B) < 30;
-  return near(centre, [200, 160, 60]) && near(side, [110, 30, 40]);
+  const merlot = [110, 30, 40];
+  return near(centre, [200, 160, 60]) && near(left, merlot) && near(right, merlot);
 }
 
 /** What reached POST /scan/label: its type, pixel size, whether it carries EXIF, and whether it shows the whole label. */
@@ -90,7 +93,7 @@ test('a photo stored sideways is uploaded upright', async ({ page }) => {
 
 test('a label photographed with the camera is uploaded resized and without EXIF data, then confirmed', async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
-  // The camera is a 2400×1350 stream of a gold label on a merlot ground
+  // The camera is a 2400×1350 stream of a gold label across the middle two thirds of a merlot ground
   await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => {
       const canvas = Object.assign(document.createElement('canvas'), { width: 2400, height: 1350 });
@@ -99,7 +102,7 @@ test('a label photographed with the camera is uploaded resized and without EXIF 
         context.fillStyle = 'rgb(110, 30, 40)';
         context.fillRect(0, 0, 2400, 1350);
         context.fillStyle = 'rgb(200, 160, 60)';
-        context.fillRect(600, 300, 1200, 750);
+        context.fillRect(400, 225, 1600, 900);
       };
       paint();
       setInterval(paint, 100);

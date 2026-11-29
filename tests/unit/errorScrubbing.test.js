@@ -196,6 +196,27 @@ for (const [shape, text, expected] of [
   });
 }
 
+// Any space but a line break can part a key from its separator, a separator from its value and the
+// words of a key from each other (a no-break space, a narrow one), and a separator can be on the
+// line after its key
+for (const [text, expected] of [
+  ['name\u00a0: Jane Citizen', 'name\u00a0: [Filtered]'],
+  ['name\u202f: Jane Citizen', 'name\u202f: [Filtered]'],
+  ['name\u00a0= Jane Citizen', 'name\u00a0= [Filtered]'],
+  ['name =\u00a0Jane Citizen', 'name =\u00a0[Filtered]'],
+  ['SMS failed: Phone\u00a0number: 0412 345 678', 'SMS failed: Phone\u00a0number: [Filtered]'],
+  ['SMS failed: phone\u00a00412 345 678', 'SMS failed: phone\u00a0[Filtered]'],
+  ['name\n= Jane Citizen', 'name\n= [Filtered]'],
+  ['password\r\n: hunter2', 'password\r\n: [Filtered]'],
+  ['password\n\n=hunter2', 'password\n\n=[Filtered]'],
+  // Words of a key that is no one's data, parted so, are read as words apart are
+  ['Request failed: Status\u00a0code: 503', 'Request failed: Status\u00a0code: 503'],
+]) {
+  test(`${JSON.stringify(text)} is filtered, whatever space parts its key and its value`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
 // A key of two words written apart is read as the two joined, however many spaces part them
 for (const [shape, text, expected] of [
   ['a phone number', 'SMS failed: Phone number: +61 412 345 678; retrying', 'SMS failed: Phone number: [Filtered]'],
@@ -687,6 +708,9 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'accounts with no number': long('account '),
     'words that could each start a key of two words': long('Mobile '),
     'a long run of spaces between two words': `phone${' '.repeat(MB)}x`,
+    'a long run of line breaks after a key': `name${'\n'.repeat(MB)}x`,
+    'many words, each on a line of its own': long('name\n'),
+    'a long run of no-break spaces between two words': `phone${'\u00a0'.repeat(MB)}x`,
     'many keys that are not sensitive': long('x: '),
     'one long key of many words in camel case': `${long('aB')}=1`,
     'one long key of many words that each hold PIN': `${long('aPin')}=1`,

@@ -83,10 +83,12 @@ const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // are read as writtenKeyReadings says. A key starts after no word, or after a dot that follows no
 // word: a path written from its middle ($.names, [0].name, guests.[0].name) is read from its last
 // name, and "Retrying...token=" as "token", but the "name" of "user.name" is no key of its own. The
-// separator stops at the end of its line.
+// separator can be on the line after its key, and its value starts on the separator's line.
 const KEY_WORD = String.raw`(?:\d+\.)?[\d-]*[A-Za-z_][\w-]*(?:\.[\w-]+|\[["']?[\w.-]*["']?\])*`;
+// Any space but a line break
+const SPACE = String.raw`[^\S\r\n]`;
 const KEY = new RegExp(
-  String.raw`(?<![\w-]|[\w-]\.)(${KEY_WORD}(?:[ \t]+${KEY_WORD}){0,2})(?:["']?[ \t]*[=:][ \t]*["']?|(\.?[ \t]+)(?=#?\+?\d))`,
+  String.raw`(?<![\w-]|[\w-]\.)(${KEY_WORD}(?:${SPACE}+${KEY_WORD}){0,2})(?:["']?\s*[=:]${SPACE}*["']?|(\.?${SPACE}+)(?=#?\+?\d))`,
   'g',
 );
 // The rest of a line, and the break after it
@@ -112,7 +114,7 @@ const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'word',
  */
 function writtenKeyReadings(written) {
   if (/^[\w-]+$/.test(written)) return [written]; // one word, as most keys are
-  const words = written.split(/[ \t]+/);
+  const words = written.split(/[^\S\r\n]+/);
   const last = words[words.length - 1];
   const lastName = last.match(/[\w-]+/)[0];
   if (words.length === 1 || !(classifyKey(last).sensitive || KEY_ENDINGS.has(lastName.toLowerCase()))) return keyReadings(last);

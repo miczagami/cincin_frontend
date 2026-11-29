@@ -527,6 +527,11 @@ for (const [text, expected] of [
   ['Call guest on +441234567890', 'Call guest on [phone]'],
   ['Reach Jane on (02) 9876 5432 today', 'Reach Jane on [phone] today'],
   ['Reach Jane on 02 9876 5432', 'Reach Jane on [phone]'],
+  // Glued on to a word, which may name its owner
+  ['Join failed: guest_0412 345 678 joined', 'Join failed: guest_[phone] joined'],
+  ['Lookup failed: ref x0412345678', 'Lookup failed: ref x[phone]'],
+  // So a version number shaped like one goes too
+  ['Build v0412345678', 'Build v[phone]'],
   // Before keys are read, so a key with a phone number among its words is read as it will be
   // scrubbed again
   ['Password for 0412345678: hunter2', 'Password for [phone]: [Filtered]'],
@@ -536,7 +541,6 @@ for (const [text, expected] of [
   ['Order 1234567890 shipped', 'Order 1234567890 shipped'],
   ['Order 012345678901234 shipped', 'Order 012345678901234 shipped'],
   ['Order +4412345678902 shipped', 'Order +4412345678902 shipped'],
-  ['Build v0412345678', 'Build v0412345678'],
   ['Took 0.412345678s', 'Took 0.412345678s'],
   // An IBAN anywhere in text, in groups or not
   ['Payout to DE89370400440532013000 failed', 'Payout to [iban] failed'],

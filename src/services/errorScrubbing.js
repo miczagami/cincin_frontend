@@ -227,8 +227,8 @@ const DATE = /\b(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|\d{1,2}[/.-]\d{1,2}[/.-]\d{4
 const CARD = /\b\d(?:[ -]?\d){12,18}\b/g;
 const IBAN = /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,3})?\b/g;
 // A + or a 0 and 8 to 12 more digits, or an area code in brackets and 8 to 12 more, in groups or
-// not, that is no part of a word or a longer number
-const PHONE = /(?<![\w+])(?:\+|\(\d{1,4}\)|0)(?:[ -]?\d){8,12}(?!\d)/g;
+// not, that is no part of a longer number. It can be glued on to a word ("guest_0412 345 678").
+const PHONE = /(?<![\d+])(?:\+|\(\d{1,4}\)|0)(?:[ -]?\d){8,12}(?!\d)/g;
 // A number of four digits or more glued to a word a number can follow ("phone0412345678",
 // "pin1234", "account_12 3456", "code482913"), or of three to a card's security code word
 // ("cvc123"), and the rest of its line. Words that only end with one are read so too ("hotel2024").

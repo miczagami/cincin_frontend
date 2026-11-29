@@ -86,7 +86,9 @@ test('season results share a playcincin.com link', async ({ browser }) => {
   await shareResults.click();
   await expect.poll(shared).toHaveLength(1);
   expect((await shared())[0].files).toBe(1);
+  expect((await shared())[0].image).toEqual(STORY_PNG);
   expect(sharedWords((await shared())[0])).toContain(APP_LINK);
+  expect(sharedWords((await shared())[0])).not.toMatch(/points|undefined/);
 
   shared = await recordShares(page, { files: false });
   await shareResults.click();

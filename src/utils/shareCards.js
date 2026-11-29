@@ -74,3 +74,55 @@ export function layoutCard(card) {
 
   return ops;
 }
+
+/** Fewer games than this don't rank a player for the season (#34, the Steady Palate minimum). */
+export const MIN_RANKED_GAMES = 3;
+
+/**
+ * The season's top 3 by average score per game, among players with MIN_RANKED_GAMES games or more
+ * (#34). A tie goes to the name that sorts first.
+ */
+export function seasonTopThree(leaderboard) {
+  return leaderboard
+    .filter((entry) => entry.gamesPlayed >= MIN_RANKED_GAMES)
+    .sort((a, b) => b.averageScore - a.averageScore || a.displayName.localeCompare(b.displayName))
+    .slice(0, 3);
+}
+
+export const SEASON_FOOTER = 'playcincin.com · Taste responsibly · Sip or spit · 18+';
+
+/** The awards the season card names (#15), in the order it names them. */
+const CARD_AWARDS = ['Champion', 'Sharpest Palate', 'Steady Palate'];
+
+/**
+ * The season-end card (#15): the club and season, the top 3 by average score and the award
+ * winners. It shows no game counts, point totals, drink counts or volume stats.
+ */
+export function seasonCard({ clubName, season, leaderboard, awards }) {
+  const ranked = seasonTopThree(leaderboard);
+  return {
+    pill: season.name || 'Season',
+    title: clubName,
+    stats: [],
+    sections: [{
+      heading: 'Top palates',
+      rows: ranked.length > 0
+        ? ranked.map((entry, i) => ({ label: `${i + 1}. ${entry.displayName}`, value: `${entry.averageScore} avg`, tone: 'gold' }))
+        : [{ label: 'Not ranked yet', value: `${MIN_RANKED_GAMES} games needed`, tone: 'muted' }],
+    }, {
+      heading: 'Awards',
+      // By label: the club store lists awards with the names the app shows (Iron Stomach reads as Steady Palate)
+      rows: CARD_AWARDS.flatMap((label) => awards.filter((a) => a.label === label).slice(0, 1))
+        .map((award) => ({ label: award.label, value: award.winnerName, tone: 'cream' })),
+    }],
+    footer: [{ text: SEASON_FOOTER, tone: 'muted' }],
+  };
+}
+
+/** The words a season-end share sends with its card (no link): who won, never their points. */
+export function seasonShareText({ clubName, season, awards }) {
+  const seasonName = `${clubName}’s ${season.name || 'Season'}`;
+  const champion = awards.find((award) => award.label === 'Champion')?.winnerName;
+  const news = champion ? `${champion} is ${seasonName} Champion!` : `${seasonName} results are in!`;
+  return `🏆 ${news} Play your palate on CinCin.`;
+}

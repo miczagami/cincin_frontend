@@ -1,7 +1,7 @@
 // The share cards (#44): what each card shows, and how the one renderer lays it out on 1080×1920
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wrappedCard, layoutCard } from '../../src/utils/shareCards.js';
+import { wrappedCard, seasonCard, seasonShareText, layoutCard } from '../../src/utils/shareCards.js';
 
 /** A month as POST /api/palate/wrapped sends it. */
 const OCTOBER = {
@@ -67,4 +67,93 @@ test('the Wrapped card fits its 1080×1920 canvas, with no line over another and
 test('the Wrapped card keeps its footer: the link and the tagline', () => {
   const texts = textsOn(wrappedCard(OCTOBER));
   assert.deepEqual(texts.slice(-2), ['playcincin.com', 'play your palate']);
+});
+
+// ── The season-end card ──
+
+/** A season's final standings as the API sends them: ranked by total score. */
+const STANDINGS = [
+  { userId: 'u1', displayName: 'Grinder Gus', totalScore: 410, gamesPlayed: 12, averageScore: 34.2, rank: 1 },
+  { userId: 'u2', displayName: 'Sharp Sal', totalScore: 220, gamesPlayed: 4, averageScore: 55, rank: 2 },
+  { userId: 'u3', displayName: 'Steady Stu', totalScore: 180, gamesPlayed: 4, averageScore: 45, rank: 3 },
+  { userId: 'u4', displayName: 'Twice Tia', totalScore: 130, gamesPlayed: 2, averageScore: 65, rank: 4 },
+  { userId: 'u5', displayName: 'Middling Mo', totalScore: 120, gamesPlayed: 3, averageScore: 40, rank: 5 },
+];
+
+/** Awards as the club store lists them. */
+const AWARDS = [
+  { key: 'champion', label: 'Champion', winnerName: 'Grinder Gus', value: 410 },
+  { key: 'sharpestPalate', label: 'Sharpest Palate', winnerName: 'Twice Tia', value: 65 },
+  { key: 'steadyPalate', label: 'Steady Palate', winnerName: 'Steady Stu', value: 1.6 },
+  { key: 'mostImproved', label: 'Most Improved', winnerName: 'Middling Mo', value: 8, detail: '+8 pts avg improvement' },
+  { key: 'precisionKing', label: 'Precision King', winnerName: 'Sharp Sal', value: 14 },
+];
+
+const SEASON = { clubName: 'The Tuesday Cellar', season: { name: 'Season 3' }, leaderboard: STANDINGS, awards: AWARDS };
+
+/** The rows of the card's section headed `heading`, as [label, value]. */
+const rowsUnder = (card, heading) => card.sections.find((s) => s.heading === heading)?.rows.map((r) => [r.label, r.value]);
+
+test("the season card's top 3 are the three best average scores among players with 3 games or more", () => {
+  assert.deepEqual(rowsUnder(seasonCard(SEASON), 'Top palates'), [
+    ['1. Sharp Sal', '55 avg'],
+    ['2. Steady Stu', '45 avg'],
+    ['3. Middling Mo', '40 avg'],
+  ]);
+});
+
+test('players level on average score are listed by name', () => {
+  const level = [
+    { userId: 'z', displayName: 'Zed', totalScore: 150, gamesPlayed: 3, averageScore: 50 },
+    { userId: 'a', displayName: 'Abe', totalScore: 150, gamesPlayed: 3, averageScore: 50 },
+  ];
+  assert.deepEqual(rowsUnder(seasonCard({ ...SEASON, leaderboard: level }), 'Top palates').map(([label]) => label), ['1. Abe', '2. Zed']);
+});
+
+test('the season card names the Champion, Sharpest Palate and Steady Palate, and no other award', () => {
+  assert.deepEqual(rowsUnder(seasonCard(SEASON), 'Awards'), [
+    ['Champion', 'Grinder Gus'],
+    ['Sharpest Palate', 'Twice Tia'],
+    ['Steady Palate', 'Steady Stu'],
+  ]);
+});
+
+test('the season card is headed by its club and season, and signs off with the responsible-tasting footer', () => {
+  const texts = textsOn(seasonCard(SEASON));
+  assert.deepEqual(texts.slice(0, 2), ['Season 3', 'The Tuesday Cellar']);
+  assert.deepEqual(texts.slice(-1), ['playcincin.com · Taste responsibly · Sip or spit · 18+']);
+});
+
+test('the season card shows no game counts or point totals, not even the Champion’s', () => {
+  const texts = textsOn(seasonCard(SEASON)).join(' | ');
+  for (const entry of STANDINGS) {
+    assert.ok(!texts.includes(String(entry.totalScore)), `${entry.displayName}'s ${entry.totalScore} points reach the card: ${texts}`);
+  }
+  assert.doesNotMatch(texts, /\bgames?\b|\bpoints?\b|\bpts\b|\bdrinks?\b|\bpours?\b/i);
+});
+
+test('the season card fits its 1080×1920 canvas, with no line over another and its footer clear of its content', () => {
+  assertFits(seasonCard(SEASON));
+});
+
+test('a season with nobody on 3 games says what ranks a player', () => {
+  const early = STANDINGS.map((entry) => ({ ...entry, gamesPlayed: 2 }));
+  assert.deepEqual(rowsUnder(seasonCard({ ...SEASON, leaderboard: early }), 'Top palates'), [['Not ranked yet', '3 games needed']]);
+});
+
+test('a season with no name is headed "Season"', () => {
+  assert.equal(textsOn(seasonCard({ ...SEASON, season: { name: null } }))[0], 'Season');
+});
+
+test('a season with one player on 3 games ranks just them', () => {
+  const one = STANDINGS.map((entry) => ({ ...entry, gamesPlayed: entry.userId === 'u3' ? 3 : 2 }));
+  assert.deepEqual(rowsUnder(seasonCard({ ...SEASON, leaderboard: one }), 'Top palates'), [['1. Steady Stu', '45 avg']]);
+});
+
+test("a season's share names its Champion, without their points", () => {
+  assert.equal(seasonShareText(SEASON), '🏆 Grinder Gus is The Tuesday Cellar’s Season 3 Champion! Play your palate on CinCin.');
+});
+
+test('a season with no Champion still shares its results', () => {
+  assert.equal(seasonShareText({ ...SEASON, awards: [] }), '🏆 The Tuesday Cellar’s Season 3 results are in! Play your palate on CinCin.');
 });

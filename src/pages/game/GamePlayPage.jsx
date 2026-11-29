@@ -51,6 +51,7 @@ export default function GamePlayPage() {
   const [endGameFailed, setEndGameFailed] = useState(false);
   // While the host's end is in flight: End Game waits, so a second tap sends no second end
   const [endingGame, setEndingGame] = useState(false);
+  const endInFlight = useRef(false); // read at once, where endingGame waits for a render
   const inputRef = useRef(null);
 
   useEffect(() => { loadTaxonomy(); }, [loadTaxonomy]);
@@ -111,10 +112,13 @@ export default function GamePlayPage() {
   };
 
   const handleEndGame = async () => {
+    if (endInFlight.current) return;
+    endInFlight.current = true;
     // A failure from the last try goes, so a new one is shown (and announced) afresh
     setEndGameFailed(false);
     setEndingGame(true);
     const result = await endGame();
+    endInFlight.current = false;
     setEndingGame(false);
     if (!result.success) setEndGameFailed(true);
   };
@@ -178,7 +182,10 @@ export default function GamePlayPage() {
           )}
           <div className="flex gap-3">
             <Button variant="outline" className="flex-1" onClick={closeEndGame}>Cancel</Button>
-            <Button variant="primary" className="flex-1 !bg-cin-red" onClick={handleEndGame} disabled={endingGame}>
+            {/* aria-disabled, not disabled, while the end is pending: a disabled button would drop
+                focus out of the dialog, and Tab would then walk on to the guess behind it */}
+            <Button variant="primary" className="flex-1 !bg-cin-red aria-disabled:opacity-40 aria-disabled:cursor-not-allowed"
+              onClick={handleEndGame} aria-disabled={endingGame}>
               {endingGame ? 'Ending…' : 'End Game'}
             </Button>
           </div>

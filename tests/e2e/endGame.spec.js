@@ -156,3 +156,58 @@ test('a game ended elsewhere before the host taps End Game takes them to the res
 
   await expect(page).toHaveURL(new RegExp(`/game/results/${game.id}`));
 });
+
+/** Tab and Shift+Tab several times each: focus stays inside `dialog` after every press. */
+async function expectTabToStayIn(page, dialog) {
+  for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key);
+    await expect(dialog.locator(':focus')).toHaveCount(1);
+  }
+}
+
+/** Count the guesses the page sends from now on. */
+function countGuesses(page) {
+  const guesses = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && /\/api\/games\/[^/]+\/guess$/.test(request.url())) guesses.push(request);
+  });
+  return guesses;
+}
+
+test('while its end is pending, the end-game dialog keeps focus, and nothing typed reaches the guess behind it', async ({ browser }) => {
+  let held;
+  const { page } = await hostAtTurn(browser, async (p) => { held = holdEnds(p); });
+  const guesses = countGuesses(page);
+  const { dialog, end } = await openEndGame(page);
+
+  await end.press('Enter');
+
+  await expect.poll(() => held.length).toBe(1);
+  const pending = dialog.getByRole('button', { name: 'Ending…' });
+  await expect(pending).toBeFocused();
+  await expectTabToStayIn(page, dialog);
+  await page.keyboard.type('cherry');
+  await page.keyboard.press('Enter');
+  await expect(page.getByPlaceholder('Type a tasting note...')).toHaveValue('');
+  expect(held.length).toBe(1);
+  expect(guesses).toHaveLength(0);
+});
+
+test('after a failed end, focus is back on End Game and stays inside the end-game dialog', async ({ browser }) => {
+  let held;
+  const { page } = await hostAtTurn(browser, async (p) => { held = holdEnds(p); });
+  const guesses = countGuesses(page);
+  const { dialog, end } = await openEndGame(page);
+  await end.press('Enter');
+  await expect.poll(() => held.length).toBe(1);
+
+  await held[0].route.fulfill({ status: 500, json: { error: 'Internal server error' } });
+  held[0].release();
+
+  await expect(dialog.getByRole('alert')).toHaveText(FAILED);
+  await expect(end).toBeFocused();
+  await expectTabToStayIn(page, dialog);
+  await page.keyboard.type('cherry');
+  await expect(page.getByPlaceholder('Type a tasting note...')).toHaveValue('');
+  expect(guesses).toHaveLength(0);
+});

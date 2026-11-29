@@ -59,7 +59,11 @@ const INDEX = /\[[^\][]*\]|\.\d+/g;
  * The ways one key is read: whole, without its indexes, and as each name in it, so the names of
  * an index or a path count too (name[first], user[name], user.email).
  */
-const keyReadings = (key) => (/^[\w-]+$/.test(key) ? [key] : [key.replace(INDEX, ''), ...(key.match(/[\w-]+/g) ?? [])]);
+const keyReadings = (written) => {
+  if (/^[\w-]+$/.test(written)) return [written];
+  const key = written.replace(/%5B/gi, '[').replace(/%5D/gi, ']');
+  return [key.replace(INDEX, ''), ...(key.match(/[\w-]+/g) ?? [])];
+};
 const classifyKey = (key) => classifyReadings(keyReadings(key));
 
 // Each pattern starts a match only where its text can start (after a character that couldn't be
@@ -77,9 +81,9 @@ const JWT = /(?<![\w-])(?=([\w-]*?)\beyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
 // one word or as up to five apart ("Phone number", "Password (old)", "Name of guest"), and what
-// separates it from its value (=, :, =>, -> or the word is, was or on), with any quotes or
-// backticks, escaped or not; or, after a key of a number, the space before a number (captured). A
-// word holds a letter, so is no part of a number, and can have a path or indexes after its name
+// separates it from its value (=, :, =>, ->, %3D, %3A, or the word is, was or on), with any
+// quotes or backticks, escaped or not; or, after a key of a number, the space before a number
+// (captured). A word holds a letter, so is no part of a number, and can have a path or indexes after its name
 // (user.name, names[1], names.1, name[first]), digits and a dot before it (2.phone), or a closing
 // square bracket after it, as a word in square brackets has ([password], and what scrubbing put in
 // place of a value, as in "Password for [email]:", is read from its name). After the first, a word
@@ -88,16 +92,18 @@ const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // guests.[0].name) is read from its last name, and "Retrying...token=" as "token", but the "name"
 // of "user.name" is no key of its own. The separator can be on the line after its key, and its
 // value starts on the separator's line.
-const KEY_WORD = String.raw`(?:\d+\.)?[\d-]*[A-Za-z_][\w-]*(?:\.[\w-]+|\[["']?[\w.-]*["']?\])*\]?`;
 // Any space but a line break
 const SPACE = String.raw`[^\S\r\n]`;
+// An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D, as in a URL
+const KEY_INDEX = String.raw`(?:\[|%5[Bb])${SPACE}*(?:"[^"\r\n\]]*"|'[^'\r\n\]]*'|[\w.-]*)${SPACE}*(?:\]|%5[Dd])`;
+const KEY_WORD = String.raw`(?:\d+\.)?[\d-]*[A-Za-z_][\w-]*(?:\.[\w-]+|${KEY_INDEX})*\]?`;
 // A quote, a backtick or either escaped once or more (JSON written in a string: {\"name\":\"Jane\"})
 const QUOTE = String.raw`(?:\\*["'\`])?`;
 // The words that separate a key from its value as a separator does ("password was hunter2")
 const WORD_SEPARATOR = String.raw`(?:[Ii][Ss]|[Ww][Aa][Ss]|[Oo][Nn])`;
 const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)`;
 const KEY = new RegExp(
-  String.raw`(?<![\w-]|[\w-]\.)(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4})(?:${QUOTE}\s*(?:=>|->|[=:])${SPACE}*${QUOTE}|${SPACE}+${WORD_SEPARATOR}${SPACE}+|(\.?${SPACE}+)(?=[#(]?\+?\d|\[phone\]))`,
+  String.raw`(?<![\w-]|[\w-]\.)(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4})(?:${QUOTE}\s*(?:=>|->|[=:]|%3[AaDd])${SPACE}*${QUOTE}|${SPACE}+${WORD_SEPARATOR}${SPACE}+|(\.?${SPACE}+)(?=[#(]?\+?\d|\[phone\]))`,
   'g',
 );
 // The rest of a line, and the break after it
@@ -127,7 +133,9 @@ const NOT_A_KEY = classifyReadings([]);
  */
 function classifyWrittenKey(written) {
   if (/^[\w-]+$/.test(written)) return classifyKey(written); // one word, as most keys are
-  const words = written.split(/[^\S\r\n]+/);
+  // Spaces in an index part no words
+  const words = written.replace(/%5B/gi, '[').replace(/%5D/gi, ']')
+    .replace(/\[[^\][]*\]/g, (index) => index.replace(/\s+/g, '')).split(/[^\S\r\n]+/);
   if (words.length === 1) return classifyKey(written);
   const names = words.map((word) => word.match(/[\w-]+/)?.[0] ?? '');
   const isEnding = (i) => KEY_ENDINGS.has(names[i].toLowerCase());

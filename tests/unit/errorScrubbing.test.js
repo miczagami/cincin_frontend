@@ -491,9 +491,25 @@ for (const [text, expected] of [
   ['Join failed: user[name]=Jane Citizen', 'Join failed: user[name]=[Filtered]'],
   ['Join failed: user.name.first=Jane', 'Join failed: user.name.first=[Filtered]'],
   ['Join failed: Player names[0]: Jane Citizen', 'Join failed: Player names[0]: [Filtered]'],
+  // An index with spaces in it, or a name of words in quotes
+  ['Join failed: names[ 1 ]=Bob Smith', 'Join failed: names[ 1 ]=[Filtered]'],
+  ["Join failed: user['first name']=Jane", "Join failed: user['first name']=[Filtered]"],
+  ['Join failed: user["first name"]: Jane', 'Join failed: user["first name"]: [Filtered]'],
+  // Brackets and separators written as in a URL (%5B, %5D, %3D, %3A), in either case
+  ['Join failed: guestPlayerNames%5B%5D=Jane%20Citizen', 'Join failed: guestPlayerNames%5B%5D=[Filtered]'],
+  ['Join failed: guestPlayerNames%5b0%5d=Jane%20Citizen', 'Join failed: guestPlayerNames%5b0%5d=[Filtered]'],
+  ['SMS failed: user%5Bphone%5D=0412345678', 'SMS failed: user%5Bphone%5D=[Filtered]'],
+  ['Join failed: name%3DJane%20Citizen', 'Join failed: name%3D[Filtered]'],
+  ['Join failed: name%3aJane%20Citizen', 'Join failed: name%3a[Filtered]'],
+  ['Join failed: name%3dJane%20Citizen', 'Join failed: name%3d[Filtered]'],
+  ['Join failed: names%5B 1 %5D=Bob Smith', 'Join failed: names%5B 1 %5D=[Filtered]'],
+  ['Upload failed: fileNames%5B 0 %5D=a.txt', 'Upload failed: fileNames%5B 0 %5D=a.txt'],
+  ['Login failed: password%3Dhunter2', 'Login failed: password%3D[Filtered]'],
   // A key named with no value after it is no key
   ['Validation failed: guestPlayerNames.1 must be shorter than 40 characters', 'Validation failed: guestPlayerNames.1 must be shorter than 40 characters'],
   ['Upload failed: fileNames[0]=a.txt', 'Upload failed: fileNames[0]=a.txt'],
+  ['Upload failed: fileNames[ 0 ]=a.txt', 'Upload failed: fileNames[ 0 ]=a.txt'],
+  ['Upload failed: fileNames%5B0%5D=a.txt', 'Upload failed: fileNames%5B0%5D=a.txt'],
 ]) {
   test(`"${text}" is filtered by the key its index or path is on`, () => {
     assert.equal(scrubbed(text), expected);
@@ -523,6 +539,13 @@ for (const [text, expected] of [
 
 test('an object key of words apart is read as the words joined', () => {
   assert.deepEqual(scrubEvent({ extra: { 'Pass word': 'hunter2' } }).extra, { 'Pass word': '[Filtered]' });
+});
+
+test('an object key with an index written as in a URL is read as one in brackets', () => {
+  assert.deepEqual(
+    scrubEvent({ extra: { 'guestPlayerNames%5B0%5D': 'Jane', 'user%5bname%5d': 'Jane', 'fileNames%5B0%5D': 'a.txt' } }).extra,
+    { 'guestPlayerNames%5B0%5D': '[Filtered]', 'user%5bname%5d': '[Filtered]', 'fileNames%5B0%5D': 'a.txt' },
+  );
 });
 
 test('an object key with an index or a path is read as its name and what the index or path names', () => {
@@ -906,6 +929,11 @@ test('scrubbing takes time in proportion to the text: twice as much text that de
       'many words in brackets': long('[a]'),
       'many brackets, each before a word': long('[a'),
       'many words in backticks': long('`a` '),
+      'a key of many indexes written as in a URL, each opened one way and closed the other': `names${long('[1%5D')}=a`,
+      'a key of many indexes with spaces in them': `names${long('[ 1 ]')}=a`,
+      'a key of many indexes of quoted words': `names${long("['a b']")}=a`,
+      'a key of many brackets written as in a URL that never close': `name${long('%5B')}`,
+      'many separators written as in a URL': long('a%3D'),
       'many keys, each with a word separating it from its value': long('name is a, '),
       'many words in brackets, each cut off': long('a (b c d '),
     };

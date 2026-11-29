@@ -14,6 +14,7 @@
 
 import axios from 'axios';
 import { API_BASE_URL } from './apiBaseUrl';
+import { clearPlayerCaches } from './workerCaches';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -50,6 +51,14 @@ function refreshSession() {
   return refreshInFlight;
 }
 
+// The server won't renew the session: it ends as a logout does (authStore.logout), taking the
+// player's tokens and the worker's cached API responses with it, then goes to sign-in
+async function endExpiredSession() {
+  clearAuth();
+  try { await clearPlayerCaches(); } catch {}
+  window.location.href = '/auth';
+}
+
 // 401s from these mean bad credentials, not an expired session
 const CREDENTIAL_ENDPOINTS = /^\/auth\/(login|signup|social|refresh|change-password|password-reset|verify-email)/;
 
@@ -64,9 +73,7 @@ api.interceptors.response.use(
         original.headers.Authorization = `Bearer ${accessToken}`;
         return api(original);
       } catch {
-        sessionStorage.removeItem('cin_access_token');
-        sessionStorage.removeItem('cin_refresh_token');
-        window.location.href = '/auth';
+        await endExpiredSession();
         return Promise.reject(err);
       }
     }

@@ -74,27 +74,23 @@ test("a refresh that fails without the server refusing it (a 502 mid-deploy) kee
   const theirs = ['/api/users/me', '/api/clubs'];
   await fetchAndCache(page, theirs);
   const settings = await openProfile(page);
-  let answered;
-  const refreshAnswered = new Promise((resolve) => { answered = resolve; });
-  await page.context().route('**/api/auth/refresh', async (route) => {
-    await route.fulfill({ status: 502, body: 'Bad Gateway' });
-    answered();
-  });
+  await page.context().route('**/api/auth/refresh', (route) => route.fulfill({ status: 502, body: 'Bad Gateway' }));
+  // Each answer to a refresh, as the app received it
+  const refreshes = [];
+  page.on('response', (response) => { if (new URL(response.url()).pathname === '/api/auth/refresh') refreshes.push(response.status()); });
 
   await expireAccessToken(page);
   await settings.click();
-  await refreshAnswered;
+  await expect.poll(() => refreshes).toEqual([502]);
   // Once the server is back, the app's next call (/users/me, as it starts) renews the session:
   // it can only if the 502 left the session in place
   await page.context().unrouteAll({ behavior: 'ignoreErrors' });
-  const refreshes = [];
-  page.on('response', (response) => { if (new URL(response.url()).pathname === '/api/auth/refresh') refreshes.push(response.status()); });
   // Had the 502 ended the session, the app's own trip to sign-in would cut this reload off: the URL
   // check below is what reports that
   await page.reload().catch(() => {});
 
   await expect(page).toHaveURL(/\/settings$/);
-  await expect.poll(() => refreshes).toEqual([200]);
+  await expect.poll(() => refreshes).toEqual([502, 200]);
   await expect(page.getByRole('button', { name: 'Log Out' })).toBeVisible();
   // Settings doesn't fetch /api/clubs: it is served from what was cached before the 502
   expect(await servedOffline(page, theirs)).toEqual(theirs);

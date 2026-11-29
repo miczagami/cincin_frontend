@@ -5,6 +5,18 @@
 import { test, expect } from '@playwright/test';
 import { signIn, signUp, toast } from './helpers';
 
+/** A newly signed-up player, on Settings: one whose account a test may delete. */
+async function newPlayerOnSettings(page, name) {
+  await signUp(page, { name, email: `${name.replace(/\W/g, '').toLowerCase()}${Date.now()}@test.com` });
+  await page.goto('/settings');
+}
+
+/** Ask to delete the account, and return the confirmation's Delete button. */
+async function askToDelete(page) {
+  await page.getByText('Delete account', { exact: true }).click();
+  return page.getByRole('button', { name: 'Delete', exact: true });
+}
+
 test('a toast on a full-screen screen shows, once', async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
   await page.goto('/settings');
@@ -39,14 +51,18 @@ test('logging out once the access token has expired still ends the session on th
   const page = await signIn(browser, 'host@test.com');
   await page.goto('/settings');
   // The access token expires just as the player logs out: the first logout gets the server's
-  // answer to an expired token. Kept: the refresh token the device holds as each logout goes.
-  let refreshToken;
+  // answer to an expired token
   let logouts = 0;
   await page.route('**/api/auth/logout', async (route) => {
-    refreshToken = await page.evaluate(() => sessionStorage.getItem('cin_refresh_token'));
     logouts += 1;
     if (logouts === 1) await route.fulfill({ status: 401, json: { error: 'Token expired' } });
     else await route.continue();
+  });
+  // The session's newest refresh token: each renewal replaces it (and spends the one before, which
+  // the server would refuse whatever logout did)
+  let refreshToken = await page.evaluate(() => sessionStorage.getItem('cin_refresh_token'));
+  page.on('response', async (response) => {
+    if (new URL(response.url()).pathname === '/api/auth/refresh' && response.ok()) ({ refreshToken } = await response.json());
   });
 
   await page.getByRole('button', { name: 'Log Out' }).click();
@@ -85,24 +101,21 @@ test('while the server is logging the player out, Log Out shows it is working an
 });
 
 test('deleting the account from Settings says so on the sign-in screen', async ({ page }) => {
-  await signUp(page, { name: 'Leaving User', email: `leaving${Date.now()}@test.com` });
-  await page.goto('/settings');
+  await newPlayerOnSettings(page, 'Leaving User');
   // A server slow to log the player out: the app must wait for it before going to sign-in
   await page.route('**/api/auth/logout', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1500));
     await route.continue();
   });
 
-  await page.getByText('Delete account', { exact: true }).click();
-  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await (await askToDelete(page)).click();
 
   await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
   await expect(toast(page, 'Account deleted.')).toHaveCount(1);
 });
 
 test('a second tap on Delete while the account is being deleted sends no second delete', async ({ page }) => {
-  await signUp(page, { name: 'Twice User', email: `twice${Date.now()}@test.com` });
-  await page.goto('/settings');
+  await newPlayerOnSettings(page, 'Twice User');
   const deletes = [];
   await page.route('**/api/users/me', async (route) => {
     if (route.request().method() !== 'DELETE') return route.continue();
@@ -111,8 +124,7 @@ test('a second tap on Delete while the account is being deleted sends no second 
     await route.continue();
   });
 
-  await page.getByText('Delete account', { exact: true }).click();
-  const confirm = page.getByRole('button', { name: 'Delete', exact: true });
+  const confirm = await askToDelete(page);
   await confirm.click();
   await confirm.click({ force: true, timeout: 1000 }).catch(() => {});
 
@@ -122,8 +134,7 @@ test('a second tap on Delete while the account is being deleted sends no second 
 });
 
 test('after a delete that fails, the player can tap Delete again', async ({ page }) => {
-  await signUp(page, { name: 'Retry User', email: `retry${Date.now()}@test.com` });
-  await page.goto('/settings');
+  await newPlayerOnSettings(page, 'Retry User');
   let deletes = 0;
   await page.route('**/api/users/me', async (route) => {
     if (route.request().method() !== 'DELETE') return route.continue();
@@ -132,8 +143,7 @@ test('after a delete that fails, the player can tap Delete again', async ({ page
     else await route.continue();
   });
 
-  await page.getByText('Delete account', { exact: true }).click();
-  const confirm = page.getByRole('button', { name: 'Delete', exact: true });
+  const confirm = await askToDelete(page);
   await confirm.click();
   await expect(toast(page, 'Failed to delete account.')).toHaveCount(1);
   await confirm.click();

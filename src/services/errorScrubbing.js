@@ -1,7 +1,9 @@
 /**
  * Takes players' personal data out of an error event before it leaves the browser: emails, names,
  * dates of birth, tokens and payment details. Sentry's server-side scrubbers run as well, as a
- * backstop (research/error-monitoring.md, "Setup steps").
+ * backstop: the organisation's Data Scrubber, with its default scrubbers, IP storage off and the
+ * app's sensitive field names added ("Setup steps" in research/error-monitoring.md, on the
+ * claude/sharp-gauss-5tdzpq branch).
  *
  * Fields are judged by their key (a `displayName` or `cardNumber` goes, whatever it holds), and
  * free text by its shape (an email, a JWT, a date, a card number). A name in free text with no key

@@ -785,6 +785,71 @@ for (const text of [
   });
 }
 
+// Each case frontend QA found kept in its ninth round, as it is scrubbed now. R013 keeps its second
+// line: an unindented line after a value that doesn't end with a comma or an opening bracket is
+// no part of it.
+for (const [id, text, expected] of [
+  ['R011', 'names:\n\n  - Jane Citizen\n  - Bob Smith', 'names:[Filtered]'],
+  ['R013', 'names=Jane Citizen\nBob Smith', 'names=[Filtered]\nBob Smith'],
+  ['R014', 'password:\nhunter2', 'password:[Filtered]'],
+  ['R021', 'names: - Jane\n - Bob', 'names: [Filtered]'],
+  ['R105', 'names[ 1 ]=Bob Smith', 'names[ 1 ]=[Filtered]'],
+  ['R108', "user['first name']=Jane", "user['first name']=[Filtered]"],
+  ['R110', 'guestPlayerNames%5B%5D=Jane%20Citizen', 'guestPlayerNames%5B%5D=[Filtered]'],
+  ['R111', 'name%3DJane%20Citizen', 'name%3D[Filtered]'],
+  ['R123', 'phone0412345678', 'phone[Filtered]'],
+  ['R124', 'my phone is 0412 345 678', 'my phone is [Filtered]'],
+  ['R126', 'Phone number is 0412 345 678', 'Phone number is [Filtered]'],
+  ['R127', 'pin was 1234', 'pin was [Filtered]'],
+  ['R128', 'password was hunter2', 'password was [Filtered]'],
+  ['R129', 'Call guest on 0412 345 678', 'Call guest on [phone]'],
+  ['R130', 'password was: hunter2', 'password was: [Filtered]'],
+  ['R131', 'Your password is: hunter2', 'Your password is: [Filtered]'],
+  ['R132', 'Password for jane@x.com: hunter2', 'Password for [email]: [Filtered]'],
+  ['R133', 'Password (old): hunter2', 'Password (old): [Filtered]'],
+  ['R134', 'Phone (mobile): 0412 345 678', 'Phone (mobile): [Filtered]'],
+  ['R135', 'Name (as on card): Jane Citizen', 'Name (as on card): [Filtered]'],
+  ['R136', 'Card holder: Jane Citizen', 'Card holder: [Filtered]'],
+  ['R137', 'Account holder: Jane Citizen', 'Account holder: [Filtered]'],
+  ['R138', 'Account owner: Jane Citizen', 'Account owner: [Filtered]'],
+  ['R139', 'Name of guest: Jane Citizen', 'Name of guest: [Filtered]'],
+  ['R140', 'name entered: Jane Citizen', 'name entered: [Filtered]'],
+  ['R141', 'Guest name entered: Jane Citizen', 'Guest name entered: [Filtered]'],
+  ['R142', 'Error in name field: Jane Citizen', 'Error in name field: [Filtered]'],
+  ['R143', 'Invalid phone format: 0412 345 678', 'Invalid phone format: [Filtered]'],
+  ['R144', 'Phone number invalid: 0412 345 678', 'Phone number invalid: [Filtered]'],
+  ['R145', 'Name too long: Jane Citizen', 'Name too long: [Filtered]'],
+  ['R146', 'Guest name already taken: Jane Citizen', 'Guest name already taken: [Filtered]'],
+  ['R147', 'Name already in use: Jane Citizen', 'Name already in use: [Filtered]'],
+  ['R148', 'Username taken: janecitizen', 'Username taken: [Filtered]'],
+  ['R149', 'Password attempt: hunter2', 'Password attempt: [Filtered]'],
+  ['R154', 'Name given: Jane Citizen', 'Name given: [Filtered]'],
+  ['R155', 'Token value: abc123', 'Token value: [Filtered]'],
+  ['R156', 'Phone verified: 0412 345 678', 'Phone verified: [Filtered]'],
+  ['R159', '{\\\"password\\\":\\\"hunter2\\\"}', '{\\\"password\\\":\\\"[Filtered]'],
+  ['R160', '{\\\"guestName\\\":\\\"Jane Citizen\\\",\\\"game\\\":\\\"g-42\\\"}', '{\\\"guestName\\\":\\\"[Filtered]'],
+  ['R161', '\"body\":\"{\\\"guestName\\\":\\\"Jane Citizen\\\"}\"', '\"body\":\"{\\\"guestName\\\":\\\"[Filtered]'],
+  ['R183', 'password=\nhunter2', 'password=[Filtered]'],
+  ['R184', '\"password\":\n\"hunter2\"', '\"password\":[Filtered]'],
+  ['R185', 'token:\r\nabc123def', 'token:[Filtered]'],
+  ['R186', 'name:\nJane Citizen', 'name:[Filtered]'],
+  ['R187', 'Phone number:\n0412 345 678', 'Phone number:[Filtered]'],
+  ['R188', 'password:\n\nhunter2', 'password:[Filtered]'],
+  ['R189', 'password: \nhunter2', 'password: [Filtered]'],
+  ['R190', 'Login failed. password:\nhunter2\nretry', 'Login failed. password:[Filtered]\nretry'],
+  ['R191', 'names:\n\n  - Jane Citizen', 'names:[Filtered]'],
+  ['R192', 'address:\n\n  street: 1 Main St', 'address:[Filtered]'],
+  ['R193', 'password:\n\n  hunter2', 'password:[Filtered]'],
+  ['R195', 'names:\n  - Jane Citizen\n\n  - Bob Smith', 'names:[Filtered]'],
+  ['R196', 'names:\r\n\r\n  - Jane Citizen', 'names:[Filtered]'],
+  ['R197', 'address: 1 Main St\n  Sydney NSW 2000', 'address: [Filtered]'],
+  ['R198', 'names: Jane Citizen\n  Bob Smith', 'names: [Filtered]'],
+]) {
+  test(`${id} (${JSON.stringify(text)}) is scrubbed`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
 test('addresses joined into one run are filtered whole, the last as well as the first', () => {
   for (const joiner of ['+', '-', '_', '%', '.']) {
     assert.equal(scrubbed(`Invite failed for jane@x.com${joiner}bob@y.com today`), 'Invite failed for [email] today', joiner);

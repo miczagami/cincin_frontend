@@ -16,8 +16,12 @@ import axios from 'axios';
 import { API_BASE_URL } from './apiBaseUrl';
 import { clearPlayerCaches } from './workerCaches';
 
-// How long any call to the API, the session refresh included, waits for an answer
+// How long a call to the API waits for an answer, and for a renewal of the session it needs
 export const API_TIMEOUT_MS = 15000;
+// How long the renewal itself may take: longer than any call waits for it, since a renewal the
+// server has made replaces the refresh token this device holds, and losing it ends the session.
+// Still bounded, so one that never answers can't hold up every later one.
+const RENEWAL_TIMEOUT_MS = 60000;
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -57,7 +61,8 @@ function refreshSession() {
       if (!refreshToken) throw new SessionRefused('No refresh token', refreshToken);
       const { data } = await axios.post(
         `${API_BASE_URL}/auth/refresh`,
-        { refreshToken }
+        { refreshToken },
+        { timeout: RENEWAL_TIMEOUT_MS }
       ).catch((err) => {
         throw err.response?.status === 401 ? new SessionRefused(err.message, refreshToken) : err;
       });
@@ -105,7 +110,12 @@ api.interceptors.response.use(
     if (err.response?.status === 401 && !original._retry && !CREDENTIAL_ENDPOINTS.test(original.url || '')) {
       original._retry = true;
       try {
-        const { accessToken, onDevice } = await refreshSession();
+        // A call waits the usual time for the renewal. The logout waits for it to the end, so that
+        // it can still end the renewed session on the server (Log Out itself doesn't wait for it)
+        const { accessToken, onDevice } = await (LOGOUT.test(original.url || '') ? refreshSession() : Promise.race([
+          refreshSession(),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('Session renewal is taking too long')), API_TIMEOUT_MS)),
+        ]));
         // The session ended on this device while the call waited: it isn't made again, except for
         // the logout, which ends the renewed session on the server
         if (!onDevice && !LOGOUT.test(original.url || '')) return Promise.reject(err);

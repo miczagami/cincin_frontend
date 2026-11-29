@@ -40,13 +40,12 @@ test('a renewal that answers after Log Out has finished leaves no tokens on the 
   await page.goto('/settings');
   // The access token has expired; the renewal it needs answers only once Log Out has given up on it
   let logouts = 0;
-  let retried;
-  const logoutRetried = new Promise((resolve) => { retried = resolve; });
+  let retriedLogouts = 0;
   await page.route('**/api/auth/logout', async (route) => {
     logouts += 1;
     if (logouts === 1) return route.fulfill({ status: 401, json: { error: 'Token expired' } });
     await route.continue();
-    retried();
+    retriedLogouts += 1;
   });
   await page.route('**/api/auth/refresh', async (route) => {
     const response = await route.fetch();
@@ -57,7 +56,7 @@ test('a renewal that answers after Log Out has finished leaves no tokens on the 
   await page.getByRole('button', { name: 'Log Out' }).click();
   await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible({ timeout: 17_000 });
   // The late renewal is handled before the logout it was for goes out again
-  await logoutRetried;
+  await expect.poll(() => retriedLogouts, { timeout: 15_000 }).toBe(1);
 
   expect(await deviceTokens(page)).toEqual([null, null]);
 });
@@ -141,4 +140,44 @@ test("a renewal refused once the next player has signed in on this tab doesn't s
   expect(await waiting).toBe('turned away');
   await expect(page).not.toHaveURL(/\/auth/);
   expect((await deviceTokens(page))[1]).not.toBeNull();
+});
+
+test('a call waiting on a renewal that never answers gives up in the usual time, and the player stays signed in', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await page.goto('/settings');
+  await page.route('**/api/auth/refresh', () => {});
+  await expireAccessToken(page);
+
+  const outcome = await page.evaluate(async () => {
+    const { default: api } = await import('/src/services/api.js');
+    const started = Date.now();
+    const result = await Promise.race([
+      api.get('/users/me').then(() => 'answered', () => 'gave up'),
+      new Promise((resolve) => setTimeout(() => resolve('still waiting'), 20_000)),
+    ]);
+    return { result, seconds: (Date.now() - started) / 1000 };
+  });
+
+  expect(outcome.result).toBe('gave up');
+  expect(outcome.seconds).toBeLessThan(17);
+  await expect(page).toHaveURL(/\/settings$/);
+  expect((await deviceTokens(page))[1]).not.toBeNull();
+});
+
+test('once a renewal that never answers is cut off, the next call renews the session', async ({ browser }) => {
+  test.setTimeout(150_000);
+  const page = await signIn(browser, 'host@test.com');
+  const settings = await openProfile(page);
+  // The first renewal's connection is dropped without a word; later ones reach the server
+  await page.route('**/api/auth/refresh', () => {}, { times: 1 });
+  const cutOff = [];
+  page.on('requestfailed', (request) => { if (new URL(request.url()).pathname === '/api/auth/refresh') cutOff.push(request.url()); });
+
+  await expireAccessToken(page);
+  await settings.click();
+  await expect.poll(() => cutOff.length, { timeout: 75_000 }).toBe(1);
+  await page.goBack();
+
+  await expect(page.getByRole('button', { name: 'Edit Profile' })).toBeVisible();
+  await expect(page).toHaveURL(/\/profile$/);
 });

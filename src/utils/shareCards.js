@@ -121,8 +121,8 @@ const CARD_AWARDS = ['Champion', 'Sharpest Palate', 'Steady Palate'];
 export function seasonHeading(season) {
   const numbered = season.number ? `Season ${season.number}` : null;
   if (!season.name) return numbered || 'Season';
-  // A name that already reads "Season <a number>" keeps it, and isn't given a second number
-  if (!numbered || /\bseason\s*\d/i.test(season.name)) return season.name;
+  // A name that is just "Season <a number>" keeps it, and isn't given a second number
+  if (!numbered || /^\s*season\s*\d+\s*$/i.test(season.name)) return season.name;
   return `${season.name} · ${numbered}`;
 }
 

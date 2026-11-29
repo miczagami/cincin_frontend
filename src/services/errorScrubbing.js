@@ -13,78 +13,37 @@
 
 const FILTERED = '[Filtered]';
 
-// Keys whose values are personal or secret, compared lower-case with -, _ and spaces removed. A
-// key of two words is written with its space, as it is in text ("card number"), and compared
-// without it.
-const SENSITIVE_KEYS = [
-  '^name$', 'firstname', 'lastname', 'fullname', 'displayname', 'givenname', 'familyname', 'surname', 'nickname', 'username',
-  // Any key of names (guestPlayerNames, memberNames), but for those of the things the app names
-  '(?<!bottle|file|model|event)names$',
-  '^dob', 'dateofbirth', 'birth', 'birth date', 'phone', 'phone number', '^cell$', '^cell no$', '^cell number$', '^tel$',
-  '^tel no$', '^tel number$', 'address',
-  '^card', 'card number', 'ccnum', '^pan$', 'cvc', 'cvv', 'expiry', 'iban', 'account number', 'bankaccount', 'bsb',
-  'sort code', 'routing number',
-  'passw', 'pwd', 'passcode', 'secret',
-  'e?mail', 'token', 'authoriz', 'cookie', 'session', 'signature', 'api key',
+// A key is sensitive when, lower-case with -, _ and spaces removed, it holds one of these words
+// anywhere (userDob, homeTel, profileNames), ends with "code" or "key" (securityCode, accessKey),
+// or is "pan", but for the keys of NOT_SENSITIVE. Many keys that are no one's data hold one of
+// the words as well (a "shipping" holds "pin"), and are filtered too: a value filtered for nothing
+// costs less than one sent.
+const SENSITIVE_WORDS = [
+  'name', 'dob', 'birth', 'phone', 'mobile', 'cell', 'tel', 'address', 'mail',
+  'card', 'ccnum', 'cvc', 'cvv', 'expiry', 'iban', 'bsb', 'account', 'acct', 'routing',
+  'passw', 'pwd', 'passphrase', 'secret', 'pin', 'otp', 'token', 'auth', 'cookie', 'session', 'signature', 'credential',
 ];
-const SENSITIVE_KEY = new RegExp(SENSITIVE_KEYS.map((key) => key.replace(/ /g, '')).join('|'));
-// Keys of tokens, whose values are one word: in a link, one is followed by the link's next parameter
-const TOKEN_KEY = /token|authoriz|cookie|session|signature|secret|apikey|otp/;
-
-// Families of keys matched by whole words, as a short word is part of many that aren't keys (a
-// "spin", a "pinot"). A key is in a family when its last words are one of the family's forms
-// ("userPin" ends in "pin", "pin_no" is "pin no"), or when, run together in lower case, it is a
-// form or one of the family's other spellings ("pinnumber", "userpin").
-const wordFamilies = (families) => families.map(({ forms, spellings = [] }) => {
-  const words = forms.map((form) => form.split(' '));
-  return {
-    forms: words,
-    spellings: new Set([...forms.map((form) => form.replace(/ /g, '')), ...spellings]),
-    // The forms' first words, one of which each form and spelling holds: a key with none is no key
-    // of the family, which most keys aren't, so is told quickly
-    mentioned: new RegExp([...new Set(words.map(([first]) => first))].join('|')),
-  };
-});
-const FAMILIES = wordFamilies([
-  { forms: ['pin', 'pin code', 'pin no', 'pin number'], spellings: ['userpin'] },
-  { forms: ['mobile', 'mobile no', 'mobile number'], spellings: ['contactmobile'] }, // a mobilephone is a phone
-  // An account number and a bank account are keys of their own
-  { forms: ['account', 'account no', 'acct', 'acct no'] },
-  // The name the app gives a player, guest or host (guestPlayerName; their names are names keys).
-  // A fileName, a modelName or a bottle's name is no person's.
-  {
-    forms: ['player name', 'guest name', 'host name', 'account name', 'member name'],
-    spellings: ['guestplayername'],
-  },
-  { forms: ['otp', 'otp code'] },
+const SENSITIVE = new RegExp(`${SENSITIVE_WORDS.join('|')}|(?:code|key)$|^pan$`);
+// Keys that hold a sensitive word but are known to be no one's data, each the whole key, with or
+// without an s
+const NOT_SENSITIVE = new Set([
+  'bottlenames', 'filenames', 'modelnames', 'eventnames', 'namespace', 'mobileapp', 'mobileos', 'phonemodel', 'telemetry', 'spinner',
+  'pinot', 'accounttype', 'hotpot', 'errorcode', 'statuscode', 'httpcode', 'gamecode', 'countrycode', 'keycode', 'primarykey',
+  'foreignkey', 'sortkey', 'cachekey',
 ]);
+// Keys of tokens, whose values are one word: in a link, one is followed by the link's next parameter
+const TOKEN = /token|auth|cookie|session|signature|secret|otp|(?:code|key)$/;
 
 const normaliseKey = (key) => key.toLowerCase().replace(/[-_\s]/g, '');
-/**
- * A key's words: apart at "-", "_", spaces, a capital after a small letter ("userPin", "userPIN")
- * and a capitalised word after a capital ("userPINCode").
- */
-const keyWords = (key) => key.replace(/([a-z\d](?=[A-Z])|[A-Z](?=[A-Z][a-z]))/g, '$1 ').toLowerCase().split(/[^a-z\d]+/).filter(Boolean);
-const endsWith = (words, form) => form.every((word, i) => words[words.length - form.length + i] === word);
-// Only a key's last words are matched to a form, so only its end is split into words: a long key
-// costs no more than a short one. Longer than any form, with the space or "_" between its words.
-const KEY_END = 32;
-/** Whether `key` is in a family. */
-const inFamily = (key, normalised) => {
-  const candidates = FAMILIES.filter((family) => family.mentioned.test(normalised));
-  let words; // split only when no spelling is the key, as most keys of a family are
-  return candidates.some((family) => family.spellings.has(normalised)
-    || family.forms.some((form) => endsWith(words ??= keyWords(key.slice(-KEY_END)), form)));
-};
+const isException = (normalised) => NOT_SENSITIVE.has(normalised) || NOT_SENSITIVE.has(`${normalised}s`)
+  || (normalised.endsWith('s') && NOT_SENSITIVE.has(normalised.slice(0, -1)));
 
-/** Whether the value under `key` is sensitive, and whether it is a token's. */
-const classifyKey = (key) => {
-  const normalised = normaliseKey(key);
-  return {
-    sensitive: SENSITIVE_KEY.test(normalised) || inFamily(key, normalised),
-    token: TOKEN_KEY.test(normalised),
-  };
+/** Whether the value under each of `readings` (the ways a key can be read) is sensitive, and whether it is a token's. */
+const classifyReadings = (readings) => {
+  const sensitive = readings.map(normaliseKey).filter((key) => !isException(key) && SENSITIVE.test(key));
+  return { sensitive: sensitive.length > 0, token: sensitive.some((key) => TOKEN.test(key)) };
 };
+const classifyKey = (key) => classifyReadings([key]);
 
 // Each pattern starts a match only where its text can start (after a character that couldn't be
 // part of it), so a long run of the characters it reads is read once, not once from each position
@@ -100,9 +59,10 @@ const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9
 const JWT = /(?<![\w-])(?=([\w-]*?)\beyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
-// one word or two apart ("Phone number"), and what separates it from its value, with any opening
-// quote. Two words are read as classifyWrittenKey says. The separator stops at the end of its line.
-const KEY = /(?<![\w-])([\w-]+)(?:[ \t]+([\w-]+))?(["']?[ \t]*[=:][ \t]*["']?)/g;
+// one word or as two or three apart ("Phone number"), and what separates it from its value, with
+// any opening quote. Its words are read as writtenKeyReadings says. The separator stops at the end
+// of its line.
+const KEY = /(?<![\w-])([\w-]+(?:[ \t]+[\w-]+){0,2})["']?[ \t]*[=:][ \t]*["']?/g;
 // The rest of a line, and the break after it
 const LINE = /[^\r\n]*/y;
 const LINE_BREAK = /\r\n?|\n/y;
@@ -114,25 +74,21 @@ const QUERY_TOKEN = /[^\s&]*(?=&[\w.[\]-]+=)/y;
 // a value that is only a marker stays as it is.
 const MARKER = /(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]/y;
 
-// The words a key written as two words apart can end with ("Phone no:", "Secret key:"). Two words
-// whose last is one of them or a key alone are read as the two joined and as the first word alone,
-// as well as the last word alone ("card email=Jane Citizen"); any other two words are read as the
-// last word alone, so neither "Session expired: ..." nor "card game: ..." is a key.
+// The words a key written as words apart can end with ("Phone no:", "Secret key:")
 const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'word', 'date', 'day', 'id']);
 
 /**
- * How a key written in text is read: as its one word, or, written as two words, as each of the
- * readings KEY_ENDINGS allows. It is sensitive when any reading is, and a token's when any is.
+ * The ways a key written in text as `words` is read. Words whose last is a key ending or a
+ * sensitive key alone are read as all of them joined ("user_cell no", "homeTel number") and as
+ * each word but a key ending ("bottle names" as "names", though bottleNames is no key); any other
+ * words are read as the last word alone, so neither "Session expired: ..." nor "card game: ..." is
+ * a key.
  */
-function classifyWrittenKey(first, second) {
-  if (second === undefined) return classifyKey(first);
-  const last = classifyKey(second);
-  const readings = [last];
-  if (last.sensitive || KEY_ENDINGS.has(second.toLowerCase())) readings.push(classifyKey(`${first} ${second}`), classifyKey(first));
-  return {
-    sensitive: readings.some((kind) => kind.sensitive),
-    token: readings.some((kind) => kind.token),
-  };
+function writtenKeyReadings(written) {
+  const words = written.split(/[ \t]+/);
+  const last = words[words.length - 1];
+  if (words.length === 1 || !(classifyKey(last).sensitive || KEY_ENDINGS.has(last.toLowerCase()))) return [last];
+  return [words.join(''), ...words.filter((word) => !KEY_ENDINGS.has(word.toLowerCase()))];
 }
 
 const lineEnd = (text, from) => {
@@ -179,8 +135,7 @@ function scrubKeyValues(text) {
   let copied = 0; // how much of `text` is in `out`
   KEY.lastIndex = 0;
   for (let match = KEY.exec(text); match; match = KEY.exec(text)) {
-    const [, first, second] = match;
-    const kind = classifyWrittenKey(first, second);
+    const kind = classifyReadings(writtenKeyReadings(match[1]));
     if (!kind.sensitive) continue; // its value may hold keys of its own, as a URL does
     const start = KEY.lastIndex;
     const end = valueEnd(text, start, kind);

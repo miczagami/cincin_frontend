@@ -250,9 +250,59 @@ for (const key of ['guestPlayerNames', 'guestNames', 'playerNames', 'guestplayer
   });
 }
 
-// Keys that only look like a sensitive one: their values stay, in text and under an object key
-for (const key of ['spin', 'spinner', 'pinot', 'mobileApp', 'mobile_os', 'cellular', 'telemetry', 'accountType', 'hotpot',
-  'fileName', 'modelName', 'eventName', 'bottleName', 'bottleNames', 'fileNames', 'modelNames', 'eventNames', 'file_names', 'namespace']) {
+// A key is sensitive when a sensitive word is anywhere in it, the words a key is often made of
+// before or after it (user_cell, homeTel, userDob, profileNames), and any key of a code or a key
+for (const [key, value] of [
+  ['user_cell', '+61 412 345 678'],
+  ['homeTel', '+61 412 345 678'],
+  ['workCell', '+61 412 345 678'],
+  ['contact_tel', '+61 412 345 678'],
+  ['userDob', '12 April 1990'],
+  ['profileNames', 'Jane Citizen'],
+  ['securityCode', '123'],
+  ['verificationCode', '482913'],
+  ['authCode', '482913'],
+  ['resetCode', '482913'],
+  ['recoveryCode', 'ab12-cd34'],
+  ['accessCode', '4821'],
+  ['accessKey', 'AKIAIOSFODNN7EXAMPLE'],
+  ['privateKey', 'MIIEvQIBADANBgkq'],
+  ['code', '482913'],
+]) {
+  test(`a value under ${key} is filtered, in text and under an object key`, () => {
+    assert.equal(scrubbed(`Declined (${key}=${value}, attempt 2)`), `Declined (${key}=[Filtered]`);
+    assert.deepEqual(scrubEvent({ extra: { [key]: value } }).extra, { [key]: '[Filtered]' });
+  });
+}
+
+// Keys of two or three words written apart, read as the words joined and as each word
+for (const [text, expected] of [
+  ['SMS failed: user_cell no: +61 412 345 678', 'SMS failed: user_cell no: [Filtered]'],
+  ['SMS failed: homeTel number: +61 412 345 678', 'SMS failed: homeTel number: [Filtered]'],
+  ['SMS failed: workCell number: +61 412 345 678', 'SMS failed: workCell number: [Filtered]'],
+  ['SMS failed: contact_tel no: +61 412 345 678', 'SMS failed: contact_tel no: [Filtered]'],
+  ['SMS failed: contact tel no: +61 412 345 678', 'SMS failed: contact tel no: [Filtered]'],
+  ['Stripe 402: Security code: 123', 'Stripe 402: Security code: [Filtered]'],
+  ['Verify failed: Verification code: 482913', 'Verify failed: Verification code: [Filtered]'],
+  ['Verify failed: Auth code: 482913', 'Verify failed: Auth code: [Filtered]'],
+  ['Reset failed: Reset code: 482913', 'Reset failed: Reset code: [Filtered]'],
+  ['2FA failed: Recovery code: ab12-cd34', '2FA failed: Recovery code: [Filtered]'],
+  ['Door failed: Access code: 4821', 'Door failed: Access code: [Filtered]'],
+  ['Upload failed: Access key: AKIAIOSFODNN7EXAMPLE', 'Upload failed: Access key: [Filtered]'],
+  ['Upload failed: Private key: MIIEvQIBADANBgkq', 'Upload failed: Private key: [Filtered]'],
+  ['Save failed: bottle names: Jane Citizen, Bob Smith', 'Save failed: bottle names: [Filtered]'],
+]) {
+  test(`"${text}" is filtered, under a key of words written apart`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
+// Keys that only look like a sensitive one, each the whole key: their values stay, in text and
+// under an object key
+for (const key of ['spinner', 'pinot', 'mobileApp', 'mobile_os', 'phoneModel', 'telemetry', 'accountType', 'hotpot',
+  'fileName', 'modelName', 'eventName', 'bottleName', 'bottleNames', 'fileNames', 'modelNames', 'eventNames', 'file_names', 'namespace',
+  'errorCode', 'statusCode', 'status_code', 'httpCode', 'gameCode', 'countryCode', 'keyCode', 'primaryKey', 'foreignKey', 'sortKey',
+  'cacheKey']) {
   test(`a value under ${key} is kept, in text and under an object key`, () => {
     assert.equal(scrubbed(`Render (${key}=on, attempt 2)`), `Render (${key}=on, attempt 2)`);
     assert.deepEqual(scrubEvent({ extra: { [key]: 'on' } }).extra, { [key]: 'on' });
@@ -278,10 +328,10 @@ for (const [text, expected] of [
   ['{"guestPlayerNames":{"0":"Jane Citizen","1":"Bob Smith"}}', '{"guestPlayerNames":[Filtered]'],
   ['Game create failed: {"bottleId":"seed-x","multiplayerType":"PASS_THE_PHONE","guestPlayerNames":["Jane Citizen","Bob Smith"]}',
     'Game create failed: {"bottleId":"seed-x","multiplayerType":"PASS_THE_PHONE","guestPlayerNames":[Filtered]'],
-  // Lists in a list, three deep, and one cut off before it closes
+  // Lists in a list, and one cut off before it closes
   ['{"names":[["Jane","Citizen"],[["Bob","Smith"]]],"game":"g-42"}', '{"names":[Filtered]'],
   ['Join failed: names=["Jane Citizen", ["Bob', 'Join failed: names=[Filtered]'],
-  // An object under a token goes whole, as one under a name does
+  // An object under a token goes, as one under a name does
   ['{"token":{"value":"abc123","next":"def456"},"game":"g-42"}', '{"token":[Filtered]'],
   ['{"address":{"home":{"line":{"street":"1 Main St"}}},"score":3}', '{"address":[Filtered]'],
   ['Save failed: address={"line":"1 Main St", {"city":"Perth"', 'Save failed: address=[Filtered]'],
@@ -305,7 +355,6 @@ for (const [text, expected] of [
   ['Join failed: Player names: Jane Citizen, Bob Smith; retrying', 'Join failed: Player names: [Filtered]'],
   ['Save failed: Address no: 12 Main St, Perth; retrying', 'Save failed: Address no: [Filtered]'],
   ['Join failed: guestPlayerNames="Jane Citizen", "Bob Smith"; retrying', 'Join failed: guestPlayerNames="[Filtered]'],
-  // A quoted value that is a JSON key's is no value of the list
   ['{"names":"Jane Citizen","game":"g-42"}', '{"names":"[Filtered]'],
 ]) {
   test(`${text} is filtered, every value of its list`, () => {
@@ -332,12 +381,12 @@ for (const [text, expected] of [
 }
 
 test("keys that only start with mobile keep their values, and each other's", () => {
-  const text = 'Startup (mobileApp=v2 mobile_os=iOS cellular=4g)';
+  const text = 'Startup (mobileApp=v2 mobile_os=iOS)';
   assert.equal(scrubbed(text), text);
 });
 
-test('a key that only has pin, tel or cell inside a longer word is kept, as is a bare number', () => {
-  const text = 'Checkout failed (shipping=express, hotel=Hilton, cellar=Tuesday, number: 3)';
+test('a bare number is kept', () => {
+  const text = 'Checkout failed (number: 3)';
   assert.equal(scrubbed(text), text);
 });
 
@@ -385,6 +434,11 @@ for (const text of [
   'card game: poker',
   'card type: visa',
   'dob check: passed',
+  'Join failed: Game code: ABCD12',
+  'Lookup failed: Order number: 12345',
+  'Scan failed: Bottle id: seed-x',
+  'Request failed: Status code: 503',
+  'Save failed: Primary key: id',
 ]) {
   test(`"${text}" is kept as it is`, () => {
     assert.equal(scrubbed(text), text);

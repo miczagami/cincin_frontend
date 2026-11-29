@@ -14,27 +14,31 @@
 const FILTERED = '[Filtered]';
 
 // A key is sensitive when, lower-case with -, _ and spaces removed, it holds one of these words
-// anywhere (userDob, homeTel, profileNames), ends with "code" or "key" (securityCode, accessKey),
-// or is "pan", but for the keys of NOT_SENSITIVE. Many keys that are no one's data hold one of
-// the words as well (a "shipping" holds "pin"), and are filtered too: a value filtered for nothing
-// costs less than one sent.
-const SENSITIVE_WORDS = [
-  'name', 'dob', 'birth', 'phone', 'mobile', 'cell', 'tel', 'address', 'mail',
-  'card', 'ccnum', 'cvc', 'cvv', 'expiry', 'iban', 'bsb', 'account', 'acct', 'routing',
-  'passw', 'pwd', 'passphrase', 'secret', 'pin', 'otp', 'token', 'auth', 'cookie', 'session', 'signature', 'credential',
-];
-const SENSITIVE = new RegExp(`${SENSITIVE_WORDS.join('|')}|(?:code|key)$|^pan$`);
+// anywhere (userDob, homeTel, profileNames), ends with "code" or "key", or with a code's or a key's
+// ID, hash or value, with or without an s (securityCode, accessKeys, keyId), or is "pan", but for
+// the keys of NOT_SENSITIVE. Many keys that are no one's data hold one of the words as well (a
+// "shipping" holds "pin"), and are filtered too: a value filtered for nothing costs less than one
+// sent. A word is a token's (whose value is one word: in a link, one is followed by the link's
+// next parameter) or a number's (which can be written straight after the key with no separator,
+// as in "phone 0412 345 678"), or neither.
+const SENSITIVE_WORDS = {
+  name: '', dob: '', birth: '', phone: 'number', mobile: 'number', cell: 'number', tel: 'number', address: '', mail: '',
+  card: '', ccnum: '', cvc: '', cvv: '', expiry: '', iban: '', bsb: '', account: 'number', acct: 'number', routing: '',
+  passw: '', pwd: '', passphrase: '', passcode: '', apikey: 'token', sortcode: '', secret: 'token', pin: 'number',
+  otp: 'token number', token: 'token', auth: 'token', cookie: 'token', session: 'token', signature: 'token', credential: '',
+};
+const wordsOf = (kind) => Object.keys(SENSITIVE_WORDS).filter((word) => SENSITIVE_WORDS[word].split(' ').includes(kind));
+const SENSITIVE = new RegExp(`${Object.keys(SENSITIVE_WORDS).join('|')}|(?:code|key)(?:id|hash|value)?s?$|^pan$`);
+// Keys of tokens, and of numbers: a code's is both ("verification code 482913")
+const TOKEN_KEY = new RegExp(`${wordsOf('token').join('|')}|(?:code|key)$`);
+const NUMBER_KEY = new RegExp(`${wordsOf('number').join('|')}|code`);
 // Keys that hold a sensitive word but are known to be no one's data, each the whole key, with or
 // without an s
 const NOT_SENSITIVE = new Set([
-  'bottlenames', 'filenames', 'modelnames', 'eventnames', 'namespace', 'mobileapp', 'mobileos', 'phonemodel', 'telemetry', 'spinner',
+  'bottlenames', 'filenames', 'modelnames', 'eventnames', 'classname', 'pathname', 'namespace', 'mobileapp', 'mobileos', 'phonemodel', 'telemetry', 'spinner',
   'pinot', 'accounttype', 'hotpot', 'errorcode', 'statuscode', 'httpcode', 'gamecode', 'countrycode', 'keycode', 'primarykey',
   'foreignkey', 'sortkey', 'cachekey',
 ]);
-// Keys of tokens, whose values are one word: in a link, one is followed by the link's next parameter
-const TOKEN = /token|auth|cookie|session|signature|secret|otp|(?:code|key)$/;
-// Keys of numbers, which can be written straight after the key with no separator ("phone 0412 345 678")
-const NUMBER = /phone|mobile|cell|tel|account|acct|pin/;
 
 const normaliseKey = (key) => key.toLowerCase().replace(/[-_\s]/g, '');
 const isException = (normalised) => NOT_SENSITIVE.has(normalised) || NOT_SENSITIVE.has(`${normalised}s`)
@@ -48,17 +52,25 @@ const classifyReadings = (readings) => {
   const sensitive = readings.map(normaliseKey).filter((key) => !isException(key) && SENSITIVE.test(key));
   return {
     sensitive: sensitive.length > 0,
-    token: sensitive.some((key) => TOKEN.test(key)),
-    number: sensitive.some((key) => NUMBER.test(key)),
+    token: sensitive.length > 0 && sensitive.every((key) => TOKEN_KEY.test(key)),
+    numberKey: sensitive.some((key) => NUMBER_KEY.test(key)),
   };
 };
 // An index after a key's name: [], [1], ['1'], .1
 const INDEX = /\[[^\][]*\]|\.\d+/g;
+/** `key` with the square brackets written as in a URL (%5B, %5D) written as brackets. */
+const withBrackets = (key) => key.replace(/%5B/gi, '[').replace(/%5D/gi, ']');
+/** The name of a word of a key: its first run of word characters and dashes. */
+const nameOf = (word) => word.match(/[\w-]+/)?.[0] ?? '';
 /**
  * The ways one key is read: whole, without its indexes, and as each name in it, so the names of
  * an index or a path count too (name[first], user[name], user.email).
  */
-const keyReadings = (key) => (/^[\w-]+$/.test(key) ? [key] : [key.replace(INDEX, ''), ...(key.match(/[\w-]+/g) ?? [])]);
+const keyReadings = (written) => {
+  if (/^[\w-]+$/.test(written)) return [written]; // one word, as most keys are
+  const key = withBrackets(written);
+  return [key.replace(INDEX, ''), ...(key.match(/[\w-]+/g) ?? [])];
+};
 const classifyKey = (key) => classifyReadings(keyReadings(key));
 
 // Each pattern starts a match only where its text can start (after a character that couldn't be
@@ -75,14 +87,30 @@ const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9
 const JWT = /(?<![\w-])(?=([\w-]*?)\beyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
-// one word or as two or three apart ("Phone number"), and what separates it from its value, with
-// any opening quote; or, after a key of a number, the space before a number (captured). A word
-// holds a letter, so is no part of a number, and can have a path or indexes after its name
-// (user.name, names[1], names.1, name[first]). Its words are read as writtenKeyReadings says. The
-// separator stops at the end of its line.
-const KEY_WORD = String.raw`[\d-]*[A-Za-z_][\w-]*(?:\.[\w-]+|\[["']?[\w.-]*["']?\])*`;
+// one word or as up to five apart ("Phone number", "Password (old)", "Name of guest"), and what
+// separates it from its value (=, :, =>, ->, %3D, %3A, or the word is, was or on), with any
+// quotes or backticks, escaped or not; or, after a key of a number, the space before a number
+// (captured). A word holds a letter, so is no part of a number, and can have a path or indexes after its name
+// (user.name, names[1], names.1, name[first]), digits and a dot before it (2.phone), or a closing
+// square bracket after it, as a word in square brackets has ([password], and what scrubbing put in
+// place of a value, as in "Password for [email]:", is read from its name). After the first, a word
+// can be one in round brackets, with no separator or digit in them ("Password (old)"). The words are read as classifyWrittenKey says. A key starts after no
+// word, or after a dot that follows no word: a path written from its middle ($.names, [0].name,
+// guests.[0].name) is read from its last name, and "Retrying...token=" as "token", but the "name"
+// of "user.name" is no key of its own. The separator can be on the line after its key, and its
+// value starts on the separator's line.
+// Any space but a line break
+const SPACE = String.raw`[^\S\r\n]`;
+// An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D, as in a URL
+const KEY_INDEX = String.raw`(?:\[|%5[Bb])${SPACE}*(?:"[^"\r\n\]]*"|'[^'\r\n\]]*'|[\w.-]*)${SPACE}*(?:\]|%5[Dd])`;
+const KEY_WORD = String.raw`(?:\d+\.)?[\d-]*[A-Za-z_][\w-]*(?:\.[\w-]+|${KEY_INDEX})*\]?`;
+// A quote, a backtick or either escaped once or more (JSON written in a string: {\"name\":\"Jane\"})
+const QUOTE = String.raw`(?:\\*["'\`])?`;
+// The words that separate a key from its value as a separator does ("password was hunter2")
+const WORD_SEPARATOR = String.raw`(?:[Ii][Ss]|[Ww][Aa][Ss]|[Oo][Nn])`;
+const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)`;
 const KEY = new RegExp(
-  String.raw`(?<![\w.-])(${KEY_WORD}(?:[ \t]+${KEY_WORD}){0,2})(?:["']?[ \t]*[=:][ \t]*["']?|(\.?[ \t]+)(?=#?\+?\d))`,
+  String.raw`(?<![\w-]|[\w-]\.)(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4})(?:${QUOTE}\s*(?:=>|->|[=:]|%3[AaDd])${SPACE}*${QUOTE}|${SPACE}+${WORD_SEPARATOR}${SPACE}+|(\.?${SPACE}+)(?=[#(]?\+?\d|\[phone\]))`,
   'g',
 );
 // The rest of a line, and the break after it
@@ -93,27 +121,36 @@ const OPENERS = new Set([',', '[', '{', '(']);
 // A token of one word followed by the next parameter of a link (?token=abc&page=2)
 const QUERY_TOKEN = /[^\s&]*(?=&[\w.[\]-]+=)/y;
 // What scrubbing leaves in place of a value. Scrubbed again (an error can wrap a scrubbed message),
-// a value that is only a marker stays as it is.
-const MARKER = /(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]/y;
+// a value that is only a marker stays as it is. A phone number under a key goes as the key's
+// value does, as one after a phone word goes with the rest of its line.
+const MARKER = /^(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]$/;
 
-// The words a key written as words apart can end with ("Phone no:", "Secret key:")
+// The words a key written as words apart can end with ("Phone no:", "Secret key:"), which are no
+// key alone
 const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'word', 'date', 'day', 'id']);
+const NOT_A_KEY = classifyReadings([]);
 
 /**
- * The ways a key written in text as `words` is read. Words whose last is a key ending or a
- * sensitive key alone are read as all of them joined ("user_cell no", "homeTel number") and as
- * each word but a key ending ("bottle names" as "names", though bottleNames is no key); any other
- * words are read as the last word alone, so neither "Session expired: ..." nor "card game: ..." is
- * a key.
+ * Whether the value under a key written in text as `written` is sensitive, and whether it is a
+ * token's or a number's. Words apart are sensitive when any of them is but a key ending ("Card
+ * holder", "Your password is"), or any two side by side joined (Pass word, Sort code), but for a
+ * pair of which either word is a key that is no one's data ("with errorCode"). Words that join
+ * into a key that is no one's data are no key (Account type, Status code), unless the last is a
+ * sensitive key alone ("bottle names" is read as "names", though bottleNames is no key).
  */
-function writtenKeyReadings(written) {
-  if (/^[\w-]+$/.test(written)) return [written]; // one word, as most keys are
-  const words = written.split(/[ \t]+/);
-  const last = words[words.length - 1];
-  const lastName = last.match(/[\w-]+/)[0];
-  if (words.length === 1 || !(classifyKey(last).sensitive || KEY_ENDINGS.has(lastName.toLowerCase()))) return keyReadings(last);
-  const names = words.map((word) => word.match(/[\w-]+/)[0]);
-  return [names.join(''), ...words.flatMap(keyReadings).filter((reading) => !KEY_ENDINGS.has(reading.toLowerCase()))];
+function classifyWrittenKey(written) {
+  // Spaces in an index part no words
+  const words = withBrackets(written).replace(/\[[^\][]*\]/g, (index) => index.replace(/\s+/g, '')).split(/[^\S\r\n]+/);
+  if (words.length === 1) return classifyKey(written);
+  const names = words.map(nameOf);
+  const isEnding = (i) => KEY_ENDINGS.has(names[i].toLowerCase());
+  const lastIsKey = !isEnding(names.length - 1) && classifyKey(words[words.length - 1]).sensitive;
+  if (!lastIsKey && isException(normaliseKey(names.join('')))) return NOT_A_KEY;
+  const readings = words.flatMap((word, i) => [
+    ...(isEnding(i) ? [] : keyReadings(word)),
+    ...(i > 0 && !isException(normaliseKey(names[i - 1])) && !isException(normaliseKey(names[i])) ? [names[i - 1] + names[i]] : []),
+  ]);
+  return classifyReadings(readings);
 }
 
 const lineEnd = (text, from) => {
@@ -127,11 +164,20 @@ const lastCharacter = (text, from, to) => {
   return at > from ? text[at - 1] : '';
 };
 
+// The line breaks and blank lines (of spaces or none) after a line, up to a line that holds more
+const TO_NEXT_TEXT = /(?:\r\n?|\n)(?:[^\S\r\n]*(?:\r\n?|\n))*(?=[^\S\r\n]*\S)/y;
+/** Where the next line after `end` that holds more than spaces starts, or -1 when there is none. */
+const nextLineWithText = (text, end) => {
+  TO_NEXT_TEXT.lastIndex = end;
+  return TO_NEXT_TEXT.test(text) ? TO_NEXT_TEXT.lastIndex : -1;
+};
+
 /**
- * Where the value of a key that starts at `start` ends: at the end of its line, or, when it is
- * empty there or ends with a comma or an opening bracket, at the end of the last line it goes on
- * to. It goes on to each next line that starts with a space, a tab or a "-", and to the line after
- * one that ends with a comma or an opening bracket; a blank line between changes neither.
+ * Where the value of a key that starts at `start` ends: at the end of the last line it goes on
+ * to. One that is empty on its line goes on to the next line that holds anything. Any value goes
+ * on to each next line that starts with a space, a tab or a "-" (a YAML list or block, a line of a
+ * value that wraps), and to the line after one that ends with a comma or an opening bracket.
+ * Blank lines between are passed over.
  */
 function valueEnd(text, start, kind) {
   if (kind.token) {
@@ -140,17 +186,13 @@ function valueEnd(text, start, kind) {
   }
   let end = lineEnd(text, start);
   const last = lastCharacter(text, start, end);
-  if (last !== '' && !OPENERS.has(last)) return end;
-  let opened = last !== ''; // the line before ends with a comma or an opening bracket
+  // The value is on a line after, or the line before ends with a comma or an opening bracket
+  let opened = last === '' || OPENERS.has(last);
   for (;;) {
-    LINE_BREAK.lastIndex = end;
-    const lineBreak = LINE_BREAK.exec(text);
-    if (!lineBreak) return end;
-    const from = end + lineBreak[0].length;
-    if (!opened && !/[ \t-]/.test(text[from] ?? '')) return end;
+    const from = nextLineWithText(text, end);
+    if (from === -1 || (!opened && !/[\s-]/.test(text[from]))) return end;
     end = lineEnd(text, from);
-    const character = lastCharacter(text, from, end);
-    if (character !== '') opened = OPENERS.has(character);
+    opened = OPENERS.has(lastCharacter(text, from, end));
   }
 }
 
@@ -160,14 +202,14 @@ function scrubKeyValues(text) {
   let copied = 0; // how much of `text` is in `out`
   KEY.lastIndex = 0;
   for (let match = KEY.exec(text); match; match = KEY.exec(text)) {
-    const kind = classifyReadings(writtenKeyReadings(match[1]));
+    const kind = classifyWrittenKey(match[1]);
     const beforeNumber = match[2] !== undefined;
     // A value of a key that isn't sensitive may hold keys of its own, as a URL does
-    if (!kind.sensitive || (beforeNumber && !kind.number)) continue;
+    if (!kind.sensitive || (beforeNumber && !kind.numberKey)) continue;
     const start = KEY.lastIndex;
     const end = valueEnd(text, start, kind);
-    MARKER.lastIndex = start;
-    if (end === start || (MARKER.test(text) && MARKER.lastIndex === end)) continue;
+    const value = text.slice(start, end).trim();
+    if (value === '' || MARKER.test(value)) continue;
     out += text.slice(copied, start) + FILTERED;
     copied = end;
     KEY.lastIndex = end;
@@ -180,6 +222,12 @@ const DATE = /\b(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|\d{1,2}[/.-]\d{1,2}[/.-]\d{4
 // 13 to 19 digits, in groups or not; replaced only when the Luhn check says it's a card number
 const CARD = /\b\d(?:[ -]?\d){12,18}\b/g;
 const IBAN = /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,3})?\b/g;
+// A + or a 0 and 8 to 12 more digits, or an area code in brackets and 8 to 12 more, in groups or
+// not, that is no part of a word or a longer number
+const PHONE = /(?<![\w+])(?:\+|\(\d{1,4}\)|0)(?:[ -]?\d){8,12}(?!\d)/g;
+// A number of four digits or more glued to a phone, PIN or account word ("phone0412345678",
+// "pin1234", "account_12 3456"), and the rest of its line
+const GLUED_NUMBER = /(?<=(?:phone|mobile|tel|cell|pin|account|acct)(?:no|num|number|nr)?[-_#]?)\+?\d(?:[ -]?\d){3}[^\r\n]*/gi;
 
 function passesLuhn(digits) {
   let sum = 0;
@@ -191,17 +239,22 @@ function passesLuhn(digits) {
   return sum % 10 === 0;
 }
 
-/** `text` with every email, token, date, card number and sensitive key=value replaced. */
+/**
+ * `text` with every email, token, date, card number, phone number and sensitive key=value
+ * replaced. The shapes go first, so keys are read in text as a second scrub would read them.
+ */
 function scrubText(text) {
   if (typeof text !== 'string') return text;
   const withShapesFiltered = text
     .replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`)
     .replace(JWT, (_, before) => `${before}${FILTERED}`)
-    .replace(EMAIL, '[email]');
-  return scrubKeyValues(withShapesFiltered)
+    .replace(EMAIL, '[email]')
     .replace(DATE, '[date]')
     .replace(CARD, (match) => (passesLuhn(match.replace(/\D/g, '')) ? '[card]' : match))
-    .replace(IBAN, '[iban]');
+    .replace(IBAN, '[iban]')
+    .replace(GLUED_NUMBER, FILTERED)
+    .replace(PHONE, '[phone]');
+  return scrubKeyValues(withShapesFiltered);
 }
 
 /** A URL without its query string or fragment, where tokens and Stripe session IDs travel. */

@@ -116,9 +116,10 @@ for (const [text, expected] of [
   });
 }
 
-// A value that is empty on its line, or ends with a comma or an opening bracket, goes on to the
-// lines after it that start with a space, a tab or a "-" (as a YAML list does), and to the line
-// after any of them that ends with a comma or an opening bracket, up to the first line that doesn't
+// A value that is empty on its line goes on to the next line that holds anything, whatever it
+// starts with. Any value goes on to the lines after it that start with a space, a tab or a "-" (as
+// a YAML list or block does), and to the line after any of them that ends with a comma or an
+// opening bracket, up to the first line that doesn't. Blank lines between change none of this.
 for (const [text, expected] of [
   ['Join failed: names=Jane Citizen,\nBob Smith; then\nRetry 2 of game=g-42', 'Join failed: names=[Filtered]\nRetry 2 of game=g-42'],
   ['Join failed: names:\n  - Jane Citizen\n  - Bob Smith\nRetry 2 of game=g-42', 'Join failed: names:[Filtered]\nRetry 2 of game=g-42'],
@@ -131,9 +132,40 @@ for (const [text, expected] of [
   ['Join failed: names=(\nJane Citizen\n)', 'Join failed: names=[Filtered]\n)'],
   ['Save failed: address={\n"street": "1 Main St"\n}', 'Save failed: address=[Filtered]\n}'],
   ['Join failed: {\n  "names": [\n    "Jane Citizen",\n    "Bob Smith"\n  ],\n  "game": "g-42"\n}', 'Join failed: {\n  "names": [Filtered]\n}'],
-  // A value that ends its line, and a key with nothing after it but an unindented line, go no further
-  ['Join failed: name=Jane Citizen\n  at join (game.js:1)', 'Join failed: name=[Filtered]\n  at join (game.js:1)'],
-  ['Invite failed for email:\nRetry 2 of game=g-42', 'Invite failed for email:\nRetry 2 of game=g-42'],
+  // A value that ends its line goes on to the indented lines after it, and no further
+  ['Join failed: name=Jane Citizen\n  at join (game.js:1)\nRetry 2', 'Join failed: name=[Filtered]\nRetry 2'],
+  ['address: 1 Main St\n  Sydney NSW 2000', 'address: [Filtered]'],
+  ['names: Jane Citizen\n  Bob Smith\nRetry 2', 'names: [Filtered]\nRetry 2'],
+  ['names: Jane Citizen\n\n  - Bob Smith\n\nRetry 2', 'names: [Filtered]\n\nRetry 2'],
+  ['names=Jane Citizen\nBob Smith', 'names=[Filtered]\nBob Smith'],
+  // A YAML block of any kind
+  ['secret: |\n  line1 s3cr3t\n  line2\nnext: 1', 'secret: [Filtered]\nnext: 1'],
+  ['secret: >\n  line1 s3cr3t\nnext: 1', 'secret: [Filtered]\nnext: 1'],
+  ['secret: |-\n  line1 s3cr3t\nnext: 1', 'secret: [Filtered]\nnext: 1'],
+  ['secret: >-\n  line1 s3cr3t\nnext: 1', 'secret: [Filtered]\nnext: 1'],
+  // A value on the line after its key, whatever that line starts with
+  ['Invite failed for email:\nRetry 2 of game=g-42', 'Invite failed for email:[Filtered]'],
+  ['password:\nhunter2', 'password:[Filtered]'],
+  ['password=\nhunter2', 'password=[Filtered]'],
+  ['"password":\n"hunter2"', '"password":[Filtered]'],
+  ['token:\r\nabc123def', 'token:[Filtered]'],
+  ['name:\nJane Citizen', 'name:[Filtered]'],
+  ['Phone number:\n0412 345 678', 'Phone number:[Filtered]'],
+  ['password: \nhunter2', 'password: [Filtered]'],
+  ['Login failed. password:\nhunter2\nretry', 'Login failed. password:[Filtered]\nretry'],
+  ['Validation failed\nname:\nJane Citizen\nphone:\n0412 345 678', 'Validation failed\nname:[Filtered]\nphone:[Filtered]'],
+  ['secret:\nsk_live_abc123', 'secret:[Filtered]'],
+  // After blank lines, or lines of spaces
+  ['Join failed: password:\n\n  hunter2', 'Join failed: password:[Filtered]'],
+  ['password:\n\nhunter2', 'password:[Filtered]'],
+  ['password:\n \t\n hunter2\nretry', 'password:[Filtered]\nretry'],
+  ['names:\n\n  - Jane Citizen\n  - Bob Smith', 'names:[Filtered]'],
+  ['names:\r\n\r\n  - Jane Citizen\r\n  - Bob Smith\r\nRetry 2', 'names:[Filtered]\r\nRetry 2'],
+  ['address:\n\n  street: 1 Main St', 'address:[Filtered]'],
+  ['names:\n  - Jane Citizen\n\n  - Bob Smith\n\nRetry 2', 'names:[Filtered]\n\nRetry 2'],
+  ['names=Jane,\n\n\nBob Smith\nRetry 2', 'names=[Filtered]\nRetry 2'],
+  // What scrubbing put in place of a value on the next line is left as it is
+  ['Invite failed for email:\njane@example.com', 'Invite failed for email:\n[email]'],
 ]) {
   test(`${JSON.stringify(text)} is filtered with the lines its value goes on to`, () => {
     assert.equal(scrubbed(text), expected);
@@ -160,6 +192,66 @@ for (const [shape, text, expected] of [
   ['a bare tel number in groups', 'SMS failed: tel=+61 412 345 678; retrying', 'SMS failed: tel=[Filtered]'],
 ]) {
   test(`${shape} is filtered to the end of its line, so no part of it is left`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
+// A key and its value can be quoted with escaped quotes (JSON in a string) or backticks, and a key
+// can be in square brackets
+for (const [text, expected] of [
+  ['{\\"password\\":\\"hunter2\\"}', '{\\"password\\":\\"[Filtered]'],
+  ['{\\"guestName\\":\\"Jane Citizen\\",\\"game\\":\\"g-42\\"}', '{\\"guestName\\":\\"[Filtered]'],
+  ['"body":"{\\"guestName\\":\\"Jane Citizen\\"}"', '"body":"{\\"guestName\\":\\"[Filtered]'],
+  ["{\\'password\\':\\'hunter2\\'}", "{\\'password\\':\\'[Filtered]"],
+  ['{\\\\\\"password\\\\\\":\\\\\\"hunter2\\\\\\"}', '{\\\\\\"password\\\\\\":\\\\\\"[Filtered]'],
+  ['`password`: hunter2', '`password`: [Filtered]'],
+  ['`password`=`hunter2`', '`password`=`[Filtered]'],
+  ['[password]=hunter2', '[password]=[Filtered]'],
+  ['Login failed: [password]: hunter2', 'Login failed: [password]: [Filtered]'],
+]) {
+  test(`${JSON.stringify(text)} is filtered under a key in escaped quotes, backticks or brackets`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
+// An arrow, or the word "is", "was" or "on", separates a key from its value as = and : do
+for (const [text, expected] of [
+  ['name => Jane Citizen', 'name => [Filtered]'],
+  ['name -> Jane Citizen', 'name -> [Filtered]'],
+  ['{"name"=>"Jane Citizen"}', '{"name"=>"[Filtered]'],
+  ['Login failed: password was hunter2', 'Login failed: password was [Filtered]'],
+  ['Login failed: password is hunter2 really', 'Login failed: password is [Filtered]'],
+  ['Join failed: the name was Jane Citizen', 'Join failed: the name was [Filtered]'],
+  ['Join failed: Name Is Jane Citizen', 'Join failed: Name Is [Filtered]'],
+  ['Refresh failed: token on abc123', 'Refresh failed: token on [Filtered]'],
+  ['Join failed: guest name on the list was Jane Citizen', 'Join failed: guest name on the list was [Filtered]'],
+  // As part of a word, it is no separator
+  ['Login failed: password isolated', 'Login failed: password isolated'],
+  // After a key that is no one's data, the rest is read for keys
+  ['Retry on name=Jane Citizen', 'Retry on name=[Filtered]'],
+]) {
+  test(`${JSON.stringify(text)} is filtered after an arrow or a word that separates a key from its value`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
+// Any space but a line break can part a key from its separator, a separator from its value and the
+// words of a key from each other (a no-break space, a narrow one), and a separator can be on the
+// line after its key
+for (const [text, expected] of [
+  ['name\u00a0: Jane Citizen', 'name\u00a0: [Filtered]'],
+  ['name\u202f: Jane Citizen', 'name\u202f: [Filtered]'],
+  ['name\u00a0= Jane Citizen', 'name\u00a0= [Filtered]'],
+  ['name =\u00a0Jane Citizen', 'name =\u00a0[Filtered]'],
+  ['SMS failed: Phone\u00a0number: 0412 345 678', 'SMS failed: Phone\u00a0number: [Filtered]'],
+  ['SMS failed: phone\u00a00412 345 678', 'SMS failed: phone\u00a0[Filtered]'],
+  ['name\n= Jane Citizen', 'name\n= [Filtered]'],
+  ['password\r\n: hunter2', 'password\r\n: [Filtered]'],
+  ['password\n\n=hunter2', 'password\n\n=[Filtered]'],
+  // Words of a key that is no one's data, parted so, are read as words apart are
+  ['Request failed: Status\u00a0code: 503', 'Request failed: Status\u00a0code: 503'],
+]) {
+  test(`${JSON.stringify(text)} is filtered, whatever space parts its key and its value`, () => {
     assert.equal(scrubbed(text), expected);
   });
 }
@@ -276,10 +368,67 @@ for (const [key, value] of [
   ['2fa_code', '482913'],
   ['pan', '1234 5678'],
   ['passphrase', 'correct horse'],
+  ['credential', 'x'],
+  ['userCredentials', 'k3y'],
 ]) {
   test(`a value under ${key} is filtered, in text and under an object key`, () => {
     assert.equal(scrubbed(`Declined (${key}=${value}, attempt 2)`), `Declined (${key}=[Filtered]`);
     assert.deepEqual(scrubEvent({ extra: { [key]: value } }).extra, { [key]: '[Filtered]' });
+  });
+}
+
+// A key of codes or keys, or of a code's or a key's ID, hash or value, is sensitive too, as is any
+// key holding passcode, apikey or sortcode
+for (const key of ['apiKeys', 'api_keys', 'X-Api-Keys', 'apiKeyId', 'passcodes', 'passcodeHash', 'passcode_value', 'userPasscodes',
+  'sortCodes', 'sort_code_value', 'keyId', 'codeHash', 'codeValue', 'secretKeyValue', 'accessCodes', 'passcodeDigits', 'apiKeyPrimary', 'sortCodeDigits']) {
+  test(`a value under ${key} is filtered, in text, under an object key and as a request header`, () => {
+    assert.equal(scrubbed(`Upload failed (${key}=k3y1,k3y2, attempt 2)`), `Upload failed (${key}=[Filtered]`);
+    assert.deepEqual(scrubEvent({ extra: { [key]: 'k3y1' } }).extra, { [key]: '[Filtered]' });
+    assert.deepEqual(scrubEvent({ request: { headers: { [key]: 'k3y1' } } }).request.headers, {});
+  });
+}
+
+test('a list of API keys is filtered whole, and an API key in a link up to its next parameter', () => {
+  assert.equal(scrubbed('Upload failed: apiKeys=k3y1,k3y2'), 'Upload failed: apiKeys=[Filtered]');
+  assert.equal(scrubbed('GET /upload?apiKeys=k3y1&page=2 failed'), 'GET /upload?apiKeys=[Filtered]&page=2 failed');
+});
+
+// As on the backend: name anywhere in a key, a path whose name starts with digits, and a path any
+// segment of which is sensitive
+for (const [key, value] of [
+  ['adminName', 'Jane Citizen'],
+  ['contactName', 'Jane Citizen'],
+  ['user.2fa_secret', 'abc123'],
+  ['2fa.secret', 'abc123'],
+  ['bank.account.number', '12 3456 7890'],
+  ['address.line1', '12 Vine St'],
+  ['dob.year', '1990'],
+  ['password.value', 'hunter2'],
+  ['cards[0].holder', 'Jane Citizen'],
+]) {
+  test(`a value under ${key} is filtered, in text and under an object key`, () => {
+    assert.equal(scrubbed(`Declined (${key}=${value}, attempt 2)`), `Declined (${key}=[Filtered]`);
+    assert.deepEqual(scrubEvent({ extra: { [key]: value } }).extra, { [key]: '[Filtered]' });
+  });
+}
+
+// As on the backend: a token's value goes to the end of its line, as any value does, and any digits
+// after a phone word go, however few
+for (const [text, expected] of [
+  ['Refresh failed: token: abc def', 'Refresh failed: token: [Filtered]'],
+  ['Upload failed: apiKey=abc def', 'Upload failed: apiKey=[Filtered]'],
+  ['Verify failed: otp: 123 456; then', 'Verify failed: otp: [Filtered]'],
+  ['Verify failed: otp code: 1234 5678;', 'Verify failed: otp code: [Filtered]'],
+  ['Refresh failed: tokens=abc123, def456', 'Refresh failed: tokens=[Filtered]'],
+  ['Join failed: name.first=Jane&name.last=Citizen', 'Join failed: name.first=[Filtered]'],
+  ['SMS failed: phone.number: 0412 345 678', 'SMS failed: phone.number: [Filtered]'],
+  ['SMS failed: phone 12', 'SMS failed: phone [Filtered]'],
+  ['SMS failed: mobile 5', 'SMS failed: mobile [Filtered]'],
+  ['SMS failed: tel 1', 'SMS failed: tel [Filtered]'],
+  ['SMS failed: cell 9', 'SMS failed: cell [Filtered]'],
+]) {
+  test(`${JSON.stringify(text)} is filtered as the backend filters it`, () => {
+    assert.equal(scrubbed(text), expected);
   });
 }
 
@@ -306,7 +455,7 @@ for (const [text, expected] of [
   });
 }
 
-// A number written straight after a phone, mobile, cell, tel, account or PIN word, with no
+// A number written straight after a phone, mobile, cell, tel, account, PIN, OTP or code word, with no
 // separator, is filtered from the number to the end of its line
 for (const [text, expected] of [
   ['SMS failed: phone 0412 345 678', 'SMS failed: phone [Filtered]'],
@@ -319,6 +468,22 @@ for (const [text, expected] of [
   ['Declined: wrong pin 1234 entered', 'Declined: wrong pin [Filtered]'],
   ['SMS failed: cell 0412 345 678', 'SMS failed: cell [Filtered]'],
   ['Payout failed: acct 12 3456', 'Payout failed: acct [Filtered]'],
+  ['SMS failed: phone (02) 9876 5432, retrying', 'SMS failed: phone [Filtered]'],
+  // Or after a word of a one-time code, or of any code but one that is no one's data
+  ['Verify failed: otp 482913', 'Verify failed: otp [Filtered]'],
+  ['Verify failed: code 482913', 'Verify failed: code [Filtered]'],
+  ['Verify failed: verification code 482913', 'Verify failed: verification code [Filtered]'],
+  ['Stripe 402: security code 123', 'Stripe 402: security code [Filtered]'],
+  ['Verify failed: auth code 4821', 'Verify failed: auth code [Filtered]'],
+  ['Declined: pin code 1234', 'Declined: pin code [Filtered]'],
+  ['Declined: PIN code is 1234', 'Declined: PIN code is [Filtered]'],
+  // Or glued to the word, with or without a "-", "_" or "#"
+  ['SMS failed: phone0412345678', 'SMS failed: phone[Filtered]'],
+  ['SMS failed: Mobile+61412345678 then', 'SMS failed: Mobile[Filtered]'],
+  ['Declined: pin1234 entered', 'Declined: pin[Filtered]'],
+  ['Payout failed: account_12 3456 7890', 'Payout failed: account_[Filtered]'],
+  ['Payout failed: acct#12345678', 'Payout failed: acct#[Filtered]'],
+  ['SMS failed: phoneNo0412345678', 'SMS failed: phoneNo[Filtered]'],
   // Words whose last is a key are read as each of them too, so a phone word among them counts
   ['SMS failed: phone name 0412 345 678', 'SMS failed: phone name [Filtered]'],
   // A number after any other word is kept, as one after a key that is no one's data
@@ -327,8 +492,43 @@ for (const [text, expected] of [
   ['Render failed: phoneModel 7', 'Render failed: phoneModel 7'],
   ['Upgrade failed: Account type 2', 'Upgrade failed: Account type 2'],
   ['Login failed: password 3 times', 'Login failed: password 3 times'],
+  ['Render failed: iPhone15 Pro', 'Render failed: iPhone15 Pro'],
+  ['Request failed: status code 500', 'Request failed: status code 500'],
+  ['Request failed: error code 500', 'Request failed: error code 500'],
+  ['Join failed: game code 1234', 'Join failed: game code 1234'],
+  ['Render failed: iPhone123 Pro', 'Render failed: iPhone123 Pro'],
 ]) {
   test(`"${text}" is filtered from a number after a phone, account or PIN word`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
+// A phone number anywhere in text, with no key before it: a + or a 0 and 8 to 12 more digits, or an
+// area code in brackets and 8 more, in groups or not. And an IBAN.
+for (const [text, expected] of [
+  ['Call guest on 0412 345 678 now', 'Call guest on [phone] now'],
+  ['Call guest on 0412345678', 'Call guest on [phone]'],
+  ['Call guest on +61 412 345 678', 'Call guest on [phone]'],
+  ['Call guest on +61-412-345-678', 'Call guest on [phone]'],
+  ['Call guest on +441234567890', 'Call guest on [phone]'],
+  ['Reach Jane on (02) 9876 5432 today', 'Reach Jane on [phone] today'],
+  ['Reach Jane on 02 9876 5432', 'Reach Jane on [phone]'],
+  // Before keys are read, so a key with a phone number among its words is read as it will be
+  // scrubbed again
+  ['Password for 0412345678: hunter2', 'Password for [phone]: [Filtered]'],
+  // Digits that are no phone number are kept: too few, part of a longer number or a word
+  ['Retry 2 of game=g-42 at 1732870000001 (status: 503)', 'Retry 2 of game=g-42 at 1732870000001 (status: 503)'],
+  ['Bottle 0412 345', 'Bottle 0412 345'],
+  ['Order 1234567890 shipped', 'Order 1234567890 shipped'],
+  ['Order 012345678901234 shipped', 'Order 012345678901234 shipped'],
+  ['Order +4412345678902 shipped', 'Order +4412345678902 shipped'],
+  ['Build v0412345678', 'Build v0412345678'],
+  ['Took 0.412345678s', 'Took 0.412345678s'],
+  // An IBAN anywhere in text, in groups or not
+  ['Payout to DE89370400440532013000 failed', 'Payout to [iban] failed'],
+  ['Payout failed: iban DE89 3704 0044 0532 0130 00', 'Payout failed: iban [iban]'],
+]) {
+  test(`${JSON.stringify(text)} is scrubbed of the phone numbers and IBANs in it`, () => {
     assert.equal(scrubbed(text), expected);
   });
 }
@@ -344,17 +544,61 @@ for (const [text, expected] of [
   ['Join failed: user[name]=Jane Citizen', 'Join failed: user[name]=[Filtered]'],
   ['Join failed: user.name.first=Jane', 'Join failed: user.name.first=[Filtered]'],
   ['Join failed: Player names[0]: Jane Citizen', 'Join failed: Player names[0]: [Filtered]'],
+  // An index with spaces in it, or a name of words in quotes
+  ['Join failed: names[ 1 ]=Bob Smith', 'Join failed: names[ 1 ]=[Filtered]'],
+  ["Join failed: user['first name']=Jane", "Join failed: user['first name']=[Filtered]"],
+  ['Join failed: user["first name"]: Jane', 'Join failed: user["first name"]: [Filtered]'],
+  // Brackets and separators written as in a URL (%5B, %5D, %3D, %3A), in either case
+  ['Join failed: guestPlayerNames%5B%5D=Jane%20Citizen', 'Join failed: guestPlayerNames%5B%5D=[Filtered]'],
+  ['Join failed: guestPlayerNames%5b0%5d=Jane%20Citizen', 'Join failed: guestPlayerNames%5b0%5d=[Filtered]'],
+  ['SMS failed: user%5Bphone%5D=0412345678', 'SMS failed: user%5Bphone%5D=[Filtered]'],
+  ['Join failed: name%3DJane%20Citizen', 'Join failed: name%3D[Filtered]'],
+  ['Join failed: name%3aJane%20Citizen', 'Join failed: name%3a[Filtered]'],
+  ['Join failed: name%3dJane%20Citizen', 'Join failed: name%3d[Filtered]'],
+  ['Join failed: names%5B 1 %5D=Bob Smith', 'Join failed: names%5B 1 %5D=[Filtered]'],
+  ['Upload failed: fileNames%5B 0 %5D=a.txt', 'Upload failed: fileNames%5B 0 %5D=a.txt'],
+  ['Login failed: password%3Dhunter2', 'Login failed: password%3D[Filtered]'],
   // A key named with no value after it is no key
   ['Validation failed: guestPlayerNames.1 must be shorter than 40 characters', 'Validation failed: guestPlayerNames.1 must be shorter than 40 characters'],
   ['Upload failed: fileNames[0]=a.txt', 'Upload failed: fileNames[0]=a.txt'],
+  ['Upload failed: fileNames[ 0 ]=a.txt', 'Upload failed: fileNames[ 0 ]=a.txt'],
+  ['Upload failed: fileNames%5B0%5D=a.txt', 'Upload failed: fileNames%5B0%5D=a.txt'],
 ]) {
   test(`"${text}" is filtered by the key its index or path is on`, () => {
     assert.equal(scrubbed(text), expected);
   });
 }
 
+// A key can start after a dot that follows no word (an ellipsis, a space, a "$"), with a dot or an
+// index, or with a segment of digits before its path (a JSON path, an index of a list)
+for (const [text, expected] of [
+  ['Retrying...token=abc123', 'Retrying...token=[Filtered]'],
+  ['Login failed...password=hunter2', 'Login failed...password=[Filtered]'],
+  ['x .name=Jane Citizen', 'x .name=[Filtered]'],
+  ['[0].name: Jane Citizen', '[0].name: [Filtered]'],
+  ['guests.[0].name=Jane Citizen', 'guests.[0].name=[Filtered]'],
+  ['.displayName: Jane Citizen', '.displayName: [Filtered]'],
+  ['Retry 2.phone: 0412 345 678', 'Retry 2.phone: [Filtered]'],
+  ['Retry 2[0].name: Jane Citizen', 'Retry 2[0].name: [Filtered]'],
+  ['$.guestPlayerNames: ["Jane Citizen", "Bob Smith"]', '$.guestPlayerNames: [Filtered]'],
+  // Digits with no word of their own after them are no key, and a number after a key still goes
+  ['Payout failed: account 12.3456 7890', 'Payout failed: account [Filtered]'],
+  ['Retry 2.5 of game=g-42', 'Retry 2.5 of game=g-42'],
+]) {
+  test(`"${text}" is filtered by a key that starts with a dot, an index or digits`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
 test('an object key of words apart is read as the words joined', () => {
   assert.deepEqual(scrubEvent({ extra: { 'Pass word': 'hunter2' } }).extra, { 'Pass word': '[Filtered]' });
+});
+
+test('an object key with an index written as in a URL is read as one in brackets', () => {
+  assert.deepEqual(
+    scrubEvent({ extra: { 'guestPlayerNames%5B0%5D': 'Jane', 'user%5bname%5d': 'Jane', 'fileNames%5B0%5D': 'a.txt' } }).extra,
+    { 'guestPlayerNames%5B0%5D': '[Filtered]', 'user%5bname%5d': '[Filtered]', 'fileNames%5B0%5D': 'a.txt' },
+  );
 });
 
 test('an object key with an index or a path is read as its name and what the index or path names', () => {
@@ -369,7 +613,7 @@ test('an object key with an index or a path is read as its name and what the ind
 for (const key of ['spinner', 'pinot', 'mobileApp', 'mobile_os', 'phoneModel', 'telemetry', 'accountType', 'hotpot',
   'fileName', 'modelName', 'eventName', 'bottleName', 'bottleNames', 'fileNames', 'modelNames', 'eventNames', 'file_names', 'namespace',
   'errorCode', 'statusCode', 'status_code', 'httpCode', 'gameCode', 'countryCode', 'keyCode', 'primaryKey', 'foreignKey', 'sortKey',
-  'cacheKey', 'accountTypes', 'phoneModels', 'keyboard', 'codec']) {
+  'cacheKey', 'accountTypes', 'phoneModels', 'keyboard', 'codec', 'className', 'class_name', 'pathname', 'pathNames']) {
   test(`a value under ${key} is kept, in text and under an object key`, () => {
     assert.equal(scrubbed(`Render (${key}=on, attempt 2)`), `Render (${key}=on, attempt 2)`);
     assert.deepEqual(scrubEvent({ extra: { [key]: 'on' } }).extra, { [key]: 'on' });
@@ -484,31 +728,125 @@ for (const [text, expected] of [
   });
 }
 
-// Two words make one key only when the second is a key, or a word keys end with ("Phone no"): a
-// sensitive word before an ordinary one is ordinary text, and is kept
+// A key of up to five words, one of them in brackets, is sensitive when any of its words is, or any
+// two of them side by side joined ("Pass word"), unless it is a key that is no one's data
+for (const [text, expected] of [
+  ['password was: hunter2', 'password was: [Filtered]'],
+  ['Your password is: hunter2', 'Your password is: [Filtered]'],
+  ['Card holder: Jane Citizen', 'Card holder: [Filtered]'],
+  ['Invalid phone format: 0412 345 678', 'Invalid phone format: [Filtered]'],
+  ['Username taken: janecitizen', 'Username taken: [Filtered]'],
+  ['Password attempt: hunter2', 'Password attempt: [Filtered]'],
+  ['Token value: abc123', 'Token value: [Filtered]'],
+  ['Phone verified: 0412 345 678', 'Phone verified: [Filtered]'],
+  ['Password for jane@x.com: hunter2', 'Password for [email]: [Filtered]'],
+  ['Password (old): hunter2', 'Password (old): [Filtered]'],
+  ['Phone (mobile): 0412 345 678', 'Phone (mobile): [Filtered]'],
+  ['Name (as on card): Jane Citizen', 'Name (as on card): [Filtered]'],
+  ['Account holder: Jane Citizen', 'Account holder: [Filtered]'],
+  ['Account owner: Jane Citizen', 'Account owner: [Filtered]'],
+  ['Name of guest: Jane Citizen', 'Name of guest: [Filtered]'],
+  ['name entered: Jane Citizen', 'name entered: [Filtered]'],
+  ['Guest name entered: Jane Citizen', 'Guest name entered: [Filtered]'],
+  ['Error in name field: Jane Citizen', 'Error in name field: [Filtered]'],
+  ['Phone number invalid: 0412 345 678', 'Phone number invalid: [Filtered]'],
+  ['Name too long: Jane Citizen', 'Name too long: [Filtered]'],
+  ['Guest name already taken: Jane Citizen', 'Guest name already taken: [Filtered]'],
+  ['Name already in use: Jane Citizen', 'Name already in use: [Filtered]'],
+  ['Name given: Jane Citizen', 'Name given: [Filtered]'],
+  // So a sensitive word before an ordinary one is a key too, though its value may be no one's data
+  ['Session expired: please sign in again', 'Session expired: [Filtered]'],
+  ['Card declined: insufficient funds', 'Card declined: [Filtered]'],
+  // A key of several words is a token's only when each of its sensitive words is
+  ['Join failed (session name: Jane&x=1 Citizen)', 'Join failed (session name: [Filtered]'],
+  // Brackets holding a separator are no part of a key
+  ['Failed (name=Jane Citizen): retry', 'Failed (name=[Filtered]'],
+  ['Failed (name: Jane Citizen): retry', 'Failed (name: [Filtered]'],
+  // A key ending alone is no key of words apart, but one with an index is a key
+  ['Verify failed: code[0]=482913', 'Verify failed: code[0]=[Filtered]'],
+]) {
+  test(`"${text}" is filtered, under a key of words written apart`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
+// Keys that are no one's data, written as words apart, are kept, and so are words before them
 for (const text of [
-  'Session expired: please sign in again',
-  'Password reset: link expired',
-  'Email delivery: failed',
-  'Email sent: ok',
-  'Token refresh: 401',
-  'Token refresh: timed out',
-  'Address lookup: no results',
-  'Address book: 3 entries',
-  'Card declined: insufficient funds',
-  'Phone verified: false',
-  'Wrong password attempts: 3',
-  'card game: poker',
-  'card type: visa',
-  'dob check: passed',
   'Join failed: Game code: ABCD12',
   'Lookup failed: Order number: 12345',
   'Scan failed: Bottle id: seed-x',
   'Request failed: Status code: 503',
   'Save failed: Primary key: id',
+  'Request failed with status code: 503',
+  'Request failed with errorCode: 500',
 ]) {
   test(`"${text}" is kept as it is`, () => {
     assert.equal(scrubbed(text), text);
+  });
+}
+
+// Each case frontend QA found kept in its ninth round, as it is scrubbed now. R013 keeps its second
+// line: an unindented line after a value that doesn't end with a comma or an opening bracket is
+// no part of it.
+for (const [id, text, expected] of [
+  ['R011', 'names:\n\n  - Jane Citizen\n  - Bob Smith', 'names:[Filtered]'],
+  ['R013', 'names=Jane Citizen\nBob Smith', 'names=[Filtered]\nBob Smith'],
+  ['R014', 'password:\nhunter2', 'password:[Filtered]'],
+  ['R021', 'names: - Jane\n - Bob', 'names: [Filtered]'],
+  ['R105', 'names[ 1 ]=Bob Smith', 'names[ 1 ]=[Filtered]'],
+  ['R108', "user['first name']=Jane", "user['first name']=[Filtered]"],
+  ['R110', 'guestPlayerNames%5B%5D=Jane%20Citizen', 'guestPlayerNames%5B%5D=[Filtered]'],
+  ['R111', 'name%3DJane%20Citizen', 'name%3D[Filtered]'],
+  ['R123', 'phone0412345678', 'phone[Filtered]'],
+  ['R124', 'my phone is 0412 345 678', 'my phone is [Filtered]'],
+  ['R126', 'Phone number is 0412 345 678', 'Phone number is [Filtered]'],
+  ['R127', 'pin was 1234', 'pin was [Filtered]'],
+  ['R128', 'password was hunter2', 'password was [Filtered]'],
+  ['R129', 'Call guest on 0412 345 678', 'Call guest on [phone]'],
+  ['R130', 'password was: hunter2', 'password was: [Filtered]'],
+  ['R131', 'Your password is: hunter2', 'Your password is: [Filtered]'],
+  ['R132', 'Password for jane@x.com: hunter2', 'Password for [email]: [Filtered]'],
+  ['R133', 'Password (old): hunter2', 'Password (old): [Filtered]'],
+  ['R134', 'Phone (mobile): 0412 345 678', 'Phone (mobile): [Filtered]'],
+  ['R135', 'Name (as on card): Jane Citizen', 'Name (as on card): [Filtered]'],
+  ['R136', 'Card holder: Jane Citizen', 'Card holder: [Filtered]'],
+  ['R137', 'Account holder: Jane Citizen', 'Account holder: [Filtered]'],
+  ['R138', 'Account owner: Jane Citizen', 'Account owner: [Filtered]'],
+  ['R139', 'Name of guest: Jane Citizen', 'Name of guest: [Filtered]'],
+  ['R140', 'name entered: Jane Citizen', 'name entered: [Filtered]'],
+  ['R141', 'Guest name entered: Jane Citizen', 'Guest name entered: [Filtered]'],
+  ['R142', 'Error in name field: Jane Citizen', 'Error in name field: [Filtered]'],
+  ['R143', 'Invalid phone format: 0412 345 678', 'Invalid phone format: [Filtered]'],
+  ['R144', 'Phone number invalid: 0412 345 678', 'Phone number invalid: [Filtered]'],
+  ['R145', 'Name too long: Jane Citizen', 'Name too long: [Filtered]'],
+  ['R146', 'Guest name already taken: Jane Citizen', 'Guest name already taken: [Filtered]'],
+  ['R147', 'Name already in use: Jane Citizen', 'Name already in use: [Filtered]'],
+  ['R148', 'Username taken: janecitizen', 'Username taken: [Filtered]'],
+  ['R149', 'Password attempt: hunter2', 'Password attempt: [Filtered]'],
+  ['R154', 'Name given: Jane Citizen', 'Name given: [Filtered]'],
+  ['R155', 'Token value: abc123', 'Token value: [Filtered]'],
+  ['R156', 'Phone verified: 0412 345 678', 'Phone verified: [Filtered]'],
+  ['R159', '{\\\"password\\\":\\\"hunter2\\\"}', '{\\\"password\\\":\\\"[Filtered]'],
+  ['R160', '{\\\"guestName\\\":\\\"Jane Citizen\\\",\\\"game\\\":\\\"g-42\\\"}', '{\\\"guestName\\\":\\\"[Filtered]'],
+  ['R161', '\"body\":\"{\\\"guestName\\\":\\\"Jane Citizen\\\"}\"', '\"body\":\"{\\\"guestName\\\":\\\"[Filtered]'],
+  ['R183', 'password=\nhunter2', 'password=[Filtered]'],
+  ['R184', '\"password\":\n\"hunter2\"', '\"password\":[Filtered]'],
+  ['R185', 'token:\r\nabc123def', 'token:[Filtered]'],
+  ['R186', 'name:\nJane Citizen', 'name:[Filtered]'],
+  ['R187', 'Phone number:\n0412 345 678', 'Phone number:[Filtered]'],
+  ['R188', 'password:\n\nhunter2', 'password:[Filtered]'],
+  ['R189', 'password: \nhunter2', 'password: [Filtered]'],
+  ['R190', 'Login failed. password:\nhunter2\nretry', 'Login failed. password:[Filtered]\nretry'],
+  ['R191', 'names:\n\n  - Jane Citizen', 'names:[Filtered]'],
+  ['R192', 'address:\n\n  street: 1 Main St', 'address:[Filtered]'],
+  ['R193', 'password:\n\n  hunter2', 'password:[Filtered]'],
+  ['R195', 'names:\n  - Jane Citizen\n\n  - Bob Smith', 'names:[Filtered]'],
+  ['R196', 'names:\r\n\r\n  - Jane Citizen', 'names:[Filtered]'],
+  ['R197', 'address: 1 Main St\n  Sydney NSW 2000', 'address: [Filtered]'],
+  ['R198', 'names: Jane Citizen\n  Bob Smith', 'names: [Filtered]'],
+]) {
+  test(`${id} (${JSON.stringify(text)}) is scrubbed`, () => {
+    assert.equal(scrubbed(text), expected);
   });
 }
 
@@ -555,6 +893,8 @@ test('an object written under a personal key is filtered, with the rest of its l
 test('what scrubbing put in place of a value is left as it is, with nothing stray beside it', () => {
   assert.equal(scrubbed('Invite failed for email=jane@example.com'), 'Invite failed for email=[email]');
   assert.equal(scrubbed('401 with authorization: Bearer abc.def'), '401 with authorization: Bearer [Filtered]');
+  // But for a phone number, which goes as any value does
+  assert.equal(scrubbed('SMS failed: mobile: [phone]'), 'SMS failed: mobile: [Filtered]');
 });
 
 test("a token of one word in a link is filtered up to the link's next parameter, and no further", () => {
@@ -564,6 +904,9 @@ test("a token of one word in a link is filtered up to the link's next parameter,
   for (const key of ['access_token', 'auth', 'session_id', 'signature', 'client_secret', 'cookie', 'otp', 'code', 'api_key']) {
     assert.equal(scrubbed(`GET /join?${key}=abc&page=2 failed`), `GET /join?${key}=[Filtered]&page=2 failed`, key);
   }
+  // The next parameter's name can hold a path or an index
+  assert.equal(scrubbed('GET /join?token=a&p.x=2 failed'), 'GET /join?token=[Filtered]&p.x=2 failed');
+  assert.equal(scrubbed('GET /join?token=a&a[b]=2 failed'), 'GET /join?token=[Filtered]&a[b]=2 failed');
   // Any other value goes to the end of its line
   assert.equal(scrubbed('GET /join?name=Jane&page=2 failed'), 'GET /join?name=[Filtered]');
   // Anything else after it, as a second ? or a space, is no parameter of the link's: it goes too
@@ -574,6 +917,12 @@ test("a token of one word in a link is filtered up to the link's next parameter,
 
 test('a sensitive key with nothing after it is left as it is', () => {
   assert.equal(scrubbed('GET /api/auth/verify-email?token=&page=2 failed for email:'), 'GET /api/auth/verify-email?token=&page=2 failed for email:');
+});
+
+test('a date, a card number or an IBAN written into a key is filtered before the key is read, so the key is read as it will be scrubbed again', () => {
+  assert.equal(scrubbed('phone-12/04/1990 0412 345 678'), 'phone-[date] [Filtered]');
+  assert.equal(scrubbed('account-4242424242424242 #12 3456'), 'account-[card] [Filtered]');
+  assert.equal(scrubbed('pin-GB33BUKB20201555555555 1234'), 'pin-[iban] [Filtered]');
 });
 
 test('scrubbing an event twice gives the same event as scrubbing it once', () => {
@@ -596,79 +945,135 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
   assert.equal(scrubbed(scrubbed(lines)), scrubbed(lines));
 });
 
-test('scrubbing takes time in proportion to the text: a megabyte of text that defeats a pattern is read in under a second', () => {
-  const MB = 2 ** 20;
-  const long = (unit) => unit.repeat(Math.ceil(MB / unit.length));
-  // Each would make a pattern re-read the rest of the text from every position it could start at
-  const texts = {
-    'one long word': long('a'),
-    'an email address with no domain': long('a.'),
-    'JWT starts': long('-eyJa'),
-    'JWT starts in words of their own': long(' a-eyJa'),
-    'a JWT header of JWT starts': `${long('eyJa-')}.x`,
-    'an address whose domain never ends': `x@${long('a.')}`,
-    'a word shaped like dates': long('1990-01-01T'),
-    'unclosed quoted values': `token="${long('\\x')}`,
-    'a query string that never ends': `${long('?')}\nx`,
-    'a bare card number that never ends': `cardNumber=${long('4242 ')}`,
-    'digits in groups that never end': long('4242 '),
-    'many joined addresses': long('jane@x.com+'),
-    'joined addresses with no domain after the first': `jane@x.com${long('+a@')}`,
-    'account numbers with no value': long('account number '),
-    'accounts with no number': long('account '),
-    'words that could each start a key of two words': long('Mobile '),
-    'a long run of spaces between two words': `phone${' '.repeat(MB)}x`,
-    'many keys that are not sensitive': long('x: '),
-    'one long key of many words in camel case': `${long('aB')}=1`,
-    'one long key of many words that each hold PIN': `${long('aPin')}=1`,
-    'many keys whose words make a PIN': long('userPin=1 '),
-    'many mobile numbers that never end': `contactMobile=${long('+61 4 ')}`,
-    'many account numbers': long('acct_no=12 3456; '),
-    'a token of digits in groups that never ends': `otp=${long('1 ')}x`,
-    'many tokens of digits in groups': long('otp=1 2-3x '),
-    'many keys of two words that are no key of two words': long('Token refresh: '),
-    'a list that never closes': `names=${long('["a", ')}`,
-    'lists in lists that never close': `names=${long('[')}`,
-    'many lists, each cut off': long('names=[a '),
-    'many tokens of lists in lists': long('token=[[[a] '),
-    'an object that never closes': `address=${long('{"a":1, ')}`,
-    'objects in objects that never close': `token=${long('{')}`,
-    'a list of names that never ends': `names=${long('Jane Citizen, ')}`,
-    'many lists of names': long('names=a, b; '),
-    'quoted names that never end': `names=${long('"a", ')}`,
-    'quoted names, each followed by a long run of spaces': long(`names="a"${' '.repeat(1000)}`),
-    'a name of brackets that never close': `name=${long('a (')}`,
-    'many names, each with a bracket that never closes': long('name=a (b, '),
-    'a list of names of brackets that never close': `names=${long('(a, ')}`,
-    // Values to the end of the line, and the lines they go on to
-    'a value whose line never ends': `name=${long('Jane Citizen, ')}`,
-    'many lines, each a key and its value': long('name=Jane Citizen\n'),
-    'many keys with nothing after them': long('email:\n'),
-    'many keys with nothing after them but a line that goes on': long('email:\n  x\n'),
-    'a value that goes on to many indented lines': `names:\n${long('  - Jane Citizen\n')}`,
-    'a value that goes on to many lines, each ending with a comma': `names=${long('Jane,\n')}`,
-    'a value that goes on to many blank lines': `names=[${long('\n')}`,
-    'many values, each ending with a comma and a long run of spaces': long(`names=a,${' '.repeat(1000)}\n`),
-    'many tokens in a link': `?${long('token=a&')}`,
-    'a token in a link that never ends': `token=${long('a')}&`,
-    'many tokens followed by no parameter of a link': long('token=a&b '),
-    // Keys with indexes and paths, and numbers after a key
-    'a key of many indexes': `names${long('[1]')}=a`,
-    'a key of many indexes in a dotted path': `names${long('.1')}=a`,
-    'a key of many brackets that never close': `name${long('[')}`,
-    'many words, each a bracket that never closes': `${long('a[')}=1`,
-    'an index that never closes': `name[${long('a')}`,
-    'a dotted path that never ends': `${long('a.')}=1`,
-    'a dotted path with no separator': long('a.'),
-    'a key of many indexes with no separator': `names${long('[1]')}`,
-    'a run of digits with no letter': long('1'),
-    'many words before a number that are not keys of a number': long('game 1 '),
-    'many words of three before a number': long('a b c 1 '),
+test('scrubbing takes time in proportion to the text: twice as much text that defeats a pattern takes less than three times as long', () => {
+  // Texts of about `size` characters. Each would make a pattern re-read the rest of the text from
+  // every position it could start at.
+  const textsOf = (size) => {
+    const long = (unit) => unit.repeat(Math.ceil(size / unit.length));
+    return {
+      'one long word': long('a'),
+      'an email address with no domain': long('a.'),
+      'JWT starts': long('-eyJa'),
+      'JWT starts in words of their own': long(' a-eyJa'),
+      'a JWT header of JWT starts': `${long('eyJa-')}.x`,
+      'an address whose domain never ends': `x@${long('a.')}`,
+      'a word shaped like dates': long('1990-01-01T'),
+      'unclosed quoted values': `token="${long('\\x')}`,
+      'a query string that never ends': `${long('?')}\nx`,
+      'a bare card number that never ends': `cardNumber=${long('4242 ')}`,
+      'digits in groups that never end': long('4242 '),
+      'many joined addresses': long('jane@x.com+'),
+      'joined addresses with no domain after the first': `jane@x.com${long('+a@')}`,
+      'account numbers with no value': long('account number '),
+      'accounts with no number': long('account '),
+      'words that could each start a key of two words': long('Mobile '),
+      'a long run of spaces between two words': `phone${long(' ')}x`,
+      'a long run of line breaks after a key': `name${long('\n')}x`,
+      'many words, each on a line of its own': long('name\n'),
+      'a long run of no-break spaces between two words': `phone${long('\u00a0')}x`,
+      'many keys that are not sensitive': long('x: '),
+      'one long key of many words in camel case': `${long('aB')}=1`,
+      'one long key of many words that each hold PIN': `${long('aPin')}=1`,
+      'many keys whose words make a PIN': long('userPin=1 '),
+      'many mobile numbers that never end': `contactMobile=${long('+61 4 ')}`,
+      'many account numbers': long('acct_no=12 3456; '),
+      'a token of digits in groups that never ends': `otp=${long('1 ')}x`,
+      'many tokens of digits in groups': long('otp=1 2-3x '),
+      'many keys of two words that are no key of two words': long('Token refresh: '),
+      'a list that never closes': `names=${long('["a", ')}`,
+      'lists in lists that never close': `names=${long('[')}`,
+      'many lists, each cut off': long('names=[a '),
+      'many tokens of lists in lists': long('token=[[[a] '),
+      'an object that never closes': `address=${long('{"a":1, ')}`,
+      'objects in objects that never close': `token=${long('{')}`,
+      'a list of names that never ends': `names=${long('Jane Citizen, ')}`,
+      'many lists of names': long('names=a, b; '),
+      'quoted names that never end': `names=${long('"a", ')}`,
+      'quoted names, each followed by a long run of spaces': long(`names="a"${' '.repeat(1000)}`),
+      'a name of brackets that never close': `name=${long('a (')}`,
+      'many names, each with a bracket that never closes': long('name=a (b, '),
+      'a list of names of brackets that never close': `names=${long('(a, ')}`,
+      // Values to the end of the line, and the lines they go on to
+      'a value whose line never ends': `name=${long('Jane Citizen, ')}`,
+      'many lines, each a key and its value': long('name=Jane Citizen\n'),
+      'many keys with nothing after them': long('email:\n'),
+      'many keys with nothing after them but a line that goes on': long('email:\n  x\n'),
+      'a value that goes on to many indented lines': `names:\n${long('  - Jane Citizen\n')}`,
+      'a value that goes on to many lines, each ending with a comma': `names=${long('Jane,\n')}`,
+      'a value that goes on to many blank lines': `names=[${long('\n')}`,
+      'many keys, each with a blank line before its value': long('password:\n\nx\n'),
+      'a key with nothing after it but lines of spaces': `password:${long('\n \t')}`,
+      'many keys with nothing after them but lines of spaces': long('password:\n  \n'),
+      'a value that goes on past many lines of spaces': `names:\n  - a${long('\n  ')}\n  - b`,
+      'a value that goes on to many indented lines after it': `name=a${long('\n  b')}`,
+      'many values, each with an indented line after it': long('name=a\n  b\n'),
+      'many values, each ending with a comma and a long run of spaces': long(`names=a,${' '.repeat(1000)}\n`),
+      'many tokens in a link': `?${long('token=a&')}`,
+      'a token in a link that never ends': `token=${long('a')}&`,
+      'many tokens followed by no parameter of a link': long('token=a&b '),
+      // Keys with indexes and paths, and numbers after a key
+      'a key of many indexes': `names${long('[1]')}=a`,
+      'a key of many indexes in a dotted path': `names${long('.1')}=a`,
+      'a key of many brackets that never close': `name${long('[')}`,
+      'many words, each a bracket that never closes': `${long('a[')}=1`,
+      'an index that never closes': `name[${long('a')}`,
+      'a dotted path that never ends': `${long('a.')}=1`,
+      'a dotted path with no separator': long('a.'),
+      'a dotted path written from a dot': long('.a'),
+      'words each after an ellipsis': long('..a'),
+      'many indexes before a dot and no name': long('[0].'),
+      'a long run of digits before a dot and a name': `${long('1')}.a`,
+      'digits, each before a bracket that never closes': long('1['),
+      'an index of digits that never closes': `[${long('1')}`,
+      'many JSON paths with no separator': long('$.a '),
+      'a key of many indexes with no separator': `names${long('[1]')}`,
+      'a run of digits with no letter': long('1'),
+      'a run of zeros': long('0'),
+      'many short numbers that each start a phone number': long('+1 '),
+      'many area codes': long('(1) '),
+      'many short numbers glued to a phone word': long('phone1 '),
+      'a long number glued to a phone word': `phone${long('1')}`,
+      'many PINs glued to their word': long('pin1234\n'),
+      'many words before a number that are not keys of a number': long('game 1 '),
+      'many words of three before a number': long('a b c 1 '),
+      'many words of six before a number': long('a b c d e f 1 '),
+      'many words, each with a word in brackets after it': long('a (b) '),
+      'words in brackets that never close': `x (${long('b ')}`,
+      'many keys of words apart that are no key': long('Name of guest '),
+      'many words that each separate a key from its value': long('is was on '),
+      'many arrows': long('=>->'),
+      'a long run of backslashes after a key': `name${long('\\')}`,
+      'many keys in escaped quotes with no value': long('\\"a\\":'),
+      'many words in brackets': long('[a]'),
+      'many brackets, each before a word': long('[a'),
+      'many words in backticks': long('`a` '),
+      'a key of many indexes written as in a URL, each opened one way and closed the other': `names${long('[1%5D')}=a`,
+      'a key of many indexes with spaces in them': `names${long('[ 1 ]')}=a`,
+      'a key of many indexes of quoted words': `names${long("['a b']")}=a`,
+      'a key of many brackets written as in a URL that never close': `name${long('%5B')}`,
+      'many separators written as in a URL': long('a%3D'),
+      'many keys, each with a word separating it from its value': long('name is a, '),
+      'many words in brackets, each cut off': long('a (b c d '),
+    };
   };
-  for (const [name, text] of Object.entries(texts)) {
+  const secondsToScrub = (text) => {
     const started = performance.now();
     scrubEvent({ message: text, request: { url: text } });
-    const seconds = (performance.now() - started) / 1000;
-    assert.ok(seconds < 1, `${name}: ${seconds.toFixed(1)}s`);
+    return (performance.now() - started) / 1000;
+  };
+  const KB = 2 ** 10;
+  const once = textsOf(256 * KB);
+  const twice = textsOf(512 * KB);
+  for (const name of Object.keys(once)) {
+    // The least of three tries of each, taken in turn, so a busy machine or a garbage collection
+    // slows a try without failing the test
+    let [one, two] = [Infinity, Infinity];
+    for (let i = 0; i < 3; i += 1) {
+      one = Math.min(one, secondsToScrub(once[name]));
+      assert.ok(one < 5, `${name}: ${one.toFixed(2)}s`);
+      two = Math.min(two, secondsToScrub(twice[name]));
+    }
+    // Time in proportion to the text takes twice as long; time in proportion to its square, four times
+    assert.ok(two < 3 * one + 0.1 && two < 5, `${name}: ${one.toFixed(3)}s, then ${two.toFixed(3)}s for twice the text`);
   }
 });

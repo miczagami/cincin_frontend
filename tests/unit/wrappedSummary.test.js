@@ -1,12 +1,13 @@
 // What Palate Wrapped shows, from the API's fields (#52)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { wrappedStats, wrappedHighlights } from '../../src/utils/wrappedSummary.js';
+import { wrappedStats, wrappedSharedStats, wrappedHighlights } from '../../src/utils/wrappedSummary.js';
 
 /** A month as POST /api/palate/wrapped sends it. */
 const month = (fields = {}) => ({
   periodLabel: 'October 2026',
   gamesPlayed: 4,
+  notesFound: 7,
   overallAccuracy: 62.5,
   topFlavourHit: { category: 'cherry', count: 3 },
   biggestMiss: { category: 'oak', count: 2 },
@@ -60,6 +61,14 @@ test('a falling trend and the biggest miss read as bad news, a rising trend and 
   assert.equal(tone(month(), 'Top flavour'), 'good');
 });
 
-test('the headline numbers are the games, the accuracy and the best flavour', () => {
+test('the Wrapped screen, private to the player, keeps the games count (#34, J4)', () => {
   assert.deepEqual(wrappedStats(month()).map((s) => [s.label, s.value]), [['Games', '4'], ['Accuracy', '62.5%'], ['Best', 'cherry']]);
+});
+
+test('what a player shares counts notes found in place of games', () => {
+  assert.deepEqual(wrappedSharedStats(month()).map((s) => [s.label, s.value]), [['Notes found', '7'], ['Accuracy', '62.5%'], ['Best', 'cherry']]);
+});
+
+test('a shared month that found no notes says 0, not nothing', () => {
+  assert.equal(wrappedSharedStats(month({ notesFound: 0 })).find((s) => s.key === 'notes')?.value, '0');
 });

@@ -7,6 +7,7 @@ import { wrappedCard, seasonCard, seasonShareText, layoutCard } from '../../src/
 const OCTOBER = {
   periodLabel: 'October 2026',
   gamesPlayed: 4,
+  notesFound: 7,
   overallAccuracy: 62.5,
   topFlavourHit: { category: 'cherry', count: 3 },
   biggestMiss: { category: 'oak', count: 2 },
@@ -20,7 +21,7 @@ const textsOn = (card) => layoutCard(card).filter((op) => op.text !== undefined)
 
 test('the Wrapped card draws its period, headline numbers and the month’s highlights', () => {
   const texts = textsOn(wrappedCard(OCTOBER));
-  for (const text of ['Palate Wrapped · October 2026', 'Your Palate DNA', '4', 'Games', '62.5%', 'Accuracy', 'cherry', 'Best',
+  for (const text of ['Palate Wrapped · October 2026', 'Your Palate DNA', '7', 'Notes found', '62.5%', 'Accuracy', 'cherry', 'Best',
     'Top flavour', 'cherry (found 3 times)', 'Biggest miss', 'oak (missed 2 times)', 'Most played', 'Wine', 'Accuracy trend', '+12.5 pts']) {
     assert.ok(texts.includes(text), `missing "${text}" in ${JSON.stringify(texts)}`);
   }
@@ -59,6 +60,21 @@ function assertFits(card) {
     assert.ok(!overlap, `"${a.text}" and "${b.text}" overlap`);
   }));
 }
+
+test('the Wrapped card counts the notes found, never the games played (#34, J4)', () => {
+  const texts = textsOn(wrappedCard(OCTOBER));
+  assert.ok(!texts.includes('4'), `the games count reaches the card: ${JSON.stringify(texts)}`);
+  assert.doesNotMatch(texts.join(' | '), /\bgames?\b/i);
+});
+
+test('a Wrapped month from an API that sends no notes found leaves the stat off the card', () => {
+  const { notesFound, ...older } = OCTOBER;
+  const texts = textsOn(wrappedCard(older));
+  assert.ok(!texts.includes('Notes found'), `an empty notes-found stat is drawn: ${JSON.stringify(texts)}`);
+  assert.ok(!texts.some((text) => text.includes('undefined')), `"undefined" is drawn: ${JSON.stringify(texts)}`);
+  assert.doesNotMatch(texts.join(' | '), /\bgames?\b/i);
+  assert.ok(texts.includes('62.5%') && texts.includes('cherry'), 'the other headline numbers stay');
+});
 
 test('the Wrapped card fits its 1080×1920 canvas, with no line over another and its footer clear of its content', () => {
   assertFits(wrappedCard(OCTOBER));

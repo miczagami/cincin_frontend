@@ -6,7 +6,7 @@
  * positioned drawing operations, and src/utils/cardCanvas.js paints them, so what a card shows and
  * where it goes are tested here without a canvas.
  */
-import { wrappedStats, wrappedHighlights } from './wrappedSummary.js';
+import { wrappedSharedStats, wrappedHighlights } from './wrappedSummary.js';
 
 export const CARD_WIDTH = 1080;
 export const CARD_HEIGHT = 1920;
@@ -19,7 +19,7 @@ export function wrappedCard(wrapped) {
   return {
     pill: `Palate Wrapped · ${wrapped.periodLabel}`,
     title: 'Your Palate DNA',
-    stats: wrappedStats(wrapped),
+    stats: wrappedSharedStats(wrapped),
     sections: [{ rows: wrappedHighlights(wrapped) }],
     footer: [{ text: 'playcincin.com', tone: 'muted' }, { text: 'play your palate', tone: 'gold' }],
   };

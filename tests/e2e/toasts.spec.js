@@ -86,3 +86,44 @@ test('deleting the account from Settings says so on the sign-in screen', async (
   await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
   await expect(toast(page, 'Account deleted.')).toHaveCount(1);
 });
+
+test('a second tap on Delete while the account is being deleted sends no second delete', async ({ page }) => {
+  await signUp(page, { name: 'Twice User', email: `twice${Date.now()}@test.com` });
+  await page.goto('/settings');
+  const deletes = [];
+  await page.route('**/api/users/me', async (route) => {
+    if (route.request().method() !== 'DELETE') return route.continue();
+    deletes.push(route.request().url());
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+
+  await page.getByText('Delete account', { exact: true }).click();
+  const confirm = page.getByRole('button', { name: 'Delete', exact: true });
+  await confirm.click();
+  await confirm.click({ force: true, timeout: 1000 }).catch(() => {});
+
+  await expect(toast(page, 'Account deleted.')).toHaveCount(1);
+  expect(deletes).toHaveLength(1);
+  await expect(toast(page, 'Failed to delete account.')).toHaveCount(0);
+});
+
+test('after a delete that fails, the player can tap Delete again', async ({ page }) => {
+  await signUp(page, { name: 'Retry User', email: `retry${Date.now()}@test.com` });
+  await page.goto('/settings');
+  let deletes = 0;
+  await page.route('**/api/users/me', async (route) => {
+    if (route.request().method() !== 'DELETE') return route.continue();
+    deletes += 1;
+    if (deletes === 1) await route.fulfill({ status: 500, json: { error: 'Internal server error' } });
+    else await route.continue();
+  });
+
+  await page.getByText('Delete account', { exact: true }).click();
+  const confirm = page.getByRole('button', { name: 'Delete', exact: true });
+  await confirm.click();
+  await expect(toast(page, 'Failed to delete account.')).toHaveCount(1);
+  await confirm.click();
+
+  await expect(toast(page, 'Account deleted.')).toHaveCount(1);
+});

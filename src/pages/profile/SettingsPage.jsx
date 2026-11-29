@@ -56,6 +56,7 @@ export default function SettingsPage() {
   const [cachedBottleCount, setCachedBottleCount] = useState(null);
   const [isClearingCache, setIsClearingCache] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Check if user has a password-based account (social login users can't change password)
   const isSocialOnly = user?.authProvider && user.authProvider !== 'EMAIL';
@@ -156,6 +157,8 @@ export default function SettingsPage() {
 
   // ── Delete account ──
   const handleDeleteAccount = async () => {
+    // A second delete would find the account gone, and its 401 would end the session over this one
+    setIsDeleting(true);
     try {
       await users.deleteAccount();
       await logout();
@@ -163,6 +166,7 @@ export default function SettingsPage() {
       navigate('/auth');
     } catch (err) {
       console.error('Delete failed:', err);
+      setIsDeleting(false);
       toast.error('Failed to delete account.');
     }
   };
@@ -497,6 +501,7 @@ export default function SettingsPage() {
               </Button>
               <button
                 onClick={handleDeleteAccount}
+                disabled={isDeleting}
                 className="flex-1 py-3 rounded-xl bg-cin-red/20 border border-cin-red/40 text-cin-red text-sm font-display font-bold"
               >
                 Delete

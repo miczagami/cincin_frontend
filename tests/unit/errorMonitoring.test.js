@@ -1,0 +1,58 @@
+// Unit tests: npm run test:unit
+// Each test file runs in its own process, so this one's Sentry client is its own
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as Sentry from '@sentry/react';
+import { startErrorMonitoring } from '../../src/services/errorMonitoring.js';
+import { reportError } from '../../src/services/errorReporting.js';
+
+// The events the SDK hands its transport, in place of sending them to Sentry
+const sent = [];
+const fakeTransport = () => ({
+  send: async (envelope) => { sent.push(...envelope[1].filter(([item]) => item.type === 'event').map(([, event]) => event)); return {}; },
+  flush: async () => true,
+});
+
+const PRODUCTION_BUILD = {
+  PROD: true,
+  VITE_SENTRY_DSN: 'https://0123456789abcdef@o123.ingest.de.sentry.io/4567',
+  VITE_SENTRY_ENVIRONMENT: 'staging',
+  VITE_SENTRY_RELEASE: 'cincin-app@1.2.3',
+};
+
+startErrorMonitoring(PRODUCTION_BUILD, { transport: fakeTransport });
+
+test("an error a boundary reports reaches Sentry, scrubbed, with the build's environment and release and the boundary that caught it", async () => {
+  reportError(new Error('Sign-up failed for jane.citizen@example.com'), { source: 'route' });
+  await Sentry.flush(2000);
+  const event = sent.at(-1);
+  assert.equal(event?.exception.values[0].value, 'Sign-up failed for [email]');
+  assert.equal(event.tags?.boundary, 'route');
+  assert.equal(event.environment, 'staging');
+  assert.equal(event.release, 'cincin-app@1.2.3');
+});
+
+test('session replay stays off', () => {
+  assert.ok(Sentry.getClient(), 'Sentry started');
+  assert.equal(Sentry.getClient().getIntegrationByName('Replay'), undefined);
+});
+
+test('a build with no environment set reports under the host it is served from, so preview sites are told apart', async () => {
+  // Sevalla gives preview builds the same build variables as production
+  globalThis.location = { hostname: 'cincin-app-preview.sevalla.page' };
+  startErrorMonitoring({ ...PRODUCTION_BUILD, VITE_SENTRY_ENVIRONMENT: '' }, { transport: fakeTransport });
+  reportError(new Error('boom'), { source: 'app' });
+  await Sentry.flush(2000);
+  assert.equal(sent.at(-1)?.environment, 'cincin-app-preview.sevalla.page');
+});
+
+test("an event carries the browser's User-Agent, so Sentry can name the browser and OS, and no other header's value", async () => {
+  // Node has a navigator too: the SDK reads the User-Agent from it, as it would in a browser
+  globalThis.document = { referrer: 'https://app.playcincin.com/auth/verify-email?token=abc' };
+  startErrorMonitoring(PRODUCTION_BUILD, { transport: fakeTransport });
+  reportError(new Error('boom'), { source: 'app' });
+  await Sentry.flush(2000);
+  const { 'User-Agent': userAgent, ...others } = sent.at(-1)?.request?.headers ?? {};
+  assert.equal(userAgent, navigator.userAgent);
+  assert.deepEqual(Object.values(others).filter((value) => value !== '[Filtered]'), []);
+});

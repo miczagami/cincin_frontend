@@ -203,7 +203,7 @@ export default function SeasonEndPage() {
   if (phase === 'confirm') {
     return (
       <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
-        <ScreenHeader title="End Season" onBack={() => navigate(`/clubs/${clubId}`)} />
+        <ScreenHeader title="End Season" back="Club" onBack={() => navigate(`/clubs/${clubId}`)} />
         <Card className="mt-4">
           <h3 className="text-cin-cream font-semibold text-lg mb-2">End Current Season?</h3>
           <p className="text-cin-muted text-sm mb-4">
@@ -228,7 +228,7 @@ export default function SeasonEndPage() {
   if (phase === 'missing') {
     return (
       <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
-        <ScreenHeader title="Season Results" onBack={() => navigate(`/clubs/${clubId}`)} />
+        <ScreenHeader title="Season Results" back="Club" onBack={() => navigate(`/clubs/${clubId}`)} />
         <Card className="mt-6 text-center">
           <p className="text-sm text-cin-muted">We couldn't find that season's results.</p>
           <Button variant="primary" className="w-full mt-4" onClick={() => navigate(`/clubs/${clubId}`)}>Back to Club</Button>
@@ -242,7 +242,7 @@ export default function SeasonEndPage() {
     const lb = seasonData?.leaderboard || leaderboard;
     return (
       <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
-        <ScreenHeader title="Season Complete! 🏆" />
+        <ScreenHeader title="Season Complete! 🏆" back="Club" onBack={() => navigate(`/clubs/${clubId}`)} />
 
         {/* Awards */}
         {seasonData?.awards?.length > 0 && (
@@ -297,7 +297,7 @@ export default function SeasonEndPage() {
   // Phase: decision (admin chooses next action)
   return (
     <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
-      <ScreenHeader title="What's Next?" />
+      <ScreenHeader title="What's Next?" back="Results" onBack={() => setPhase('celebration')} />
 
       <Card className="mb-4 cursor-pointer hover:border-cin-gold/40" onClick={() => handleNewSeason()}>
         <div className="flex items-start gap-3">

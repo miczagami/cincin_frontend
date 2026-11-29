@@ -16,9 +16,12 @@ import axios from 'axios';
 import { API_BASE_URL } from './apiBaseUrl';
 import { clearPlayerCaches } from './workerCaches';
 
+// How long any call to the API, the session refresh included, waits for an answer
+const API_TIMEOUT_MS = 15000;
+
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 15000,
+  timeout: API_TIMEOUT_MS,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -45,7 +48,8 @@ function refreshSession() {
       if (!refreshToken) throw new SessionRefused('No refresh token');
       const { data } = await axios.post(
         `${API_BASE_URL}/auth/refresh`,
-        { refreshToken }
+        { refreshToken },
+        { timeout: API_TIMEOUT_MS }
       ).catch((err) => {
         throw err.response?.status === 401 ? new SessionRefused(err.message) : err;
       });

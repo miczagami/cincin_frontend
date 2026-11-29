@@ -56,6 +56,19 @@ test('logging out once the access token has expired still ends the session on th
   expect(renewed.status()).toBe(401);
 });
 
+test('a Log Out whose session renewal never answers still signs the player out, in time', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await page.goto('/settings');
+  // The access token has expired, and the server that would renew it has stalled
+  await page.route('**/api/auth/logout', (route) => route.fulfill({ status: 401, json: { error: 'Token expired' } }));
+  await page.route('**/api/auth/refresh', () => {});
+
+  await page.getByRole('button', { name: 'Log Out' }).click();
+
+  await expect(toast(page, 'Logged out.')).toHaveCount(1, { timeout: 25_000 });
+  expect(await page.evaluate(() => [sessionStorage.getItem('cin_access_token'), sessionStorage.getItem('cin_refresh_token')])).toEqual([null, null]);
+});
+
 test('while the server is logging the player out, Log Out shows it is working and takes no second tap', async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
   await page.goto('/settings');

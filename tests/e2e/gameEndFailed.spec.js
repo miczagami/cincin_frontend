@@ -95,3 +95,21 @@ test("while the game is paused for its host, a game the server couldn't end has 
   await expect(player.getByText('Waiting for the host to finish the game')).toBeVisible();
   await expect(player.getByText(/Game will end if the host/)).toHaveCount(0);
 });
+
+test("a game the server couldn't end leaves no notice on the host's next game", async ({ browser }) => {
+  const { game, host, sockets } = await multiDeviceGame(browser);
+  sockets.host.emit('game:end-failed', { gameId: game.id, error: 'The game could not be ended. Please try again.' });
+  await expect(host.getByText(HOST_NOTICE)).toBeVisible();
+  const next = await api(host, 'POST', '/games', { bottleId: BOTTLE_ID, multiplayerType: 'PASS_THE_PHONE', guestPlayerNames: ['Guesty'] });
+  await api(host, 'POST', `/games/${next.id}/start`);
+
+  // Within the app, as its own links go, so what the app holds of the last game stays
+  await host.evaluate((path) => {
+    window.history.pushState({}, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, `/game/play/${next.id}`);
+
+  // The next game, a pass-the-phone one, names whose turn it is
+  await expect(host.getByText(/'s turn$/)).toBeVisible();
+  await expect(host.getByText(HOST_NOTICE)).toHaveCount(0);
+});

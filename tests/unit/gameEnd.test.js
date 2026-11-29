@@ -8,7 +8,7 @@ import { afterEndFailed, endFailedNotice } from '../../src/utils/gameEnd.js';
 const EVENT = { gameId: 'g-1', error: 'The game could not be ended. Please try again.' };
 
 test("the game on screen is marked as left for the host to end when the server couldn't end it", () => {
-  assert.deepEqual(afterEndFailed('g-1', EVENT), { autoEndFailed: true });
+  assert.deepEqual(afterEndFailed('g-1', EVENT), { endFailedGameId: 'g-1' });
 });
 
 test("a failed end of another game leaves the game on screen as it is", () => {

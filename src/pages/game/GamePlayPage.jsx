@@ -37,7 +37,7 @@ export default function GamePlayPage() {
     isHost, isLoading, error, players,
     submitGuess, optOut, advanceToNextTurn, skipTurn, endGame, refreshState,
     loadTaxonomy, searchTaxonomy, taxonomySuggestions,
-    submittedPlayers, waitingForResults, disconnectedPlayers, gamePaused, autoEndFailed,
+    submittedPlayers, waitingForResults, disconnectedPlayers, gamePaused, endFailedGameId,
   } = useGameStore();
 
   // Phase 3: multi-device WebSocket orchestration
@@ -155,7 +155,7 @@ export default function GamePlayPage() {
   ) : null;
 
   // ── The server couldn't end the game itself (game:end-failed): the host ends it, the rest wait ──
-  const endFailed = autoEndFailed ? endFailedNotice({ isHost }) : null;
+  const endFailed = endFailedGameId === gameId ? endFailedNotice({ isHost }) : null;
   const EndFailedNotice = endFailed ? (
     <Card className="mb-4 border-cin-orange/30 text-center" role="status">
       <p className="text-cin-cream text-sm">{endFailed.message}</p>

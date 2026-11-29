@@ -109,7 +109,7 @@ const useGameStore = create((set, get) => ({
   waitingForResults: false,
   disconnectedPlayers: [],
   gamePaused: false,
-  autoEndFailed: false, // the server couldn't end the game itself: the host has to (game:end-failed)
+  endFailedGameId: null, // the game the server couldn't end itself: its host has to (game:end-failed)
 
   // ── Taxonomy ──
   taxonomySuggestions: [],
@@ -357,7 +357,7 @@ const useGameStore = create((set, get) => ({
     status: null, gameId: null, gameCode: null, bottle: null, noteRange: null, isHost: false,
     players: [], currentPlayer: null, currentRound: 1, turnOrder: [],
     claimedNotes: [], scores: {}, lastGuessResult: null, roundResults: null,
-    submittedPlayers: [], waitingForResults: false, disconnectedPlayers: [], gamePaused: false, autoEndFailed: false,
+    submittedPlayers: [], waitingForResults: false, disconnectedPlayers: [], gamePaused: false, endFailedGameId: null,
     guestPlayerNames: [],
     config: { multiplayerType: 'PASS_THE_PHONE', gameMode: 'PARALLEL', roundTimer: 60, maxRounds: 20, optOutTiming: 'START_OF_ROUND', scoreboardVisible: true, cellarClubId: null },
     isLoading: false, error: null,

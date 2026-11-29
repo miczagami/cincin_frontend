@@ -55,8 +55,11 @@ const FAMILIES = [
 ];
 
 const normaliseKey = (key) => key.toLowerCase().replace(/[-_\s]/g, '');
-/** A key's words: apart at "-", "_", spaces and a capital after a small letter ("userPin", "userPIN"). */
-const keyWords = (key) => key.replace(/([a-z\d])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z\d]+/).filter(Boolean);
+/**
+ * A key's words: apart at "-", "_", spaces, a capital after a small letter ("userPin", "userPIN")
+ * and a capitalised word after a capital ("userPINCode").
+ */
+const keyWords = (key) => key.replace(/([a-z\d](?=[A-Z])|[A-Z](?=[A-Z][a-z]))/g, '$1 ').toLowerCase().split(/[^a-z\d]+/).filter(Boolean);
 const endsWith = (words, form) => form.every((word, i) => words[words.length - form.length + i] === word);
 // Only a key's last words are matched to a form, so only its end is split into words: a long key
 // costs no more than a short one. Longer than any form, with the space or "_" between its words.

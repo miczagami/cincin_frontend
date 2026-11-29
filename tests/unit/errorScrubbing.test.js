@@ -150,6 +150,8 @@ for (const [key, value] of [
   ['pinno', '1234'],
   ['userpin', '1234'],
   ['loginPin', '1234'],
+  ['userPINCode', '1234'],
+  ['userPINNumber', '1234'],
   ['pin', '12 34'],
   ['contactMobile', '+61 412 345 678'],
   ['Mobile number', '+61 412 345 678'],

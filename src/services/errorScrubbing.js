@@ -14,16 +14,17 @@
 const FILTERED = '[Filtered]';
 
 // A key is sensitive when, lower-case with -, _ and spaces removed, it holds one of these words
-// anywhere (userDob, homeTel, profileNames), ends with "code" or "key" (securityCode, accessKey),
-// or is "pan", but for the keys of NOT_SENSITIVE. Many keys that are no one's data hold one of
+// anywhere (userDob, homeTel, profileNames), ends with "code" or "key", or with a code's or a key's
+// ID, hash or value, with or without an s (securityCode, accessKeys, keyId), or is "pan", but for
+// the keys of NOT_SENSITIVE. Many keys that are no one's data hold one of
 // the words as well (a "shipping" holds "pin"), and are filtered too: a value filtered for nothing
 // costs less than one sent.
 const SENSITIVE_WORDS = [
   'name', 'dob', 'birth', 'phone', 'mobile', 'cell', 'tel', 'address', 'mail',
   'card', 'ccnum', 'cvc', 'cvv', 'expiry', 'iban', 'bsb', 'account', 'acct', 'routing',
-  'passw', 'pwd', 'passphrase', 'secret', 'pin', 'otp', 'token', 'auth', 'cookie', 'session', 'signature', 'credential',
+  'passw', 'pwd', 'passphrase', 'passcode', 'apikey', 'sortcode', 'secret', 'pin', 'otp', 'token', 'auth', 'cookie', 'session', 'signature', 'credential',
 ];
-const SENSITIVE = new RegExp(`${SENSITIVE_WORDS.join('|')}|(?:code|key)$|^pan$`);
+const SENSITIVE = new RegExp(`${SENSITIVE_WORDS.join('|')}|(?:code|key)(?:id|hash|value)?s?$|^pan$`);
 // Keys that hold a sensitive word but are known to be no one's data, each the whole key, with or
 // without an s
 const NOT_SENSITIVE = new Set([
@@ -32,7 +33,7 @@ const NOT_SENSITIVE = new Set([
   'foreignkey', 'sortkey', 'cachekey',
 ]);
 // Keys of tokens, whose values are one word: in a link, one is followed by the link's next parameter
-const TOKEN = /token|auth|cookie|session|signature|secret|otp|(?:code|key)$/;
+const TOKEN = /token|auth|cookie|session|signature|secret|otp|apikey|(?:code|key)$/;
 // Keys of numbers, which can be written straight after the key with no separator ("phone 0412 345 678")
 const NUMBER = /phone|mobile|cell|tel|account|acct|pin/;
 

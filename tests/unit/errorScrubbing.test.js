@@ -283,6 +283,22 @@ for (const [key, value] of [
   });
 }
 
+// A key of codes or keys, or of a code's or a key's ID, hash or value, is sensitive too, as is any
+// key holding passcode, apikey or sortcode
+for (const key of ['apiKeys', 'api_keys', 'X-Api-Keys', 'apiKeyId', 'passcodes', 'passcodeHash', 'passcode_value', 'userPasscodes',
+  'sortCodes', 'sort_code_value', 'keyId', 'codeHash', 'codeValue', 'secretKeyValue', 'accessCodes', 'passcodeDigits', 'apiKeyPrimary', 'sortCodeDigits']) {
+  test(`a value under ${key} is filtered, in text, under an object key and as a request header`, () => {
+    assert.equal(scrubbed(`Upload failed (${key}=k3y1,k3y2, attempt 2)`), `Upload failed (${key}=[Filtered]`);
+    assert.deepEqual(scrubEvent({ extra: { [key]: 'k3y1' } }).extra, { [key]: '[Filtered]' });
+    assert.deepEqual(scrubEvent({ request: { headers: { [key]: 'k3y1' } } }).request.headers, {});
+  });
+}
+
+test('a list of API keys is filtered whole, and an API key in a link up to its next parameter', () => {
+  assert.equal(scrubbed('Upload failed: apiKeys=k3y1,k3y2'), 'Upload failed: apiKeys=[Filtered]');
+  assert.equal(scrubbed('GET /upload?apiKeys=k3y1&page=2 failed'), 'GET /upload?apiKeys=[Filtered]&page=2 failed');
+});
+
 // Keys of two or three words written apart, read as the words joined and as each word
 for (const [text, expected] of [
   ['SMS failed: user_cell no: +61 412 345 678', 'SMS failed: user_cell no: [Filtered]'],

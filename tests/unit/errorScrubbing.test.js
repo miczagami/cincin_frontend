@@ -297,6 +297,33 @@ for (const [text, expected] of [
   });
 }
 
+// A key with an index or a path after it is read by its name and by what the index or path names
+for (const [text, expected] of [
+  ['Join failed: guestPlayerNames[]=Jane Citizen&guestPlayerNames[]=Bob Smith', 'Join failed: guestPlayerNames[]=[Filtered]'],
+  ['Join failed: guestPlayerNames[1]=Bob Smith; then', 'Join failed: guestPlayerNames[1]=[Filtered]'],
+  ["Join failed: guestPlayerNames['1']=Bob Smith; then", "Join failed: guestPlayerNames['1']=[Filtered]"],
+  ['Join failed: guestPlayerNames.1: "Bob Smith"', 'Join failed: guestPlayerNames.1: "[Filtered]'],
+  ['Join failed: name[first]=Jane&name[last]=Citizen', 'Join failed: name[first]=[Filtered]'],
+  ['SMS failed: phone[0]=+61 412 345 678', 'SMS failed: phone[0]=[Filtered]'],
+  ['Join failed: user[name]=Jane Citizen', 'Join failed: user[name]=[Filtered]'],
+  ['Join failed: user.name.first=Jane', 'Join failed: user.name.first=[Filtered]'],
+  ['Join failed: Player names[0]: Jane Citizen', 'Join failed: Player names[0]: [Filtered]'],
+  // A key named with no value after it is no key
+  ['Validation failed: guestPlayerNames.1 must be shorter than 40 characters', 'Validation failed: guestPlayerNames.1 must be shorter than 40 characters'],
+  ['Upload failed: fileNames[0]=a.txt', 'Upload failed: fileNames[0]=a.txt'],
+]) {
+  test(`"${text}" is filtered by the key its index or path is on`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
+test('an object key with an index or a path is read as its name and what the index or path names', () => {
+  assert.deepEqual(
+    scrubEvent({ extra: { 'guestPlayerNames[0]': 'Jane', 'user[name]': 'Jane', 'user.email': 'jane', 'fileNames[0]': 'a.txt', 'fileNames.1': 'b.txt' } }).extra,
+    { 'guestPlayerNames[0]': '[Filtered]', 'user[name]': '[Filtered]', 'user.email': '[Filtered]', 'fileNames[0]': 'a.txt', 'fileNames.1': 'b.txt' },
+  );
+});
+
 // Keys that only look like a sensitive one, each the whole key: their values stay, in text and
 // under an object key
 for (const key of ['spinner', 'pinot', 'mobileApp', 'mobile_os', 'phoneModel', 'telemetry', 'accountType', 'hotpot',

@@ -43,7 +43,14 @@ const classifyReadings = (readings) => {
   const sensitive = readings.map(normaliseKey).filter((key) => !isException(key) && SENSITIVE.test(key));
   return { sensitive: sensitive.length > 0, token: sensitive.some((key) => TOKEN.test(key)) };
 };
-const classifyKey = (key) => classifyReadings([key]);
+// An index after a key's name: [], [1], ['1'], .1
+const INDEX = /\[[^\][]*\]|\.\d+/g;
+/**
+ * The ways one key is read: whole, without its indexes, and as each name in it, so the names of
+ * an index or a path count too (name[first], user[name], user.email).
+ */
+const keyReadings = (key) => [key.replace(INDEX, ''), ...(key.match(/[\w-]+/g) ?? [])];
+const classifyKey = (key) => classifyReadings(keyReadings(key));
 
 // Each pattern starts a match only where its text can start (after a character that couldn't be
 // part of it), so a long run of the characters it reads is read once, not once from each position
@@ -60,9 +67,11 @@ const JWT = /(?<![\w-])(?=([\w-]*?)\beyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
 // one word or as two or three apart ("Phone number"), and what separates it from its value, with
-// any opening quote. Its words are read as writtenKeyReadings says. The separator stops at the end
-// of its line.
-const KEY = /(?<![\w-])([\w-]+(?:[ \t]+[\w-]+){0,2})["']?[ \t]*[=:][ \t]*["']?/g;
+// any opening quote. A word can have a path or indexes after its name (user.name, names[1],
+// names.1, name[first]). Its words are read as writtenKeyReadings says. The separator stops at the
+// end of its line.
+const KEY_WORD = String.raw`[\w-]+(?:\.[\w-]+|\[["']?[\w.-]*["']?\])*`;
+const KEY = new RegExp(String.raw`(?<![\w.-])(${KEY_WORD}(?:[ \t]+${KEY_WORD}){0,2})["']?[ \t]*[=:][ \t]*["']?`, 'g');
 // The rest of a line, and the break after it
 const LINE = /[^\r\n]*/y;
 const LINE_BREAK = /\r\n?|\n/y;
@@ -87,8 +96,10 @@ const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'word',
 function writtenKeyReadings(written) {
   const words = written.split(/[ \t]+/);
   const last = words[words.length - 1];
-  if (words.length === 1 || !(classifyKey(last).sensitive || KEY_ENDINGS.has(last.toLowerCase()))) return [last];
-  return [words.join(''), ...words.filter((word) => !KEY_ENDINGS.has(word.toLowerCase()))];
+  const lastName = last.match(/[\w-]+/)[0];
+  if (words.length === 1 || !(classifyKey(last).sensitive || KEY_ENDINGS.has(lastName.toLowerCase()))) return keyReadings(last);
+  const names = words.map((word) => word.match(/[\w-]+/)[0]);
+  return [names.join(''), ...words.flatMap(keyReadings).filter((reading) => !KEY_ENDINGS.has(reading.toLowerCase()))];
 }
 
 const lineEnd = (text, from) => {

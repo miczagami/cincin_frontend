@@ -161,3 +161,15 @@ test('back from a checkout the player cancelled, the screen says they can upgrad
 
   expect(await toastsShown(page, 'Checkout cancelled — you can upgrade any time.')).toBe(1);
 });
+
+// The Subscription screen sits outside the bottom-nav shell, where toasts were once the only ones shown
+test('a player who has not verified their email is told to before subscribing, once', async ({ page }) => {
+  await signUp(page, { name: 'Unverified Player', email: `unverified${Date.now()}@test.com` });
+  await page.getByText('[Dev] Skip verification').click();
+  await expect(page).toHaveURL(/\/auth\/notifications/);
+  await page.goto('/subscription');
+
+  await page.getByRole('button', { name: /Start 7-Day Free Trial|Subscribe/ }).click();
+
+  expect(await toastsShown(page, 'Please verify your email before subscribing.')).toBe(1);
+});

@@ -369,6 +369,27 @@ for (const [text, expected] of [
   });
 }
 
+// A key can start after a dot that follows no word (an ellipsis, a space, a "$"), with a dot or an
+// index, or with a segment of digits before its path (a JSON path, an index of a list)
+for (const [text, expected] of [
+  ['Retrying...token=abc123', 'Retrying...token=[Filtered]'],
+  ['Login failed...password=hunter2', 'Login failed...password=[Filtered]'],
+  ['x .name=Jane Citizen', 'x .name=[Filtered]'],
+  ['[0].name: Jane Citizen', '[0].name: [Filtered]'],
+  ['guests.[0].name=Jane Citizen', 'guests.[0].name=[Filtered]'],
+  ['.displayName: Jane Citizen', '.displayName: [Filtered]'],
+  ['Retry 2.phone: 0412 345 678', 'Retry 2.phone: [Filtered]'],
+  ['Retry 2[0].name: Jane Citizen', 'Retry 2[0].name: [Filtered]'],
+  ['$.guestPlayerNames: ["Jane Citizen", "Bob Smith"]', '$.guestPlayerNames: [Filtered]'],
+  // Digits with no word of their own after them are no key, and a number after a key still goes
+  ['Payout failed: account 12.3456 7890', 'Payout failed: account [Filtered]'],
+  ['Retry 2.5 of game=g-42', 'Retry 2.5 of game=g-42'],
+]) {
+  test(`"${text}" is filtered by a key that starts with a dot, an index or digits`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
 test('an object key of words apart is read as the words joined', () => {
   assert.deepEqual(scrubEvent({ extra: { 'Pass word': 'hunter2' } }).extra, { 'Pass word': '[Filtered]' });
 });
@@ -676,6 +697,13 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'an index that never closes': `name[${long('a')}`,
     'a dotted path that never ends': `${long('a.')}=1`,
     'a dotted path with no separator': long('a.'),
+    'a dotted path written from a dot': long('.a'),
+    'words each after an ellipsis': long('..a'),
+    'many indexes before a dot and no name': long('[0].'),
+    'a long run of digits before a dot and a name': `${long('1')}.a`,
+    'digits, each before a bracket that never closes': long('1['),
+    'an index of digits that never closes': `[${long('1')}`,
+    'many JSON paths with no separator': long('$.a '),
     'a key of many indexes with no separator': `names${long('[1]')}`,
     'a run of digits with no letter': long('1'),
     'many words before a number that are not keys of a number': long('game 1 '),

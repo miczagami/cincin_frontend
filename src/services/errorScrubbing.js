@@ -79,11 +79,14 @@ const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // one word or as two or three apart ("Phone number"), and what separates it from its value, with
 // any opening quote; or, after a key of a number, the space before a number (captured). A word
 // holds a letter, so is no part of a number, and can have a path or indexes after its name
-// (user.name, names[1], names.1, name[first]). Its words are read as writtenKeyReadings says. The
+// (user.name, names[1], names.1, name[first]), or digits and a dot before it (2.phone). Its words
+// are read as writtenKeyReadings says. A key starts after no word, or after a dot that follows no
+// word: a path written from its middle ($.names, [0].name, guests.[0].name) is read from its last
+// name, and "Retrying...token=" as "token", but the "name" of "user.name" is no key of its own. The
 // separator stops at the end of its line.
-const KEY_WORD = String.raw`[\d-]*[A-Za-z_][\w-]*(?:\.[\w-]+|\[["']?[\w.-]*["']?\])*`;
+const KEY_WORD = String.raw`(?:\d+\.)?[\d-]*[A-Za-z_][\w-]*(?:\.[\w-]+|\[["']?[\w.-]*["']?\])*`;
 const KEY = new RegExp(
-  String.raw`(?<![\w.-])(${KEY_WORD}(?:[ \t]+${KEY_WORD}){0,2})(?:["']?[ \t]*[=:][ \t]*["']?|(\.?[ \t]+)(?=#?\+?\d))`,
+  String.raw`(?<![\w-]|[\w-]\.)(${KEY_WORD}(?:[ \t]+${KEY_WORD}){0,2})(?:["']?[ \t]*[=:][ \t]*["']?|(\.?[ \t]+)(?=#?\+?\d))`,
   'g',
 );
 // The rest of a line, and the break after it

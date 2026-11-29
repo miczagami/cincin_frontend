@@ -2,9 +2,10 @@
  * What a label scan uploads. The scan API is answered here, so only the camera test, which signs in,
  * needs the backend.
  * The fixtures are JPEGs with GPS EXIF data. Each shows a gold label on a merlot ground, and the label
- * spans one sixth to five sixths of the width as the photo is shown:
+ * spans one sixth to five sixths of the width and of the height as the photo is shown:
  * label-with-gps.jpg is 2400×3200, small-label-with-gps.jpg is 600×800, and
- * sideways-label-with-gps.jpg is stored as 800×600 with an EXIF orientation that shows it upright at 600×800.
+ * sideways-label-with-gps.jpg is stored as 800×600 with an EXIF orientation that shows it upright at 600×800,
+ * with a small gold mark in its top-left corner.
  */
 import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
@@ -30,25 +31,33 @@ function inspectJpeg(bytes) {
   throw new Error('No frame header in the uploaded JPEG');
 }
 
-/**
- * Whether the uploaded photo shows the whole label, scaled down rather than cropped or blank. The label
- * spans one sixth to five sixths of the width, so along the middle row the centre is gold, the label's
- * edges are where they should be (gold just inside them, merlot just outside), and a crop of more than
- * a few percent moves an edge past its probe.
- */
-async function showsWholeLabel(page, imageBase64) {
-  const row = await page.evaluate(async (imageBase64) => {
+const GOLD = [200, 160, 60];
+const MERLOT = [110, 30, 40];
+
+/** Whether each point of the uploaded photo, given as fractions of its width and height, has its colour. */
+async function hasColours(page, imageBase64, points) {
+  const colours = await page.evaluate(async ({ imageBase64, positions }) => {
     const bitmap = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${imageBase64}`)).blob());
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
     const context = canvas.getContext('2d');
     context.drawImage(bitmap, 0, 0);
-    const pixel = (fraction) => [...context.getImageData(Math.round(bitmap.width * fraction), Math.round(bitmap.height / 2), 1, 1).data.slice(0, 3)];
-    return [0.15, 0.185, 0.5, 0.815, 0.85].map(pixel);
-  }, imageBase64);
+    return positions.map(([x, y]) => [...context.getImageData(Math.round(bitmap.width * x), Math.round(bitmap.height * y), 1, 1).data.slice(0, 3)]);
+  }, { imageBase64, positions: points.map(([x, y]) => [x, y]) });
   const near = ([r, g, b], [R, G, B]) => Math.abs(r - R) < 30 && Math.abs(g - G) < 30 && Math.abs(b - B) < 30;
-  const [gold, merlot] = [[200, 160, 60], [110, 30, 40]];
-  const expected = [merlot, gold, gold, gold, merlot];
-  return row.every((colour, i) => near(colour, expected[i]));
+  return colours.every((colour, i) => near(colour, points[i][2]));
+}
+
+// The label spans one sixth to five sixths of each side, so along the middle row and the middle column
+// it is gold just inside its edges and merlot just outside them. A crop of more than a few percent from
+// any side moves an edge past its probe.
+const WHOLE_LABEL = [
+  [0.5, 0.5, GOLD],
+  ...[[0.15, MERLOT], [0.185, GOLD], [0.815, GOLD], [0.85, MERLOT]].flatMap(([at, colour]) => [[at, 0.5, colour], [0.5, at, colour]]),
+];
+
+/** Whether the uploaded photo shows the whole label, scaled down rather than cropped or blank. */
+function showsWholeLabel(page, imageBase64) {
+  return hasColours(page, imageBase64, WHOLE_LABEL);
 }
 
 /** What reached POST /scan/label: its type, pixel size, whether it carries EXIF, and whether it shows the whole label. */
@@ -60,7 +69,7 @@ async function describeUpload(page, upload) {
   };
 }
 
-/** Scan the fixture through the scan store and return what reached POST /scan/label. */
+/** Scan the fixture through the scan store and return the request body that reached POST /scan/label. */
 async function scanFixture(page, fixture) {
   let upload;
   await page.route('**/api/scan/label', async (route) => {
@@ -77,19 +86,23 @@ async function scanFixture(page, fixture) {
   }, imageBase64);
   expect(result.success).toBe(true);
 
-  return describeUpload(page, upload);
+  return upload;
 }
 
 test('a large photo is uploaded as a JPEG at most 1568 px on its long edge, without its EXIF data', async ({ page }) => {
-  expect(await scanFixture(page, 'label-with-gps.jpg')).toEqual({ mimeType: 'image/jpeg', width: 1176, height: 1568, hasExif: false, showsWholeLabel: true });
+  expect(await describeUpload(page, await scanFixture(page, 'label-with-gps.jpg'))).toEqual({ mimeType: 'image/jpeg', width: 1176, height: 1568, hasExif: false, showsWholeLabel: true });
 });
 
 test('a small photo is uploaded at its own size, without its EXIF data', async ({ page }) => {
-  expect(await scanFixture(page, 'small-label-with-gps.jpg')).toEqual({ mimeType: 'image/jpeg', width: 600, height: 800, hasExif: false, showsWholeLabel: true });
+  expect(await describeUpload(page, await scanFixture(page, 'small-label-with-gps.jpg'))).toEqual({ mimeType: 'image/jpeg', width: 600, height: 800, hasExif: false, showsWholeLabel: true });
 });
 
 test('a photo stored sideways is uploaded upright', async ({ page }) => {
-  expect(await scanFixture(page, 'sideways-label-with-gps.jpg')).toEqual({ mimeType: 'image/jpeg', width: 600, height: 800, hasExif: false, showsWholeLabel: true });
+  const upload = await scanFixture(page, 'sideways-label-with-gps.jpg');
+
+  expect(await describeUpload(page, upload)).toEqual({ mimeType: 'image/jpeg', width: 600, height: 800, hasExif: false, showsWholeLabel: true });
+  // Its mark is in the top-left corner and no other, so it isn't upside down or mirrored either
+  expect(await hasColours(page, upload.imageBase64, [[0.083, 0.062, GOLD], [0.917, 0.062, MERLOT], [0.083, 0.938, MERLOT], [0.917, 0.938, MERLOT]])).toBe(true);
 });
 
 test('a label photographed with the camera is uploaded resized and without EXIF data, then confirmed', async ({ browser }) => {

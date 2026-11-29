@@ -134,10 +134,10 @@ for (const [text, expected] of [
   ['Join failed: {\n  "names": [\n    "Jane Citizen",\n    "Bob Smith"\n  ],\n  "game": "g-42"\n}', 'Join failed: {\n  "names": [Filtered]\n}'],
   // A value that ends its line goes on to the indented lines after it, and no further
   ['Join failed: name=Jane Citizen\n  at join (game.js:1)\nRetry 2', 'Join failed: name=[Filtered]\nRetry 2'],
-  ['address: 1 Main St\n  Sydney NSW 2000', 'address: [Filtered]'],
+  ['address: 1 Main St\n  Sydney NSW 2000', 'address: [Filtered]'], // R197 (QA round 9)
   ['names: Jane Citizen\n  Bob Smith\nRetry 2', 'names: [Filtered]\nRetry 2'],
   ['names: Jane Citizen\n\n  - Bob Smith\n\nRetry 2', 'names: [Filtered]\n\nRetry 2'],
-  ['names=Jane Citizen\nBob Smith', 'names=[Filtered]\nBob Smith'],
+  ['names=Jane Citizen\nBob Smith', 'names=[Filtered]\nBob Smith'], // R013 (QA round 9)
   // A YAML block of any kind
   ['secret: |\n  line1 s3cr3t\n  line2\nnext: 1', 'secret: [Filtered]\nnext: 1'],
   ['secret: >\n  line1 s3cr3t\nnext: 1', 'secret: [Filtered]\nnext: 1'],
@@ -145,23 +145,23 @@ for (const [text, expected] of [
   ['secret: >-\n  line1 s3cr3t\nnext: 1', 'secret: [Filtered]\nnext: 1'],
   // A value on the line after its key, whatever that line starts with
   ['Invite failed for email:\nRetry 2 of game=g-42', 'Invite failed for email:[Filtered]'],
-  ['password:\nhunter2', 'password:[Filtered]'],
-  ['password=\nhunter2', 'password=[Filtered]'],
+  ['password:\nhunter2', 'password:[Filtered]'], // R014 (QA round 9)
+  ['password=\nhunter2', 'password=[Filtered]'], // R183 (QA round 9)
   ['"password":\n"hunter2"', '"password":[Filtered]'],
-  ['token:\r\nabc123def', 'token:[Filtered]'],
-  ['name:\nJane Citizen', 'name:[Filtered]'],
-  ['Phone number:\n0412 345 678', 'Phone number:[Filtered]'],
-  ['password: \nhunter2', 'password: [Filtered]'],
-  ['Login failed. password:\nhunter2\nretry', 'Login failed. password:[Filtered]\nretry'],
+  ['token:\r\nabc123def', 'token:[Filtered]'], // R185 (QA round 9)
+  ['name:\nJane Citizen', 'name:[Filtered]'], // R186 (QA round 9)
+  ['Phone number:\n0412 345 678', 'Phone number:[Filtered]'], // R187 (QA round 9)
+  ['password: \nhunter2', 'password: [Filtered]'], // R189 (QA round 9)
+  ['Login failed. password:\nhunter2\nretry', 'Login failed. password:[Filtered]\nretry'], // R190 (QA round 9)
   ['Validation failed\nname:\nJane Citizen\nphone:\n0412 345 678', 'Validation failed\nname:[Filtered]\nphone:[Filtered]'],
   ['secret:\nsk_live_abc123', 'secret:[Filtered]'],
   // After blank lines, or lines of spaces
   ['Join failed: password:\n\n  hunter2', 'Join failed: password:[Filtered]'],
-  ['password:\n\nhunter2', 'password:[Filtered]'],
+  ['password:\n\nhunter2', 'password:[Filtered]'], // R188 (QA round 9)
   ['password:\n \t\n hunter2\nretry', 'password:[Filtered]\nretry'],
-  ['names:\n\n  - Jane Citizen\n  - Bob Smith', 'names:[Filtered]'],
+  ['names:\n\n  - Jane Citizen\n  - Bob Smith', 'names:[Filtered]'], // R011 (QA round 9)
   ['names:\r\n\r\n  - Jane Citizen\r\n  - Bob Smith\r\nRetry 2', 'names:[Filtered]\r\nRetry 2'],
-  ['address:\n\n  street: 1 Main St', 'address:[Filtered]'],
+  ['address:\n\n  street: 1 Main St', 'address:[Filtered]'], // R192 (QA round 9)
   ['names:\n  - Jane Citizen\n\n  - Bob Smith\n\nRetry 2', 'names:[Filtered]\n\nRetry 2'],
   ['names=Jane,\n\n\nBob Smith\nRetry 2', 'names=[Filtered]\nRetry 2'],
   // What scrubbing put in place of a value on the next line is left as it is
@@ -752,29 +752,29 @@ for (const [text, expected] of [
 // A key of up to five words, one of them in brackets, is sensitive when any of its words is, or any
 // two of them side by side joined ("Pass word"), unless it is a key that is no one's data
 for (const [text, expected] of [
-  ['password was: hunter2', 'password was: [Filtered]'],
-  ['Your password is: hunter2', 'Your password is: [Filtered]'],
-  ['Card holder: Jane Citizen', 'Card holder: [Filtered]'],
-  ['Invalid phone format: 0412 345 678', 'Invalid phone format: [Filtered]'],
-  ['Username taken: janecitizen', 'Username taken: [Filtered]'],
-  ['Password attempt: hunter2', 'Password attempt: [Filtered]'],
-  ['Token value: abc123', 'Token value: [Filtered]'],
-  ['Phone verified: 0412 345 678', 'Phone verified: [Filtered]'],
-  ['Password for jane@x.com: hunter2', 'Password for [email]: [Filtered]'],
-  ['Password (old): hunter2', 'Password (old): [Filtered]'],
-  ['Phone (mobile): 0412 345 678', 'Phone (mobile): [Filtered]'],
-  ['Name (as on card): Jane Citizen', 'Name (as on card): [Filtered]'],
-  ['Account holder: Jane Citizen', 'Account holder: [Filtered]'],
-  ['Account owner: Jane Citizen', 'Account owner: [Filtered]'],
-  ['Name of guest: Jane Citizen', 'Name of guest: [Filtered]'],
-  ['name entered: Jane Citizen', 'name entered: [Filtered]'],
-  ['Guest name entered: Jane Citizen', 'Guest name entered: [Filtered]'],
-  ['Error in name field: Jane Citizen', 'Error in name field: [Filtered]'],
-  ['Phone number invalid: 0412 345 678', 'Phone number invalid: [Filtered]'],
-  ['Name too long: Jane Citizen', 'Name too long: [Filtered]'],
-  ['Guest name already taken: Jane Citizen', 'Guest name already taken: [Filtered]'],
-  ['Name already in use: Jane Citizen', 'Name already in use: [Filtered]'],
-  ['Name given: Jane Citizen', 'Name given: [Filtered]'],
+  ['password was: hunter2', 'password was: [Filtered]'], // R130 (QA round 9)
+  ['Your password is: hunter2', 'Your password is: [Filtered]'], // R131 (QA round 9)
+  ['Card holder: Jane Citizen', 'Card holder: [Filtered]'], // R136 (QA round 9)
+  ['Invalid phone format: 0412 345 678', 'Invalid phone format: [Filtered]'], // R143 (QA round 9)
+  ['Username taken: janecitizen', 'Username taken: [Filtered]'], // R148 (QA round 9)
+  ['Password attempt: hunter2', 'Password attempt: [Filtered]'], // R149 (QA round 9)
+  ['Token value: abc123', 'Token value: [Filtered]'], // R155 (QA round 9)
+  ['Phone verified: 0412 345 678', 'Phone verified: [Filtered]'], // R156 (QA round 9)
+  ['Password for jane@x.com: hunter2', 'Password for [email]: [Filtered]'], // R132 (QA round 9)
+  ['Password (old): hunter2', 'Password (old): [Filtered]'], // R133 (QA round 9)
+  ['Phone (mobile): 0412 345 678', 'Phone (mobile): [Filtered]'], // R134 (QA round 9)
+  ['Name (as on card): Jane Citizen', 'Name (as on card): [Filtered]'], // R135 (QA round 9)
+  ['Account holder: Jane Citizen', 'Account holder: [Filtered]'], // R137 (QA round 9)
+  ['Account owner: Jane Citizen', 'Account owner: [Filtered]'], // R138 (QA round 9)
+  ['Name of guest: Jane Citizen', 'Name of guest: [Filtered]'], // R139 (QA round 9)
+  ['name entered: Jane Citizen', 'name entered: [Filtered]'], // R140 (QA round 9)
+  ['Guest name entered: Jane Citizen', 'Guest name entered: [Filtered]'], // R141 (QA round 9)
+  ['Error in name field: Jane Citizen', 'Error in name field: [Filtered]'], // R142 (QA round 9)
+  ['Phone number invalid: 0412 345 678', 'Phone number invalid: [Filtered]'], // R144 (QA round 9)
+  ['Name too long: Jane Citizen', 'Name too long: [Filtered]'], // R145 (QA round 9)
+  ['Guest name already taken: Jane Citizen', 'Guest name already taken: [Filtered]'], // R146 (QA round 9)
+  ['Name already in use: Jane Citizen', 'Name already in use: [Filtered]'], // R147 (QA round 9)
+  ['Name given: Jane Citizen', 'Name given: [Filtered]'], // R154 (QA round 9)
   // So a sensitive word before an ordinary one is a key too, though its value may be no one's data
   ['Session expired: please sign in again', 'Session expired: [Filtered]'],
   ['Card declined: insufficient funds', 'Card declined: [Filtered]'],
@@ -806,13 +806,10 @@ for (const text of [
   });
 }
 
-// Each case frontend QA found kept in its ninth round, as it is scrubbed now. R013 keeps its second
-// line: an unindented line after a value that doesn't end with a comma or an opening bracket is
-// no part of it.
+// Each case frontend QA found kept in its ninth round, as it is scrubbed now, that no row above
+// has word for word (the rows that have one carry its id). R013, above, keeps its second line: an
+// unindented line after a value that doesn't end with a comma or an opening bracket is no part of it.
 for (const [id, text, expected] of [
-  ['R011', 'names:\n\n  - Jane Citizen\n  - Bob Smith', 'names:[Filtered]'],
-  ['R013', 'names=Jane Citizen\nBob Smith', 'names=[Filtered]\nBob Smith'],
-  ['R014', 'password:\nhunter2', 'password:[Filtered]'],
   ['R021', 'names: - Jane\n - Bob', 'names: [Filtered]'],
   ['R105', 'names[ 1 ]=Bob Smith', 'names[ 1 ]=[Filtered]'],
   ['R108', "user['first name']=Jane", "user['first name']=[Filtered]"],
@@ -824,46 +821,14 @@ for (const [id, text, expected] of [
   ['R127', 'pin was 1234', 'pin was [Filtered]'],
   ['R128', 'password was hunter2', 'password was [Filtered]'],
   ['R129', 'Call guest on 0412 345 678', 'Call guest on [phone]'],
-  ['R130', 'password was: hunter2', 'password was: [Filtered]'],
-  ['R131', 'Your password is: hunter2', 'Your password is: [Filtered]'],
-  ['R132', 'Password for jane@x.com: hunter2', 'Password for [email]: [Filtered]'],
-  ['R133', 'Password (old): hunter2', 'Password (old): [Filtered]'],
-  ['R134', 'Phone (mobile): 0412 345 678', 'Phone (mobile): [Filtered]'],
-  ['R135', 'Name (as on card): Jane Citizen', 'Name (as on card): [Filtered]'],
-  ['R136', 'Card holder: Jane Citizen', 'Card holder: [Filtered]'],
-  ['R137', 'Account holder: Jane Citizen', 'Account holder: [Filtered]'],
-  ['R138', 'Account owner: Jane Citizen', 'Account owner: [Filtered]'],
-  ['R139', 'Name of guest: Jane Citizen', 'Name of guest: [Filtered]'],
-  ['R140', 'name entered: Jane Citizen', 'name entered: [Filtered]'],
-  ['R141', 'Guest name entered: Jane Citizen', 'Guest name entered: [Filtered]'],
-  ['R142', 'Error in name field: Jane Citizen', 'Error in name field: [Filtered]'],
-  ['R143', 'Invalid phone format: 0412 345 678', 'Invalid phone format: [Filtered]'],
-  ['R144', 'Phone number invalid: 0412 345 678', 'Phone number invalid: [Filtered]'],
-  ['R145', 'Name too long: Jane Citizen', 'Name too long: [Filtered]'],
-  ['R146', 'Guest name already taken: Jane Citizen', 'Guest name already taken: [Filtered]'],
-  ['R147', 'Name already in use: Jane Citizen', 'Name already in use: [Filtered]'],
-  ['R148', 'Username taken: janecitizen', 'Username taken: [Filtered]'],
-  ['R149', 'Password attempt: hunter2', 'Password attempt: [Filtered]'],
-  ['R154', 'Name given: Jane Citizen', 'Name given: [Filtered]'],
-  ['R155', 'Token value: abc123', 'Token value: [Filtered]'],
-  ['R156', 'Phone verified: 0412 345 678', 'Phone verified: [Filtered]'],
   ['R159', '{\\\"password\\\":\\\"hunter2\\\"}', '{\\\"password\\\":\\\"[Filtered]'],
   ['R160', '{\\\"guestName\\\":\\\"Jane Citizen\\\",\\\"game\\\":\\\"g-42\\\"}', '{\\\"guestName\\\":\\\"[Filtered]'],
   ['R161', '\"body\":\"{\\\"guestName\\\":\\\"Jane Citizen\\\"}\"', '\"body\":\"{\\\"guestName\\\":\\\"[Filtered]'],
-  ['R183', 'password=\nhunter2', 'password=[Filtered]'],
   ['R184', '\"password\":\n\"hunter2\"', '\"password\":[Filtered]'],
-  ['R185', 'token:\r\nabc123def', 'token:[Filtered]'],
-  ['R186', 'name:\nJane Citizen', 'name:[Filtered]'],
-  ['R187', 'Phone number:\n0412 345 678', 'Phone number:[Filtered]'],
-  ['R188', 'password:\n\nhunter2', 'password:[Filtered]'],
-  ['R189', 'password: \nhunter2', 'password: [Filtered]'],
-  ['R190', 'Login failed. password:\nhunter2\nretry', 'Login failed. password:[Filtered]\nretry'],
   ['R191', 'names:\n\n  - Jane Citizen', 'names:[Filtered]'],
-  ['R192', 'address:\n\n  street: 1 Main St', 'address:[Filtered]'],
   ['R193', 'password:\n\n  hunter2', 'password:[Filtered]'],
   ['R195', 'names:\n  - Jane Citizen\n\n  - Bob Smith', 'names:[Filtered]'],
   ['R196', 'names:\r\n\r\n  - Jane Citizen', 'names:[Filtered]'],
-  ['R197', 'address: 1 Main St\n  Sydney NSW 2000', 'address: [Filtered]'],
   ['R198', 'names: Jane Citizen\n  Bob Smith', 'names: [Filtered]'],
 ]) {
   test(`${id} (${JSON.stringify(text)}) is scrubbed`, () => {

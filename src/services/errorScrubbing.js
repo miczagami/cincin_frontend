@@ -18,16 +18,16 @@ const FILTERED = '[Filtered]';
 // ID, hash or value, with or without an s (securityCode, accessKeys, keyId), or is "pan", but for
 // the keys of NOT_SENSITIVE. Many keys that are no one's data hold one of the words as well (a
 // "shipping" holds "pin"), and are filtered too: a value filtered for nothing costs less than one
-// sent. A word is a token's (whose value is one word: in a link, one is followed by the link's
-// next parameter) or a number's (which can be written straight after the key with no separator,
-// as in "phone 0412 345 678"), or neither.
+// sent. Each word lists its kinds: a token's (whose value is one word: in a link, one is followed
+// by the link's next parameter), a number's (which can be written straight after the key with no
+// separator, as in "phone 0412 345 678"), both or neither.
 const SENSITIVE_WORDS = {
-  name: '', dob: '', birth: '', phone: 'number', mobile: 'number', cell: 'number', tel: 'number', address: '', mail: '',
-  card: '', ccnum: '', cvc: 'number', cvv: 'number', expiry: '', iban: 'number', bsb: 'number', account: 'number', acct: 'number', routing: '',
-  passw: '', pwd: '', passphrase: '', passcode: '', apikey: 'token', sortcode: '', secret: 'token', pin: 'number',
-  otp: 'token number', token: 'token', auth: 'token', cookie: 'token', session: 'token', signature: 'token', credential: '',
+  name: [], dob: [], birth: [], phone: ['number'], mobile: ['number'], cell: ['number'], tel: ['number'], address: [], mail: [],
+  card: [], ccnum: [], cvc: ['number'], cvv: ['number'], expiry: [], iban: ['number'], bsb: ['number'], account: ['number'], acct: ['number'],
+  routing: [], passw: [], pwd: [], passphrase: [], passcode: [], apikey: ['token'], sortcode: [], secret: ['token'], pin: ['number'],
+  otp: ['token', 'number'], token: ['token'], auth: ['token'], cookie: ['token'], session: ['token'], signature: ['token'], credential: [],
 };
-const wordsOf = (kind) => Object.keys(SENSITIVE_WORDS).filter((word) => SENSITIVE_WORDS[word].split(' ').includes(kind));
+const wordsOf = (kind) => Object.keys(SENSITIVE_WORDS).filter((word) => SENSITIVE_WORDS[word].includes(kind));
 const SENSITIVE = new RegExp(`${Object.keys(SENSITIVE_WORDS).join('|')}|(?:code|key)(?:id|hash|value)?s?$|^pan$`);
 // Keys of tokens, and of numbers: a code's is both ("verification code 482913")
 const TOKEN_KEY = new RegExp(`${wordsOf('token').join('|')}|(?:code|key)$`);
@@ -118,9 +118,8 @@ const KEY = new RegExp(
   String.raw`(?<![\w\]-]|[\w\]-]\.|%(?=5[BbDd]))(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4})(?:${QUOTE}\s*(?:=>|->|[=:]|%3[AaDd])${SPACE}*${QUOTE}|${SPACE}+${WORD_SEPARATOR}${SPACE}+|(\.?${SPACE}+)(?=[#(]?\+?\d|\[phone\]))`,
   'g',
 );
-// The rest of a line, and the break after it
+// The rest of a line
 const LINE = /[^\r\n]*/y;
-const LINE_BREAK = /\r\n?|\n/y;
 // What a line that goes on to the next ends with
 const OPENERS = new Set([',', '[', '{', '(']);
 // A token of one word followed by the next parameter of a link (?token=abc&page=2)
@@ -132,6 +131,8 @@ const MARKER = /^(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]$/
 
 // The words a key written as words apart can end with ("Phone no:", "Secret key:"), which are no
 // key alone
+// The spaces between words apart
+const WORDS_APART = new RegExp(`${SPACE}+`);
 const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'word', 'date', 'day', 'id']);
 const NOT_A_KEY = classifyReadings([]);
 
@@ -145,7 +146,7 @@ const NOT_A_KEY = classifyReadings([]);
  */
 function classifyWrittenKey(written) {
   // Spaces in an index part no words
-  const words = withBrackets(written).replace(/\[[^\][]*\]/g, (index) => index.replace(/\s+/g, '')).split(/[^\S\r\n]+/);
+  const words = withBrackets(written).replace(/\[[^\][]*\]/g, (index) => index.replace(/\s+/g, '')).split(WORDS_APART);
   if (words.length === 1) return classifyKey(written);
   const names = words.map(nameOf);
   const isEnding = (i) => KEY_ENDINGS.has(names[i].toLowerCase());
@@ -170,7 +171,7 @@ const lastCharacter = (text, from, to) => {
 };
 
 // The line breaks and blank lines (of spaces or none) after a line, up to a line that holds more
-const TO_NEXT_TEXT = /(?:\r\n?|\n)(?:[^\S\r\n]*(?:\r\n?|\n))*(?=[^\S\r\n]*\S)/y;
+const TO_NEXT_TEXT = new RegExp(String.raw`(?:\r\n?|\n)(?:${SPACE}*(?:\r\n?|\n))*(?=${SPACE}*\S)`, 'y');
 /** Where the next line after `end` that holds more than spaces starts, or -1 when there is none. */
 const nextLineWithText = (text, end) => {
   TO_NEXT_TEXT.lastIndex = end;

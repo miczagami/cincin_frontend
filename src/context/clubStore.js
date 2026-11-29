@@ -15,10 +15,14 @@ import { create } from 'zustand';
 import clubApi from '../services/clubApi';
 
 // ─── Backend → UI normalisers ───
+const STEADY_PALATE = { emoji: '⚖️', label: 'Steady Palate' };
 const AWARD_META = {
   champion: { emoji: '🏆', label: 'Champion' },
   sharpestPalate: { emoji: '🎯', label: 'Sharpest Palate' },
-  steadyPalate: { emoji: '⚖️', label: 'Steady Palate' },
+  steadyPalate: STEADY_PALATE,
+  // Steady Palate replaced this award (cincin_backend#14). The API renames it in stored seasons,
+  // but an API not yet updated, or a cached response, can still send the old key.
+  ironStomach: STEADY_PALATE,
   mostImproved: { emoji: '📈', label: 'Most Improved' },
   precisionKing: { emoji: '👑', label: 'Precision King' },
 };

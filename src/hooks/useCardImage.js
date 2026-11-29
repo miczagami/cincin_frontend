@@ -18,29 +18,34 @@ import { reportError } from '../services/errorReporting';
  *   clipboard, or 'cancelled'.
  */
 export function useCardImage(card) {
-  // The card's PNG, or 'failed' when it could not be drawn
-  const [image, setImage] = useState(null);
+  // 'drawing' until the card is drawn, then 'drawn' (with its PNG in `blob`) or 'failed'
+  const [status, setStatus] = useState('drawing');
+  const [blob, setBlob] = useState(null);
 
   useEffect(() => {
-    setImage(null);
+    setStatus('drawing');
+    setBlob(null);
     if (!card) return undefined;
     let cancelled = false;
     cardImage(card).then(
-      (drawn) => { if (!cancelled) setImage(drawn); },
+      (drawn) => {
+        if (cancelled) return;
+        setBlob(drawn);
+        setStatus('drawn');
+      },
       (err) => {
         if (cancelled) return;
         reportError(err, { source: 'share card' });
-        setImage('failed');
+        setStatus('failed');
       },
     );
     return () => { cancelled = true; };
   }, [card]);
-  const blob = image === 'failed' ? null : image;
 
   const share = useCallback(async (details) => {
     const outcome = await shareImage({ blob, ...details });
     return outcome === 'image' || outcome === 'link' ? 'shared' : outcome;
   }, [blob]);
 
-  return { ready: Boolean(image), share };
+  return { ready: status !== 'drawing', share };
 }

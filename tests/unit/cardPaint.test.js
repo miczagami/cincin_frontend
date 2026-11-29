@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { paintText, paintPill } from '../../src/utils/cardPaint.js';
+import { layoutCard, seasonCard, CARD_WIDTH } from '../../src/utils/shareCards.js';
 
 /**
  * A stand-in for a canvas 2D context: each character is half the font size wide, and what is
@@ -93,4 +94,42 @@ test('on a context with roundRect, the pill is outlined with it', () => {
   const outlines = calls.filter(([name]) => name === 'roundRect');
   assert.deepEqual(outlines.map((outline) => outline.slice(1).map(Math.round)), [[456, 432, 168, 56, 28]]);
   assert.equal(calls.filter(([name]) => name === 'arcTo').length, 0);
+});
+
+/** A pill painted on a stand-in context; returns its text as drawn (size, room) and its outline. */
+function paintedPill(op, { glyphWidth = 0.5 } = {}) {
+  const { ctx, calls } = pathContext({ roundRect: true });
+  ctx.measureText = (drawn) => ({ width: drawn.length * fontSize(ctx.font) * glyphWidth });
+  let text;
+  ctx.fillText = (drawn, x, y, maxWidth) => { text = { text: drawn, size: fontSize(ctx.font), maxWidth }; };
+  paintPill(ctx, op);
+  const [, x, , width] = calls.find(([name]) => name === 'roundRect');
+  return { text, outline: { left: x, right: x + width } };
+}
+
+test("a pill's text too wide for its room is set at the largest size that fits", () => {
+  // 40 characters are 20px wide per px of font size: 480px of room fits them at 24px
+  const { text } = paintedPill({ ...PILL, text: 'Harvest of the Southern Hemisphere Vines', maxWidth: 480 });
+  assert.equal(text.size, 24);
+});
+
+test("a pill's text that would need less than 60% of its size stops at 60%, and is squeezed into its room", () => {
+  // 60 characters at 60% of 28px (16.8px, so 18px in 2px steps) are 540px wide, over 480px
+  const { text } = paintedPill({ ...PILL, text: 'The Very Long Named Southern Hemisphere Harvest Club Season!', maxWidth: 480 });
+  assert.equal(text.size, 18);
+  assert.equal(text.maxWidth, 480);
+});
+
+test("a pill squeezed into its room is outlined around its room, not around the text's full width", () => {
+  const { outline } = paintedPill({ ...PILL, text: 'The Very Long Named Southern Hemisphere Harvest Club Season!', maxWidth: 480 });
+  // The room and 28px each side, centred on 540
+  assert.deepEqual([outline.left, outline.right], [272, 808]);
+});
+
+test("the season card's pill stays inside the card, even for the longest season name the API takes", () => {
+  // 50 characters, the API's most, each as wide as its font size, as a capital W is
+  const card = seasonCard({ clubName: 'The Tuesday Cellar', season: { name: 'W'.repeat(50), number: 12 }, leaderboard: [], awards: [] });
+  const pill = layoutCard(card).find((op) => op.type === 'pill');
+  const { outline } = paintedPill(pill, { glyphWidth: 1 });
+  assert.ok(outline.left >= 0 && outline.right <= CARD_WIDTH, `the pill runs ${outline.left} to ${outline.right}`);
 });

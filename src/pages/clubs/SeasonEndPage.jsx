@@ -19,7 +19,7 @@ import useAuthStore from '../../context/authStore';
 import useToast from '../../hooks/useToast';
 import { ScreenHeader, Button, Card, Spinner } from '../../components/ui';
 import { SHARE_URL } from '../../services/shareLinks';
-import { seasonCard, seasonShareText } from '../../utils/shareCards';
+import { seasonCard, seasonHeading, seasonShareText } from '../../utils/shareCards';
 import { useCardImage } from '../../hooks/useCardImage';
 
 const SEASON_TYPES = [
@@ -234,7 +234,8 @@ export default function SeasonEndPage() {
       <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
         <ScreenHeader
           title="Season Complete! 🏆"
-          subtitle={[clubName, shownSeason?.name].filter(Boolean).join(' · ')}
+          // The season as its card heads it, so the two agree
+          subtitle={[clubName, shownSeason && seasonHeading(shownSeason)].filter(Boolean).join(' · ')}
           back="Club"
           onBack={() => navigate(`/clubs/${clubId}`)}
         />

@@ -45,7 +45,7 @@ export function wrappedShareText(wrapped) {
 
 /**
  * The card laid out as drawing operations, in paint order. Each is one of:
- * { type: 'backdrop' }, { type: 'logo', cx, top, width }, { type: 'pill', text, x, y, size },
+ * { type: 'backdrop' }, { type: 'logo', cx, top, width }, { type: 'pill', text, x, y, size, maxWidth },
  * { type: 'text', text, x, y, size, weight, tone, align, maxWidth } or { type: 'rule', x1, x2, y }.
  * Text y is its baseline.
  */
@@ -54,7 +54,7 @@ export function layoutCard(card) {
   const ops = [
     { type: 'backdrop' },
     { type: 'logo', cx, top: 120, width: 280 },
-    { type: 'pill', text: card.pill, x: cx, y: 470, size: 28 },
+    { type: 'pill', text: card.pill, x: cx, y: 470, size: 28, maxWidth: CARD_WIDTH - 2 * SIDE },
     { type: 'text', text: card.title, x: cx, y: 590, size: 64, weight: '800', tone: 'cream', align: 'center', maxWidth: CARD_WIDTH - 2 * SIDE },
   ];
 
@@ -114,14 +114,15 @@ export const SEASON_FOOTER = 'playcincin.com · Taste responsibly · Sip or spit
 const CARD_AWARDS = ['Champion', 'Sharpest Palate', 'Steady Palate'];
 
 /**
- * What heads the season card: the season's name and number (#15), as "Harvest Season · Season 3".
- * `season.number` counts the club's seasons from its first; with no number, the name alone.
+ * What heads the season card, and its results screen: the season's name and number (#15), as
+ * "Harvest Season · Season 3". `season.number` counts the club's seasons from its first; with no
+ * number, the name alone.
  */
-function seasonHeading(season) {
+export function seasonHeading(season) {
   const numbered = season.number ? `Season ${season.number}` : null;
   if (!season.name) return numbered || 'Season';
-  // A name that already reads "Season 3" isn't given its number twice
-  if (!numbered || new RegExp(`\\bseason\\s*${season.number}\\b`, 'i').test(season.name)) return season.name;
+  // A name that already reads "Season <a number>" keeps it, and isn't given a second number
+  if (!numbered || /\bseason\s*\d/i.test(season.name)) return season.name;
   return `${season.name} · ${numbered}`;
 }
 

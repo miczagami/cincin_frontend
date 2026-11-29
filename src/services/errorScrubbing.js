@@ -13,43 +13,52 @@
 const FILTERED = '[Filtered]';
 
 // Keys whose values are personal or secret, compared lower-case with -, _ and spaces removed.
-// Personal data first: written bare in text, its values can hold spaces.
+// Personal data, payment details and passwords: written bare in text, their values can hold spaces.
 const PERSONAL_KEYS = [
   '^name$', 'firstname', 'lastname', 'fullname', 'displayname', 'givenname', 'familyname', 'surname', 'nickname', 'username',
   '^dob', 'dateofbirth', 'birth', 'phone', 'address',
 ];
-const SECRET_KEYS = [
-  'e?mail', 'token', 'secret', 'passw', 'authoriz', 'cookie', 'session', 'signature', 'apikey',
-  '^card', 'cardnumber', 'ccnum', '^pan$', 'cvc', 'cvv', 'expiry', 'iban', 'accountnumber',
-];
-const PERSONAL_KEY = new RegExp(PERSONAL_KEYS.join('|'));
-const SENSITIVE_KEY = new RegExp([...PERSONAL_KEYS, ...SECRET_KEYS].join('|'));
+const PAYMENT_KEYS = ['^card', 'cardnumber', 'ccnum', '^pan$', 'cvc', 'cvv', 'expiry', 'iban', 'accountnumber', 'bsb', 'sortcode', 'routingnumber'];
+const PASSWORD_KEYS = ['passw', 'secret'];
+// Tokens and the like: one word
+const TOKEN_KEYS = ['e?mail', 'token', 'authoriz', 'cookie', 'session', 'signature', 'apikey'];
+const SPACED_VALUE_KEYS = [...PERSONAL_KEYS, ...PAYMENT_KEYS, ...PASSWORD_KEYS];
+const SPACED_VALUE_KEY = new RegExp(SPACED_VALUE_KEYS.join('|'));
+const SENSITIVE_KEY = new RegExp([...SPACED_VALUE_KEYS, ...TOKEN_KEYS].join('|'));
 
 const normaliseKey = (key) => key.toLowerCase().replace(/[-_\s]/g, '');
 const isSensitiveKey = (key) => SENSITIVE_KEY.test(normaliseKey(key));
-const isPersonalKey = (key) => PERSONAL_KEY.test(normaliseKey(key));
+/** Whether a bare value under `key` can hold spaces, so runs to a delimiter, not to the end of a word. */
+const hasSpacedValue = (key) => SPACED_VALUE_KEY.test(normaliseKey(key));
 
 // Each pattern starts a match only where its text can start (after a character that couldn't be
 // part of it), so a long run of the characters it reads is read once, not once from each position
 // in it: the browser scrubs on the main thread.
-const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
-// The first part stops before a "-eyJ", where the next token can start
-const JWT = /\beyJ(?:\w|-(?!eyJ))+\.[\w-]+(?:\.[\w-]*)?/g;
+// An address joined on to the one before ("jane@x.com+bob@y.com") can't start a match of its own,
+// as the lookbehind reads the text as it was, so a match runs on to the end of the run, up to its
+// last ".tld". That tail can't fail, so it reads the run once.
+const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9._%+@-]*\.[A-Z]{2,})?/gi;
+// A JWT starts at the first "eyJ" of its run of word characters and dashes (its header can hold
+// "-eyJ" too), so a match starts only where a run starts: the lookahead finds that first "eyJ", and
+// what comes before it in the run is kept. A run with no token in it is read once, not once from
+// each "eyJ" in it.
+const JWT = /(?<![\w-])(?=([\w-]*?)\beyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key and what
 // separates it from its value
 const KEY = /(?<![\w-])([\w-]+)(["']?\s*[=:]\s*)/g;
 // A quoted value runs to its closing quote (an escaped one doesn't close it)
 const QUOTED = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
-// A bare secret is one word. It stops at ? and #, so a URL's query string is read as key=value
+// A bare token is one word. It stops at ? and #, so a URL's query string is read as key=value
 // pairs of its own.
-const SECRET_VALUE = new RegExp(`${QUOTED}|[^"'&?#\\s,;)}\\]]+`, 'y');
-// A bare name or date of birth can hold spaces ("name=Jane Citizen"), so it runs on to a delimiter
-// that plainly ends a value, or the end of the line: the rest of a sentence may go with it, but
-// never a surname. An object under a personal key ("address": {...}) goes whole, with one level of
-// objects inside it; one never closed runs to the end of the text.
+const TOKEN_VALUE = new RegExp(`${QUOTED}|[^"'&?#\\s,;)}\\]]+`, 'y');
+// A bare name, date of birth, card number or password can hold spaces ("name=Jane Citizen"), so
+// it runs on to a delimiter that plainly ends a value, or the end of the line: the rest of a
+// sentence may go with it, but never a surname or the rest of a card number. An object under such
+// a key ("address": {...}) goes whole, with one level of objects inside it; one never closed runs
+// to the end of the text.
 const OBJECT = String.raw`\{(?:[^{}]|\{[^{}]*\})*\}?`;
-const PERSONAL_VALUE = new RegExp(`${QUOTED}|${OBJECT}|[^&,;})\\n]+`, 'y');
+const SPACED_VALUE = new RegExp(`${QUOTED}|${OBJECT}|[^&,;})\\n]+`, 'y');
 // What scrubbing leaves in place of a value. Scrubbed again (an error can wrap a scrubbed message),
 // a marker after a key stays as it is.
 const MARKER = /(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]/iy;
@@ -65,7 +74,7 @@ function scrubKeyValues(text) {
     if (!isSensitiveKey(key)) continue; // its value may hold keys of its own, as a URL does
     MARKER.lastIndex = KEY.lastIndex;
     if (MARKER.test(text)) continue;
-    const valuePattern = isPersonalKey(key) ? PERSONAL_VALUE : SECRET_VALUE;
+    const valuePattern = hasSpacedValue(key) ? SPACED_VALUE : TOKEN_VALUE;
     valuePattern.lastIndex = KEY.lastIndex;
     const value = valuePattern.exec(text)?.[0];
     if (!value) continue;
@@ -95,11 +104,11 @@ function passesLuhn(digits) {
 /** `text` with every email, token, date, card number and sensitive key=value replaced. */
 function scrubText(text) {
   if (typeof text !== 'string') return text;
-  const shaped = text
+  const withShapesFiltered = text
     .replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`)
-    .replace(JWT, FILTERED)
+    .replace(JWT, (_, before) => `${before}${FILTERED}`)
     .replace(EMAIL, '[email]');
-  return scrubKeyValues(shaped)
+  return scrubKeyValues(withShapesFiltered)
     .replace(DATE, '[date]')
     .replace(CARD, (match) => (passesLuhn(match.replace(/\D/g, '')) ? '[card]' : match))
     .replace(IBAN, '[iban]');

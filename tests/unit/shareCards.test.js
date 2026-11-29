@@ -209,3 +209,10 @@ test('a season named for its number is headed by its name alone', () => {
 test('a season with no name is headed by its number', () => {
   assert.equal(textsOn(seasonCard({ ...SEASON, season: { name: null, number: 2 } }))[0], 'Season 2');
 });
+
+test('a season named for any number is headed by its name alone, not given its own number too', () => {
+  assert.equal(textsOn(seasonCard({ ...SEASON, season: { name: 'Season 10', number: 1 } }))[0], 'Season 10');
+  assert.equal(textsOn(seasonCard({ ...SEASON, season: { name: 'Season7', number: 2 } }))[0], 'Season7');
+  // A word that only ends in "season" is no season number
+  assert.equal(textsOn(seasonCard({ ...SEASON, season: { name: 'Preseason 2', number: 3 } }))[0], 'Preseason 2 · Season 3');
+});

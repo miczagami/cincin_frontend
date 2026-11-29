@@ -329,6 +329,8 @@ for (const [key, value] of [
   ['2fa_code', '482913'],
   ['pan', '1234 5678'],
   ['passphrase', 'correct horse'],
+  ['credential', 'x'],
+  ['userCredentials', 'k3y'],
 ]) {
   test(`a value under ${key} is filtered, in text and under an object key`, () => {
     assert.equal(scrubbed(`Declined (${key}=${value}, attempt 2)`), `Declined (${key}=[Filtered]`);
@@ -654,6 +656,9 @@ test("a token of one word in a link is filtered up to the link's next parameter,
   for (const key of ['access_token', 'auth', 'session_id', 'signature', 'client_secret', 'cookie', 'otp', 'code', 'api_key']) {
     assert.equal(scrubbed(`GET /join?${key}=abc&page=2 failed`), `GET /join?${key}=[Filtered]&page=2 failed`, key);
   }
+  // The next parameter's name can hold a path or an index
+  assert.equal(scrubbed('GET /join?token=a&p.x=2 failed'), 'GET /join?token=[Filtered]&p.x=2 failed');
+  assert.equal(scrubbed('GET /join?token=a&a[b]=2 failed'), 'GET /join?token=[Filtered]&a[b]=2 failed');
   // Any other value goes to the end of its line
   assert.equal(scrubbed('GET /join?name=Jane&page=2 failed'), 'GET /join?name=[Filtered]');
   // Anything else after it, as a second ? or a space, is no parameter of the link's: it goes too

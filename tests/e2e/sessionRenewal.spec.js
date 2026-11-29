@@ -81,7 +81,7 @@ test('a renewal that answers after Log Out has finished leaves no tokens on the 
   expect(await deviceTokens(page)).toEqual([null, null]);
 });
 
-test("a renewal that answers once the next player has signed in on this tab leaves their session alone", async ({ browser }) => {
+test("a renewal that answers once the next player has signed in on this tab ends the last player's session, not theirs", async ({ browser }) => {
   test.setTimeout(120_000);
   const page = await signIn(browser, 'host@test.com');
   await page.goto('/settings');
@@ -89,28 +89,27 @@ test("a renewal that answers once the next player has signed in on this tab leav
   // needs is answered only when the test releases it
   let release;
   const released = new Promise((resolve) => { release = resolve; });
-  let renewed;
+  let renewal;
   await page.route('**/api/auth/refresh', async (route) => {
     const response = await route.fetch();
-    ({ refreshToken: renewed } = await response.json());
+    renewal = await response.json();
     await released;
     await route.fulfill({ response });
   });
   const logoutsAs = [];
+  let logoutRetried;
   await page.route('**/api/auth/logout', async (route) => {
     logoutsAs.push(route.request().headers().authorization);
     if (logoutsAs.length === 1) {
       await new Promise((resolve) => setTimeout(resolve, 5_000));
       return route.fulfill({ status: 401, json: { error: 'Token expired' } });
     }
-    await route.continue();
+    const response = await route.fetch();
+    await route.fulfill({ response });
+    logoutRetried = response.status();
   });
   await expireAccessToken(page);
   await page.getByRole('button', { name: 'Log Out' }).click();
-  // A call the app makes while Log Out waits on that renewal
-  const waiting = page.evaluate(() => import('/src/services/api.js')
-    .then(({ default: api }) => api.get('/users/me'))
-    .then(() => 'answered', () => 'turned away'));
   await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible({ timeout: 17_000 });
 
   // The next player signs in on the same tab before the renewal answers
@@ -120,43 +119,49 @@ test("a renewal that answers once the next player has signed in on this tab leav
   const [, theirRefreshToken] = await deviceTokens(page);
   release();
 
-  // The call from the last player's session isn't made again as the new player
-  expect(await waiting).toBe('turned away');
   // Log Out's own call still goes out, as the last player, and ends their session on the server
-  await expect.poll(() => logoutsAs.length).toBe(2);
-  await expect.poll(async () => (await page.request.post('/api/auth/refresh', { data: { refreshToken: renewed } })).status()).toBe(401);
-  expect(logoutsAs[1]).not.toBe(`Bearer ${(await deviceTokens(page))[0]}`);
+  await expect.poll(() => logoutRetried).toBe(200);
+  expect(logoutsAs[1]).toBe(`Bearer ${renewal.accessToken}`);
+  expect((await page.request.post('/api/auth/refresh', { data: { refreshToken: renewal.refreshToken } })).status()).toBe(401);
   expect((await page.request.post('/api/auth/refresh', { data: { refreshToken: theirRefreshToken } })).status()).toBe(200);
 });
 
-test("a renewal refused once the next player has signed in on this tab doesn't sign them out", async ({ browser }) => {
-  test.setTimeout(120_000);
+/**
+ * The last player's session, renewed (or refused) only once the next player has signed in on the
+ * tab, with a call of theirs still waiting on it. Log Out's server logout is cut off, so the device
+ * is handed over well inside the 15s the call waits.
+ */
+async function lateRenewalAfterHandover(browser, answer) {
   const page = await signIn(browser, 'host@test.com');
   await page.goto('/settings');
-  // The access token has expired; the renewal Log Out needs is refused, but only when the test
-  // releases it
   let release;
   const released = new Promise((resolve) => { release = resolve; });
-  await page.route('**/api/auth/refresh', async (route) => {
-    await released;
-    await route.fulfill({ status: 401, json: { error: 'Session expired. Please log in again.' } });
-  });
-  await page.route('**/api/auth/logout', (route) => route.fulfill({ status: 401, json: { error: 'Token expired' } }), { times: 1 });
+  await page.route('**/api/auth/refresh', async (route) => { await released; await answer(route); });
+  await page.route('**/api/auth/logout', (route) => route.abort(), { times: 1 });
   await expireAccessToken(page);
-  await page.getByRole('button', { name: 'Log Out' }).click();
-  // A call the app makes while Log Out waits on that renewal
   const waiting = page.evaluate(() => import('/src/services/api.js')
     .then(({ default: api }) => api.get('/users/me'))
     .then(() => 'answered', () => 'turned away'))
     .catch(() => 'left the page');
-  await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible({ timeout: 17_000 });
+  await page.getByRole('button', { name: 'Log Out' }).click();
+  await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
   await page.getByRole('button', { name: 'Already playing? Log in' }).click();
   await fillLogin(page, 'player4@test.com');
   await expect(page).not.toHaveURL(/\/auth/);
-
   release();
+  return { page, waiting };
+}
 
-  // The refusal was of the last player's session: the call is turned away, and the new player stays
+test("a call of the last player's that a late renewal answers isn't made again as the next player", async ({ browser }) => {
+  const { page, waiting } = await lateRenewalAfterHandover(browser, async (route) => route.fulfill({ response: await route.fetch() }));
+
+  expect(await waiting).toBe('turned away');
+  await expect(page).not.toHaveURL(/\/auth/);
+});
+
+test("a renewal refused once the next player has signed in on this tab doesn't sign them out", async ({ browser }) => {
+  const { page, waiting } = await lateRenewalAfterHandover(browser, (route) => route.fulfill({ status: 401, json: { error: 'Session expired. Please log in again.' } }));
+
   expect(await waiting).toBe('turned away');
   await expect(page).not.toHaveURL(/\/auth/);
   expect((await deviceTokens(page))[1]).not.toBeNull();

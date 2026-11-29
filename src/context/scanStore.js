@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { scan as scanApi } from '../services/api';
+import { prepareScanImage } from '../utils/scanImage';
 
 // Backend scan responses are { scanId, confidence, bottle, alternatives, noteRange }.
 // The confirm screen reads topCandidate / candidates, so normalise here.
@@ -32,8 +33,9 @@ const useScanStore = create((set, get) => ({
   scanLabel: async (imageFile) => {
     set({ isScanning: true, scanError: null, scanResult: null });
     try {
-      const imageBase64 = await fileToBase64(imageFile);
-      const data = toScanResult(await scanApi.label({ imageBase64, mimeType: imageFile.type || 'image/jpeg' }));
+      const image = await prepareScanImage(imageFile);
+      const imageBase64 = await fileToBase64(image);
+      const data = toScanResult(await scanApi.label({ imageBase64, mimeType: image.type }));
       if (!data.topCandidate) {
         set({ isScanning: false, scanError: 'No matching bottle found' });
         return { success: false, error: 'No matching bottle found' };

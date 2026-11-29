@@ -33,7 +33,9 @@ const SENSITIVE_KEY = new RegExp([...SPACED_VALUE_KEYS, ...TOKEN_KEYS].join('|')
 const SPACED_VALUE_FAMILIES = [
   { forms: ['pin', 'pin code', 'pin no', 'pin number'], spellings: ['userpin'] },
   { forms: ['mobile', 'mobile no', 'mobile number'], spellings: ['contactmobile'] }, // a mobilephone is a phone
-].map(({ forms, spellings }) => {
+  // An account number and a bank account are payment keys of their own
+  { forms: ['account', 'account no', 'acct', 'acct no'] },
+].map(({ forms, spellings = [] }) => {
   const words = forms.map((form) => form.split(' '));
   return {
     forms: words,

@@ -151,6 +151,11 @@ for (const [key, value] of [
   ['mobile_no', '+61 412 345 678'],
   ['mobilenumber', '+61 412 345 678'],
   ['contactmobile', '+61 412 345 678'],
+  ['account', '12 3456 7890'],
+  ['account no', '12 3456 7890'],
+  ['accountNo', '12 3456 7890'],
+  ['acct', '12 3456 7890'],
+  ['acct_no', '12 3456 7890'],
 ]) {
   test(`a value under ${key} is filtered, in text and under an object key`, () => {
     assert.equal(scrubbed(`Declined (${key}=${value}, attempt 2)`), `Declined (${key}=[Filtered], attempt 2)`);
@@ -160,7 +165,7 @@ for (const [key, value] of [
 }
 
 // Keys that only look like a sensitive one: their values stay, in text and under an object key
-for (const key of ['spin', 'spinner', 'pinot', 'mobileApp', 'mobile_os', 'cellular', 'telemetry']) {
+for (const key of ['spin', 'spinner', 'pinot', 'mobileApp', 'mobile_os', 'cellular', 'telemetry', 'accountType']) {
   test(`a value under ${key} is kept, in text and under an object key`, () => {
     assert.equal(scrubbed(`Render (${key}=on, attempt 2)`), `Render (${key}=on, attempt 2)`);
     assert.deepEqual(scrubEvent({ extra: { [key]: 'on' } }).extra, { [key]: 'on' });
@@ -236,7 +241,7 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
   assert.equal(scrubbed(scrubbed(payment)), scrubbed(payment));
   const more = 'Payout failed (bankAccount=12 3456 7890, account number: 12 3456 7890, pwd=hunter2, pin=1234, mobile=+61 412 345 678)';
   assert.equal(scrubbed(scrubbed(more)), scrubbed(more));
-  const pins = 'Declined (pinNumber=1234, pin_no=1234, userPin=1234, PIN code: 1234, contactMobile=+61 412 345 678, Mobile number: +61 412 345 678)';
+  const pins = 'Declined (pinNumber=1234, pin_no=1234, userPin=1234, PIN code: 1234, contactMobile=+61 412 345 678, Mobile number: +61 412 345 678, account no: 12 3456, acct=12 3456)';
   assert.equal(scrubbed(scrubbed(pins)), scrubbed(pins));
   const twoWords = 'SMS failed (Phone number: +61 412 345 678, Sort code: 20 00 00, account  number: 12 3456 7890)';
   assert.equal(scrubbed(scrubbed(twoWords)), scrubbed(twoWords));
@@ -269,6 +274,7 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'one long key of many words that each hold PIN': `${long('aPin')}=1`,
     'many keys whose words make a PIN': long('userPin=1 '),
     'many mobile numbers that never end': `contactMobile=${long('+61 4 ')}`,
+    'many account numbers': long('acct_no=12 3456; '),
   };
   for (const [name, text] of Object.entries(texts)) {
     const started = performance.now();

@@ -116,6 +116,20 @@ const SPACED_VALUE = new RegExp(`${QUOTED}|${OBJECT}|[^&,;})\\n]+`, 'y');
 const MARKER = /(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]/iy;
 const quotedAs = (value, replacement) => (/^["']/.test(value) ? `${value[0]}${replacement}${value[0]}` : replacement);
 
+/**
+ * How a key written in text is read: as its one word, or as two words joined or the last word
+ * alone. Either reading of two words with a spaced value makes the value spaced, so "session
+ * name=Jane Citizen" loses the surname as "name=Jane Citizen" does.
+ */
+function classifyWrittenKey(first, second) {
+  if (second === undefined) return classifyKey(first);
+  const readings = [classifyKey(`${first} ${second}`), classifyKey(second)];
+  return {
+    sensitive: readings.some(({ sensitive }) => sensitive),
+    spaced: readings.some(({ spaced }) => spaced),
+  };
+}
+
 /** `text` with the value of each sensitive key filtered. */
 function scrubKeyValues(text) {
   let out = '';
@@ -123,8 +137,8 @@ function scrubKeyValues(text) {
   KEY.lastIndex = 0;
   for (let match = KEY.exec(text); match; match = KEY.exec(text)) {
     const [, first, second] = match;
-    const kind = (second === undefined ? [first] : [`${first} ${second}`, second]).map(classifyKey).find(({ sensitive }) => sensitive);
-    if (!kind) continue; // its value may hold keys of its own, as a URL does
+    const kind = classifyWrittenKey(first, second);
+    if (!kind.sensitive) continue; // its value may hold keys of its own, as a URL does
     MARKER.lastIndex = KEY.lastIndex;
     if (MARKER.test(text)) continue;
     const valuePattern = kind.spaced ? SPACED_VALUE : TOKEN_VALUE;

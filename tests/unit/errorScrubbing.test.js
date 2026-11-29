@@ -191,6 +191,19 @@ test('the word before a key is not part of it when the two together are no key',
   assert.equal(scrubbed('Refund failed for account name=Jane Citizen'), 'Refund failed for account name=[Filtered]');
 });
 
+// A word before a key that makes no key with it, a token word among them, leaves the key's value
+// to be read as the key alone reads it: a name, phone or date of birth runs to the next delimiter
+for (const [text, expected] of [
+  ['Join failed (session name: Jane Citizen)', 'Join failed (session name: [Filtered])'],
+  ['invalid email name=Jane Citizen', 'invalid email name=[Filtered]'],
+  ['Session tel: +61 412 345 678', 'Session tel: [Filtered]'],
+  ['Cookie dob=12 April 1990', 'Cookie dob=[Filtered]'],
+]) {
+  test(`"${text}" is filtered to the next delimiter, so no part of the value is left`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
 test('addresses joined into one run are filtered whole, the last as well as the first', () => {
   for (const joiner of ['+', '-', '_', '%', '.']) {
     assert.equal(scrubbed(`Invite failed for jane@x.com${joiner}bob@y.com today`), 'Invite failed for [email] today', joiner);

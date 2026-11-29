@@ -25,9 +25,10 @@ function parseUrl(name, url) {
 
 /**
  * The policy for a build whose API is at `apiUrl` and socket at `wsUrl` (VITE_API_URL,
- * VITE_WS_URL), and whose index.html carries the `inlineStyles` (the text of each <style>).
+ * VITE_WS_URL), that reports errors to `sentryDsn` (VITE_SENTRY_DSN), and whose index.html
+ * carries the `inlineStyles` (the text of each <style>).
  */
-export function contentSecurityPolicy({ apiUrl, wsUrl, inlineStyles = [] } = {}) {
+export function contentSecurityPolicy({ apiUrl, wsUrl, sentryDsn, inlineStyles = [] } = {}) {
   // Firebase Cloud Messaging: registering for push (installations, then the token)
   const connect = ["'self'", 'https://firebaseinstallations.googleapis.com', 'https://fcmregistrations.googleapis.com'];
   // Unset, the app calls its own origin ('self'): VITE_API_URL's /api, or the page's own
@@ -37,6 +38,11 @@ export function contentSecurityPolicy({ apiUrl, wsUrl, inlineStyles = [] } = {})
     const { host, protocol } = parseUrl(name, url);
     const secure = protocol === 'https:' || protocol === 'wss:';
     connect.push(`${secure ? 'https' : 'http'}://${host}`, `${secure ? 'wss' : 'ws'}://${host}`);
+  }
+  // Error monitoring: the SDK posts events to the DSN's own ingest host (o<org>.ingest.de.sentry.io)
+  if (sentryDsn) {
+    const { host, protocol } = parseUrl('VITE_SENTRY_DSN', sentryDsn);
+    connect.push(`${protocol}//${host}`);
   }
   // Only these exact <style> blocks, so an injected one is reported
   const styleHashes = inlineStyles.map((css) => `'sha256-${createHash('sha256').update(css).digest('base64')}'`);
@@ -56,5 +62,5 @@ export function contentSecurityPolicy({ apiUrl, wsUrl, inlineStyles = [] } = {})
 export function policyForBuild(env, indexHtml) {
   // The critical CSS inlined in index.html, allowed by its hash
   const inlineStyles = [...indexHtml.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(([, css]) => css);
-  return contentSecurityPolicy({ apiUrl: env.VITE_API_URL, wsUrl: env.VITE_WS_URL, inlineStyles });
+  return contentSecurityPolicy({ apiUrl: env.VITE_API_URL, wsUrl: env.VITE_WS_URL, sentryDsn: env.VITE_SENTRY_DSN, inlineStyles });
 }

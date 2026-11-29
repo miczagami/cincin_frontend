@@ -7,7 +7,7 @@ for, how to check it after a deploy, and how to move it to enforcing mode.
 ## Where it is set
 
 - **The policy:** `build/contentSecurityPolicy.js` builds it from the same build variables as the
-  app: `VITE_API_URL` and `VITE_WS_URL`, plus the `<style>` blocks in `index.html`, which it allows
+  app: `VITE_API_URL`, `VITE_WS_URL` and `VITE_SENTRY_DSN`, plus the `<style>` blocks in `index.html`, which it allows
   by their SHA-256 hash. So a build whose API is somewhere else, such as a Sevalla preview, allows
   that API and nothing more.
 - **The header:** `vite.config.js` appends it to the built `_headers` file as the
@@ -53,6 +53,7 @@ Both should print the policy.
 | --- | --- | --- |
 | `default-src` | `'self'` | Everything not listed below: the app's own scripts, its service worker, the manifest. |
 | `connect-src` | `'self'`, the API's origin from `VITE_API_URL`, and the socket's `https`/`wss` origins from `VITE_WS_URL` | API calls and Socket.io (polling, then the WebSocket upgrade). |
+| | The ingest host of `VITE_SENTRY_DSN` (`https://o<org id>.ingest.de.sentry.io`), when it is set | Error reports to Sentry (`src/services/errorMonitoring.js`). Only this organisation's host, not `*.ingest.de.sentry.io`, so the policy flags data sent to any other Sentry organisation. |
 | | `https://firebaseinstallations.googleapis.com`, `https://fcmregistrations.googleapis.com` | Registering for push with Firebase Cloud Messaging. A unit test reads these from the installed Firebase SDK, so an upgrade that moves them fails it. |
 | `style-src` | `'self'`, `https://fonts.googleapis.com`, and the hash of each `<style>` block in `index.html` | The app's CSS, the Google Fonts stylesheet, and the critical CSS inlined for the first paint. Editing that CSS changes the hash, and the build follows it. |
 | `font-src` | `'self'`, `https://fonts.gstatic.com` | The Poppins font files. |

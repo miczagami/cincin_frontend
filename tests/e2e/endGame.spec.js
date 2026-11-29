@@ -261,3 +261,20 @@ test('an end that fails with the end-game dialog open says so in the dialog, wit
   await expect(dialog.getByRole('alert')).toHaveText(FAILED);
   await expect(toast(page, FAILED_TOAST)).toHaveCount(0);
 });
+
+test('a failed end\'s toast goes when the host tries again from End Game, and is not on the results', async ({ browser }) => {
+  const { page, game, dialog, held } = await askToEnd(browser);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await held[0].fail();
+  await expect(toast(page, FAILED_TOAST)).toBeVisible();
+
+  const { end } = await openEndGame(page);
+  await end.click();
+  await expect.poll(() => held.length).toBe(2);
+  await held[1].pass();
+
+  await expect(page).toHaveURL(new RegExp(`/game/results/${game.id}`));
+  // Gone at once, not when its few seconds are up
+  await expect(toast(page, FAILED_TOAST)).toHaveCount(0, { timeout: 500 });
+});

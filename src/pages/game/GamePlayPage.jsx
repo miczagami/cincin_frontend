@@ -55,6 +55,8 @@ export default function GamePlayPage() {
   const endInFlight = useRef(false); // read at once, where endingGame waits for a render
   // Counts the end-game dialog's closings: an end's failure is shown in the dialog it was asked from
   const endGameDialogClosings = useRef(0);
+  // The toast that says an end failed with the dialog closed, which goes once the host tries again
+  const endFailedToast = useRef(null);
   const toast = useToast();
   const inputRef = useRef(null);
 
@@ -128,11 +130,14 @@ export default function GamePlayPage() {
     if (result.success) return;
     // Closed since (Cancel or Escape), the dialog can't say so: a toast does
     if (dialog === endGameDialogClosings.current) setEndGameFailed(true);
-    else toast.error("The game couldn't be ended. Try again from End Game.");
+    else endFailedToast.current = toast.error("The game couldn't be ended. Try again from End Game.");
   };
 
   const openEndGame = () => {
     setEndGameFailed(false); // a failure belongs to the dialog it was shown in
+    // The dialog says how this try goes: the toast from a try before it would sit on it (outside its
+    // focus trap), and then on the results
+    toast.dismiss(endFailedToast.current);
     setConfirmEndGame(true);
   };
 

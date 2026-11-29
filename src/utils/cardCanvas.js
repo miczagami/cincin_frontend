@@ -6,6 +6,7 @@ import { drawLogo } from '../components/brand/Logo';
 import { colors, alpha, fonts } from '../theme/brand';
 import { CARD_WIDTH, CARD_HEIGHT, layoutCard } from './shareCards';
 import { HIGHLIGHT_TONES } from './highlightTones';
+import { paintText } from './cardPaint';
 
 const TONES = {
   cream: colors.cream,
@@ -53,20 +54,9 @@ function paint(ctx, op) {
       ctx.fillText(op.text, op.x, op.y);
       break;
     }
-    case 'text': {
-      // Text too wide for its room is set smaller (down to 60%) before it's squeezed, which reads worse
-      let size = op.size;
-      ctx.font = `${op.weight} ${size}px ${fonts.family}`;
-      while (op.maxWidth && size > op.size * 0.6 && ctx.measureText(op.text).width > op.maxWidth) {
-        size -= 2;
-        ctx.font = `${op.weight} ${size}px ${fonts.family}`;
-      }
-      ctx.fillStyle = TONES[op.tone] || colors.cream;
-      ctx.textAlign = op.align;
-      if (op.maxWidth) ctx.fillText(op.text, op.x, op.y, op.maxWidth);
-      else ctx.fillText(op.text, op.x, op.y);
+    case 'text':
+      paintText(ctx, op, TONES[op.tone] || colors.cream);
       break;
-    }
     case 'rule':
       ctx.strokeStyle = colors.border;
       ctx.lineWidth = 2;

@@ -222,3 +222,23 @@ test('after a failed end, focus is back on End Game and stays inside the end-gam
   await expect(page.getByPlaceholder('Type a tasting note...')).toHaveValue('');
   expect(guesses).toHaveLength(0);
 });
+
+test('an end that fails after Escape closed the end-game dialog leaves no failure in it when it opens again', async ({ browser }) => {
+  let held;
+  const { page } = await hostAtTurn(browser, async (p) => { held = holdEnds(p); });
+  let { dialog, end } = await openEndGame(page);
+  await end.press('Enter');
+  await expect.poll(() => held.length).toBe(1);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  // After a failed end the app asks the game for its state, then settles on the failure
+  const stateAsked = page.waitForResponse(/\/api\/games\/[^/]+\/state$/);
+  await held[0].route.fulfill({ status: 500, json: { error: 'Internal server error' } });
+  held[0].release();
+  await stateAsked;
+  ({ dialog, end } = await openEndGame(page));
+
+  await expect(end).toBeEnabled();
+  await expect(dialog.getByText(FAILED)).toHaveCount(0);
+});

@@ -123,10 +123,14 @@ export default function GamePlayPage() {
     if (!result.success) setEndGameFailed(true);
   };
 
+  const openEndGame = () => {
+    setEndGameFailed(false); // a failure belongs to the dialog it was shown in
+    setConfirmEndGame(true);
+  };
+
   // Stable, so the dialog's focus trap isn't set up afresh on each render
   const closeEndGame = useCallback(() => {
     setConfirmEndGame(false);
-    setEndGameFailed(false);
   }, []);
 
   const handleOptOut = async () => {
@@ -165,7 +169,7 @@ export default function GamePlayPage() {
       <p className="text-cin-cream text-sm">{endFailed.message}</p>
       {endFailed.canEnd && (
         // Outline, not primary: on the guessing screen Submit Guess stays the one main action
-        <Button variant="outline" className="w-full mt-3 !text-cin-red" onClick={() => setConfirmEndGame(true)}>End Game</Button>
+        <Button variant="outline" className="w-full mt-3 !text-cin-red" onClick={openEndGame}>End Game</Button>
       )}
     </Card>
   ) : null;
@@ -397,7 +401,7 @@ export default function GamePlayPage() {
 
       {/* Host end game (the notice offers it once the server has failed to end the game) */}
       {isHost && !endFailed?.canEnd && (
-        <button className="w-full text-cin-red text-xs mt-4 py-2" onClick={() => setConfirmEndGame(true)}>
+        <button className="w-full text-cin-red text-xs mt-4 py-2" onClick={openEndGame}>
           End Game
         </button>
       )}

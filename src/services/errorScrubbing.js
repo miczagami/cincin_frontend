@@ -44,10 +44,10 @@ const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9
 // each "eyJ" in it.
 const JWT = /(?<![\w-])(?=([\w-]*?)\beyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
-// key=value and "key": "value", as in query strings, logged objects and JSON: a key and what
-// separates it from its value. "account number" is a key in two words; the word before any other
-// key is not part of it.
-const KEY = /(?<![\w-])((?:account (?=number))?[\w-]+)(["']?\s*[=:]\s*)/gi;
+// key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
+// one word or two apart ("Phone number"), and what separates it from its value. A key of two words
+// is read as the two joined, and else as its last word alone ("failed name=...").
+const KEY = /(?<![\w-])([\w-]+)(?:[ \t]+([\w-]+))?(["']?\s*[=:]\s*)/g;
 // A quoted value runs to its closing quote (an escaped one doesn't close it)
 const QUOTED = String.raw`"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'`;
 // A bare token is one word. It stops at ? and #, so a URL's query string is read as key=value
@@ -71,8 +71,9 @@ function scrubKeyValues(text) {
   let copied = 0; // how much of `text` is in `out`
   KEY.lastIndex = 0;
   for (let match = KEY.exec(text); match; match = KEY.exec(text)) {
-    const [, key] = match;
-    if (!isSensitiveKey(key)) continue; // its value may hold keys of its own, as a URL does
+    const [, first, second] = match;
+    const key = (second === undefined ? [first] : [first + second, second]).find(isSensitiveKey);
+    if (!key) continue; // its value may hold keys of its own, as a URL does
     MARKER.lastIndex = KEY.lastIndex;
     if (MARKER.test(text)) continue;
     const valuePattern = hasSpacedValue(key) ? SPACED_VALUE : TOKEN_VALUE;

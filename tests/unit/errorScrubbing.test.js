@@ -121,12 +121,25 @@ for (const [shape, text, expected] of [
   });
 }
 
+// A key written as two words apart is read as the two joined, however many spaces part them
+for (const [shape, text, expected] of [
+  ['a phone number', 'SMS failed: Phone number: +61 412 345 678; retrying', 'SMS failed: Phone number: [Filtered]; retrying'],
+  ['a bank account', 'Payout failed: Bank account: 12 3456 7890; retrying', 'Payout failed: Bank account: [Filtered]; retrying'],
+  ['a sort code', 'Payout failed: Sort code: 20 00 00; retrying', 'Payout failed: Sort code: [Filtered]; retrying'],
+  ['a routing number', 'Payout failed: Routing number = 011 000 015; retrying', 'Payout failed: Routing number = [Filtered]; retrying'],
+  ['an account number with two spaces between its words', 'Payout failed: account  number: 12 3456 7890; retrying', 'Payout failed: account  number: [Filtered]; retrying'],
+]) {
+  test(`${shape} under a key written as two words is filtered`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
 test('a key that only has pin, tel or cell inside a longer word is kept, as is a bare number', () => {
   const text = 'Checkout failed (shipping=express, hotel=Hilton, cellar=Tuesday, number: 3)';
   assert.equal(scrubbed(text), text);
 });
 
-test('only "account number" is a key in two words: the word before any other key is not part of it', () => {
+test('the word before a key is not part of it when the two together are no key', () => {
   assert.equal(scrubbed('Refund failed for account name=Jane Citizen'), 'Refund failed for account name=[Filtered]');
 });
 
@@ -185,6 +198,8 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
   assert.equal(scrubbed(scrubbed(payment)), scrubbed(payment));
   const more = 'Payout failed (bankAccount=12 3456 7890, account number: 12 3456 7890, pwd=hunter2, pin=1234, mobile=+61 412 345 678)';
   assert.equal(scrubbed(scrubbed(more)), scrubbed(more));
+  const twoWords = 'SMS failed (Phone number: +61 412 345 678, Sort code: 20 00 00, account  number: 12 3456 7890)';
+  assert.equal(scrubbed(scrubbed(twoWords)), scrubbed(twoWords));
 });
 
 test('scrubbing takes time in proportion to the text: a megabyte of text that defeats a pattern is read in under a second', () => {
@@ -207,6 +222,9 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'joined addresses with no domain after the first': `jane@x.com${long('+a@')}`,
     'account numbers with no value': long('account number '),
     'accounts with no number': long('account '),
+    'words that could each start a key of two words': long('Mobile '),
+    'a long run of spaces between two words': `phone${' '.repeat(MB)}x`,
+    'many keys that are not sensitive': long('x: '),
   };
   for (const [name, text] of Object.entries(texts)) {
     const started = performance.now();

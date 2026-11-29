@@ -34,8 +34,9 @@ const NOT_SENSITIVE = new Set([
 ]);
 // Keys of tokens, whose values are one word: in a link, one is followed by the link's next parameter
 const TOKEN = /token|auth|cookie|session|signature|secret|otp|apikey|(?:code|key)$/;
-// Keys of numbers, which can be written straight after the key with no separator ("phone 0412 345 678")
-const NUMBER = /phone|mobile|cell|tel|account|acct|pin/;
+// Keys of numbers, which can be written straight after the key with no separator ("phone 0412 345 678",
+// "verification code 482913")
+const NUMBER = /phone|mobile|cell|tel|account|acct|pin|otp|code/;
 
 const normaliseKey = (key) => key.toLowerCase().replace(/[-_\s]/g, '');
 const isException = (normalised) => NOT_SENSITIVE.has(normalised) || NOT_SENSITIVE.has(`${normalised}s`)

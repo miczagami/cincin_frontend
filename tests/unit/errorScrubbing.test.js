@@ -416,7 +416,7 @@ for (const [text, expected] of [
   });
 }
 
-// A number written straight after a phone, mobile, cell, tel, account or PIN word, with no
+// A number written straight after a phone, mobile, cell, tel, account, PIN, OTP or code word, with no
 // separator, is filtered from the number to the end of its line
 for (const [text, expected] of [
   ['SMS failed: phone 0412 345 678', 'SMS failed: phone [Filtered]'],
@@ -430,6 +430,14 @@ for (const [text, expected] of [
   ['SMS failed: cell 0412 345 678', 'SMS failed: cell [Filtered]'],
   ['Payout failed: acct 12 3456', 'Payout failed: acct [Filtered]'],
   ['SMS failed: phone (02) 9876 5432, retrying', 'SMS failed: phone [Filtered]'],
+  // Or after a word of a one-time code, or of any code but one that is no one's data
+  ['Verify failed: otp 482913', 'Verify failed: otp [Filtered]'],
+  ['Verify failed: code 482913', 'Verify failed: code [Filtered]'],
+  ['Verify failed: verification code 482913', 'Verify failed: verification code [Filtered]'],
+  ['Stripe 402: security code 123', 'Stripe 402: security code [Filtered]'],
+  ['Verify failed: auth code 4821', 'Verify failed: auth code [Filtered]'],
+  ['Declined: pin code 1234', 'Declined: pin code [Filtered]'],
+  ['Declined: PIN code is 1234', 'Declined: PIN code is [Filtered]'],
   // Or glued to the word, with or without a "-", "_" or "#"
   ['SMS failed: phone0412345678', 'SMS failed: phone[Filtered]'],
   ['SMS failed: Mobile+61412345678 then', 'SMS failed: Mobile[Filtered]'],
@@ -446,6 +454,9 @@ for (const [text, expected] of [
   ['Upgrade failed: Account type 2', 'Upgrade failed: Account type 2'],
   ['Login failed: password 3 times', 'Login failed: password 3 times'],
   ['Render failed: iPhone15 Pro', 'Render failed: iPhone15 Pro'],
+  ['Request failed: status code 500', 'Request failed: status code 500'],
+  ['Request failed: error code 500', 'Request failed: error code 500'],
+  ['Join failed: game code 1234', 'Join failed: game code 1234'],
   ['Render failed: iPhone123 Pro', 'Render failed: iPhone123 Pro'],
 ]) {
   test(`"${text}" is filtered from a number after a phone, account or PIN word`, () => {
@@ -454,7 +465,7 @@ for (const [text, expected] of [
 }
 
 // A phone number anywhere in text, with no key before it: a + or a 0 and 8 to 12 more digits, or an
-// area code in brackets and 8 more, in groups or not
+// area code in brackets and 8 more, in groups or not. And an IBAN.
 for (const [text, expected] of [
   ['Call guest on 0412 345 678 now', 'Call guest on [phone] now'],
   ['Call guest on 0412345678', 'Call guest on [phone]'],
@@ -474,8 +485,11 @@ for (const [text, expected] of [
   ['Order +4412345678902 shipped', 'Order +4412345678902 shipped'],
   ['Build v0412345678', 'Build v0412345678'],
   ['Took 0.412345678s', 'Took 0.412345678s'],
+  // An IBAN anywhere in text, in groups or not
+  ['Payout to DE89370400440532013000 failed', 'Payout to [iban] failed'],
+  ['Payout failed: iban DE89 3704 0044 0532 0130 00', 'Payout failed: iban [iban]'],
 ]) {
-  test(`${JSON.stringify(text)} is scrubbed of the phone numbers in it`, () => {
+  test(`${JSON.stringify(text)} is scrubbed of the phone numbers and IBANs in it`, () => {
     assert.equal(scrubbed(text), expected);
   });
 }

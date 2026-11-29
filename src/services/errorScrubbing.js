@@ -146,7 +146,8 @@ const QUOTE = String.raw`(?:\\*["'\`]|&quot;|&apos;|&#3[49];|\\u002[27]|%2[27])?
 const anyCase = (word) => word.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`);
 // The words that separate a key from its value as a separator does ("password was hunter2", "Name
 // changed to Jane"), at the end of a line too, when the value is on the next
-const WORD_SEPARATOR = String.raw`(?:${['is', 'was', 'on', 'are', 'were'].map(anyCase).join('|')}|(?:${['set', 'changed', 'updated'].map(anyCase).join('|')})${SPACE}+${anyCase('to')})`;
+const SEPARATOR_WORDS = ['is', 'was', 'on', 'are', 'were', 'set', 'changed', 'updated'];
+const WORD_SEPARATOR = String.raw`(?:${SEPARATOR_WORDS.slice(0, 5).map(anyCase).join('|')}|(?:${SEPARATOR_WORDS.slice(5).map(anyCase).join('|')})${SPACE}+${anyCase('to')})`;
 // After the first, a word of a key can be one in round brackets with no separator or digit in it
 // ("Password (old)"), or a number of one or two digits ("Guest name 2", "Name #2")
 const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)|#?\d{1,2}`;
@@ -250,6 +251,46 @@ function valueEnd(text, start, kind) {
     end = lineEnd(text, from);
     opened = OPENERS.has(lastCharacter(text, from, end));
   }
+}
+
+// A word and the spaces after it, before more on its line
+const WORD_BEFORE_MORE = /(?<![\w-])([\w-]+)[^\S\r\n]+(?=\S)/g;
+// Words a value can follow with no separator: a token's, a secret's, a password's or a
+// credential's, and a name's
+const BARE_SECRET_KEY = /token|secret|pass|pwd|credential|apikey/;
+const BARE_NAME_KEY = /name/;
+// What starts a value after them: a word that holds a digit (of three characters or more) or has
+// six or more; or two words that start with a capital, or a quote or a bracket
+const BARE_SECRET = /(?=\S*\d)\S{3}|\S{6}/y;
+const BARE_NAME = /[A-Z][\w'-]*[^\S\r\n]+[A-Z]|["'(\[\u201c]/y;
+// A word after them that is a word of the same key, which the key's separator follows, or a
+// separator word: what follows it is the key's value, read with the key
+const KEY_GOES_ON = new RegExp(String.raw`\S*[:=](?=\s|$)|(?:${SEPARATOR_WORDS.join('|')})(?![\w-])`, 'iy');
+
+/**
+ * `text` with the value written straight after a secret's or a name's key, with no separator
+ * ("password hunter2", "Invalid name "Jane Citizen""), filtered to the end of its line.
+ */
+function scrubBareValues(text) {
+  let out = '';
+  let copied = 0;
+  WORD_BEFORE_MORE.lastIndex = 0;
+  for (let match = WORD_BEFORE_MORE.exec(text); match; match = WORD_BEFORE_MORE.exec(text)) {
+    const key = normaliseKey(match[1]);
+    if (isException(key)) continue;
+    const start = WORD_BEFORE_MORE.lastIndex;
+    const value = BARE_SECRET_KEY.test(key) ? BARE_SECRET : BARE_NAME_KEY.test(key) ? BARE_NAME : null;
+    if (!value) continue;
+    value.lastIndex = start;
+    KEY_GOES_ON.lastIndex = start;
+    if (!value.test(text) || KEY_GOES_ON.test(text)) continue;
+    const end = lineEnd(text, start);
+    if (MARKER.test(text.slice(start, end).trim())) continue;
+    out += text.slice(copied, start) + FILTERED;
+    copied = end;
+    WORD_BEFORE_MORE.lastIndex = end;
+  }
+  return out + text.slice(copied);
 }
 
 /** `text` with the value of each sensitive key filtered, from its separator to the end of its line. */
@@ -359,7 +400,7 @@ export function scrubWholeText(text) {
     .replace(CARD, cardFiltered)
     .replace(NAMED_CODE, FILTERED)
     .replace(SIGNED_IN, `$1${FILTERED}`);
-  return scrubKeyValues(withShapesFiltered);
+  return scrubBareValues(scrubKeyValues(withShapesFiltered));
 }
 
 // Error text can carry a player's input at any length. Each string is cut to READ_LENGTH before it

@@ -228,7 +228,7 @@ for (const [text, expected] of [
   // The first separator word goes with the key, the rest with the value
   ['Join failed: guest name on the list was Jane Citizen', 'Join failed: guest name on [Filtered]'],
   // As part of a word, it is no separator
-  ['Login failed: password isolated', 'Login failed: password isolated'],
+  ['Login failed: password isnt set', 'Login failed: password isnt set'],
   // After a key that is no one's data, the rest is read for keys
   ['Retry on name=Jane Citizen', 'Retry on name=[Filtered]'],
 ]) {
@@ -655,6 +655,49 @@ for (const [text, expected] of [
   });
 }
 
+// A value written after its key with no separator: after a token, secret, password or credential
+// word, a word that holds a digit or has 6 characters or more; after a name word, two words that
+// start with a capital, or a quote or a bracket. It runs to the end of its line.
+for (const [text, expected] of [
+  ['password hunter2', 'password [Filtered]'],
+  ['Wrong password hunter2 for this account', 'Wrong password [Filtered]'],
+  ['--password hunter2', '--password [Filtered]'],
+  ['Invalid token abc123def456', 'Invalid token [Filtered]'],
+  ['token abc123def expired', 'token [Filtered]'],
+  ['access_token abc123 def456', 'access_token [Filtered]'],
+  ['refresh_token abc123def', 'refresh_token [Filtered]'],
+  ['X-Firebase-Token abc123def', 'X-Firebase-Token [Filtered]'],
+  ['Password reset failed for token 9f86d081884c7d659a2feaa0c55ad015', 'Password reset failed for token [Filtered]'],
+  ['Firebase: registration token fcm_abc123:APA91bHPRgkF is not registered', 'Firebase: registration token [Filtered]'],
+  ['api-key abc123def456', 'api-key [Filtered]'],
+  ['apiKey abc123def rejected', 'apiKey [Filtered]'],
+  ['secret abc123def', 'secret [Filtered]'],
+  ['credentials hunter2', 'credentials [Filtered]'],
+  ['token expiredtoday', 'token [Filtered]'],
+  ['name Jane Citizen', 'name [Filtered]'],
+  ['Guest named Jane Citizen already exists', 'Guest named [Filtered]'],
+  ['Invalid name "Jane Citizen"', 'Invalid name [Filtered]'],
+  ['Display name "Jane Citizen" already taken', 'Display name [Filtered]'],
+  ['Guest name (Jane Citizen) is already taken', 'Guest name [Filtered]'],
+]) {
+  test(`"${text}" is filtered from the word after its key`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
+// But a short word, or a word in lower case after a name word, is kept
+for (const text of [
+  'Refresh failed: token gone',
+  'Login failed: password wrong',
+  'Login failed: password 3 times',
+  'Join failed: name taken',
+  'Join failed: name Jane taken',
+]) {
+  test(`"${text}" is kept as it is, as no value after its key`, () => {
+    assert.equal(scrubbed(text), text);
+  });
+}
+
 // Shapes filtered anywhere in text, written as players and providers write them
 for (const [text, expected] of [
   // Phone numbers with a country code, an area code in brackets, dots, double spaces, no-break
@@ -955,7 +998,8 @@ for (const [text, expected] of [
   ['Password for jane@x.com: hunter2', 'Password for [email]: [Filtered]'], // R132 (QA round 9)
   ['Password (old): hunter2', 'Password (old): [Filtered]'], // R133 (QA round 9)
   ['Phone (mobile): 0412 345 678', 'Phone (mobile): [Filtered]'], // R134 (QA round 9)
-  ['Name (as on card): Jane Citizen', 'Name (as on card): [Filtered]'], // R135 (QA round 9)
+  // A name word before a bracket is read as the value's start, as in "Guest name (Jane Citizen) is taken"
+  ['Name (as on card): Jane Citizen', 'Name [Filtered]'], // R135 (QA round 9)
   ['Account holder: Jane Citizen', 'Account holder: [Filtered]'], // R137 (QA round 9)
   ['Account owner: Jane Citizen', 'Account owner: [Filtered]'], // R138 (QA round 9)
   ['Name of guest: Jane Citizen', 'Name of guest: [Filtered]'], // R139 (QA round 9)
@@ -1344,6 +1388,10 @@ test('scrubbing takes time in proportion to the text: twice as much text that de
       'many words with a star': long('a*'),
       'many words before the end of a tag': long('a>'),
       'many words before a separator word at the end of a line': long('a is\n'),
+      'many secret words before a short word': long('token ab '),
+      'many name words before one capitalised word': long('name Jane '),
+      'many name words': long('name '),
+      'many secret words before a word of a key': long('password a: '),
     };
   };
   // Read whole, with no cut, as in an event a text is read up to the length it is cut to

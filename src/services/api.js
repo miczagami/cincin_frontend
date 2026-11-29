@@ -17,7 +17,7 @@ import { API_BASE_URL } from './apiBaseUrl';
 import { clearPlayerCaches } from './workerCaches';
 
 // How long any call to the API, the session refresh included, waits for an answer
-const API_TIMEOUT_MS = 15000;
+export const API_TIMEOUT_MS = 15000;
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -48,13 +48,16 @@ function refreshSession() {
       if (!refreshToken) throw new SessionRefused('No refresh token');
       const { data } = await axios.post(
         `${API_BASE_URL}/auth/refresh`,
-        { refreshToken },
-        { timeout: API_TIMEOUT_MS }
+        { refreshToken }
       ).catch((err) => {
         throw err.response?.status === 401 ? new SessionRefused(err.message) : err;
       });
-      sessionStorage.setItem('cin_access_token', data.accessToken);
-      sessionStorage.setItem('cin_refresh_token', data.refreshToken);
+      // Unless the session has ended on this device meanwhile (a Log Out that stopped waiting):
+      // it mustn't come back
+      if (sessionStorage.getItem('cin_refresh_token') === refreshToken) {
+        sessionStorage.setItem('cin_access_token', data.accessToken);
+        sessionStorage.setItem('cin_refresh_token', data.refreshToken);
+      }
       return data.accessToken;
     })().finally(() => { refreshInFlight = null; });
   }

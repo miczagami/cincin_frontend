@@ -30,8 +30,8 @@ const SENSITIVE_WORDS = {
 const wordsOf = (kind) => Object.keys(SENSITIVE_WORDS).filter((word) => SENSITIVE_WORDS[word].split(' ').includes(kind));
 const SENSITIVE = new RegExp(`${Object.keys(SENSITIVE_WORDS).join('|')}|(?:code|key)(?:id|hash|value)?s?$|^pan$`);
 // Keys of tokens, and of numbers: a code's is both ("verification code 482913")
-const TOKEN = new RegExp(`${wordsOf('token').join('|')}|(?:code|key)$`);
-const NUMBER = new RegExp(`${wordsOf('number').join('|')}|code`);
+const TOKEN_KEY = new RegExp(`${wordsOf('token').join('|')}|(?:code|key)$`);
+const NUMBER_KEY = new RegExp(`${wordsOf('number').join('|')}|code`);
 // Keys that hold a sensitive word but are known to be no one's data, each the whole key, with or
 // without an s
 const NOT_SENSITIVE = new Set([
@@ -52,8 +52,8 @@ const classifyReadings = (readings) => {
   const sensitive = readings.map(normaliseKey).filter((key) => !isException(key) && SENSITIVE.test(key));
   return {
     sensitive: sensitive.length > 0,
-    token: sensitive.length > 0 && sensitive.every((key) => TOKEN.test(key)),
-    number: sensitive.some((key) => NUMBER.test(key)),
+    token: sensitive.length > 0 && sensitive.every((key) => TOKEN_KEY.test(key)),
+    numberKey: sensitive.some((key) => NUMBER_KEY.test(key)),
   };
 };
 // An index after a key's name: [], [1], ['1'], .1
@@ -205,7 +205,7 @@ function scrubKeyValues(text) {
     const kind = classifyWrittenKey(match[1]);
     const beforeNumber = match[2] !== undefined;
     // A value of a key that isn't sensitive may hold keys of its own, as a URL does
-    if (!kind.sensitive || (beforeNumber && !kind.number)) continue;
+    if (!kind.sensitive || (beforeNumber && !kind.numberKey)) continue;
     const start = KEY.lastIndex;
     const end = valueEnd(text, start, kind);
     const value = text.slice(start, end).trim();

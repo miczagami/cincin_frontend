@@ -55,3 +55,75 @@ test('a club created with a member cap keeps it', async ({ browser }) => {
   const club = await api(page, 'GET', `/clubs/${new URL(page.url()).pathname.split('/').pop()}`);
   expect(club.memberCap).toBe(8);
 });
+
+/** The club join calls the page sends from now on. */
+function joinRequests(page) {
+  const joins = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/clubs/join') joins.push(request);
+  });
+  return joins;
+}
+
+test("a member who opens their club's invite is told they're in it and taken to it, with no join", async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com'); // a Friday Night Vino member, on the free tier
+  const club = await seededClub(page);
+  const joins = joinRequests(page);
+
+  await page.goto('/clubs/join?code=FNV001');
+
+  await expect(page).toHaveURL((url) => url.pathname === `/clubs/${club.id}`);
+  await expect(toast(page, "You're already in Friday Night Vino.")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await toast(page, "You're already in Friday Night Vino.").count()).toBe(1);
+  expect(joins).toHaveLength(0);
+});
+
+test("while the app checks whether an invite is to one of the player's clubs, Join waits", async ({ browser }) => {
+  const page = await signIn(browser, 'player4@test.com'); // in no club
+  // The player's club list is slow to come, until the test lets it through
+  let holding = true;
+  const heldClubLists = [];
+  await page.route('**/api/clubs', async (route) => {
+    if (holding) await new Promise((resolve) => { heldClubLists.push(resolve); });
+    await route.continue();
+  });
+
+  await page.goto('/clubs/join?code=FNV001');
+
+  const join = page.getByRole('button', { name: 'Join', exact: true });
+  await expect(page.getByPlaceholder('e.g. A7K3M2')).toHaveValue('FNV001');
+  await expect(join).toBeDisabled();
+  holding = false;
+  heldClubLists.forEach((letThrough) => letThrough());
+  await expect(join).toBeEnabled();
+});
+
+test('a join the server refuses says why, once', async ({ browser }) => {
+  const host = await signIn(browser, 'host@test.com');
+  const { inviteCode } = await api(host, 'POST', '/clubs', { name: `Second Club ${Date.now()}`, seasonType: 'ROLLING' });
+  const page = await signIn(browser, 'player2@test.com'); // already in a club, on the free tier
+  await page.goto(`/clubs/join?code=${inviteCode}`);
+
+  await page.getByRole('button', { name: 'Join', exact: true }).click();
+
+  const refusal = page.getByText('Free users can belong to 1 Cellar Club');
+  await expect(refusal.first()).toBeVisible();
+  expect(await refusal.count()).toBe(1);
+});
+
+test('leaving an invite while the app checks it leaves the Clubs tab free to join with', async ({ browser }) => {
+  const page = await signIn(browser, 'player4@test.com'); // in no club
+  // The club list the check reads doesn't come while the player is on the invite
+  let holding = true;
+  await page.route('**/api/clubs', (route) => (holding ? undefined : route.continue()));
+  await page.goto('/clubs/join?code=FNV001');
+  await expect(page.getByRole('button', { name: 'Join', exact: true })).toBeDisabled();
+
+  holding = false;
+  await page.getByRole('navigation').getByText('Clubs').click();
+  await page.getByRole('button', { name: 'Join Club' }).click();
+  await page.getByPlaceholder('e.g. A7K3M2').fill('ZZZ999');
+
+  await expect(page.getByRole('button', { name: 'Join', exact: true })).toBeEnabled();
+});

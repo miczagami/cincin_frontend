@@ -157,3 +157,7 @@ test("a season's share names its Champion, without their points", () => {
 test('a season with no Champion still shares its results', () => {
   assert.equal(seasonShareText({ ...SEASON, awards: [] }), '🏆 The Tuesday Cellar’s Season 3 results are in! Play your palate on CinCin.');
 });
+
+test('a season with no awards draws no empty Awards heading', () => {
+  assert.ok(!textsOn(seasonCard({ ...SEASON, awards: [] })).includes('Awards'));
+});

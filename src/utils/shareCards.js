@@ -52,7 +52,8 @@ export function layoutCard(card) {
     y += 200;
   }
 
-  for (const section of card.sections || []) {
+  // A section with no rows (a season with no awards) is left off, heading and all
+  for (const section of (card.sections || []).filter((s) => s.rows.length > 0)) {
     ops.push({ type: 'rule', x1: SIDE - 40, x2: CARD_WIDTH - SIDE + 40, y });
     y += 90;
     if (section.heading) {

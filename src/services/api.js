@@ -66,8 +66,8 @@ function endExpiredSession() {
   return sessionEnding;
 }
 
-// 401s from these mean bad credentials, not an expired session
-const CREDENTIAL_ENDPOINTS = /^\/auth\/(login|signup|social|refresh|change-password|password-reset|verify-email)/;
+// 401s from these mean bad credentials, not an expired session; from logout, a session already over
+const CREDENTIAL_ENDPOINTS = /^\/auth\/(login|signup|social|refresh|logout|change-password|password-reset|verify-email)/;
 
 api.interceptors.response.use(
   (res) => res.data,

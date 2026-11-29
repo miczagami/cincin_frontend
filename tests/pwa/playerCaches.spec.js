@@ -8,11 +8,7 @@ import { expect } from '@playwright/test';
 import { api, BOTTLE_ID, toast } from '../e2e/helpers';
 import { test, controllingWorker, cached, fetchAndCache, servedOffline } from './helpers';
 
-/**
- * Log out from Settings, as a player does, and wait for the signed-out screen. The app goes to
- * /auth before logout finishes (and bounces via Home until it has), so the URL alone isn't enough:
- * the welcome screen only shows once the player is fully signed out.
- */
+/** Log out from Settings, as a player does, and wait for the signed-out screen. */
 async function logOut(page) {
   await page.goto('/settings');
   await page.getByRole('button', { name: 'Log Out' }).click();

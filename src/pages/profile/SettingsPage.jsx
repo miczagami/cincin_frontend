@@ -55,6 +55,7 @@ export default function SettingsPage() {
   const [isResendingVerification, setIsResendingVerification] = useState(false);
   const [cachedBottleCount, setCachedBottleCount] = useState(null);
   const [isClearingCache, setIsClearingCache] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   // Check if user has a password-based account (social login users can't change password)
   const isSocialOnly = user?.authProvider && user.authProvider !== 'EMAIL';
@@ -157,8 +158,8 @@ export default function SettingsPage() {
   const handleDeleteAccount = async () => {
     try {
       await users.deleteAccount();
+      await logout();
       toast.info('Account deleted.');
-      logout();
       navigate('/auth');
     } catch (err) {
       console.error('Delete failed:', err);
@@ -468,8 +469,12 @@ export default function SettingsPage() {
       <div className="mt-6">
         <Button
           variant="outline"
-          onClick={() => {
-            logout();
+          loading={isLoggingOut}
+          onClick={async () => {
+            // Until logout has finished the player still counts as signed in, and /auth would
+            // send them on to Home, whose calls would end the session with a full page load
+            setIsLoggingOut(true);
+            await logout();
             toast.info('Logged out.');
             navigate('/auth');
           }}

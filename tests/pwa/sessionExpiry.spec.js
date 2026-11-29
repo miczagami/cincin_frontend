@@ -28,6 +28,9 @@ test("when the session can't be refreshed, the player is signed out and the work
   await expireAccessToken(page);
   // The app calls the API (/users/me) as it starts
   await page.reload();
+  // Ending the session loads /auth afresh, while the app also routes there in-page as it signs the
+  // player out: check the fresh page, not the one it is about to replace
+  await page.waitForEvent('load');
 
   await signedOut(page);
   await page.context().unrouteAll({ behavior: 'ignoreErrors' });

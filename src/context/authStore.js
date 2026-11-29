@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { auth as authApi, ageVerify as ageApi, setAuth, clearAuth, getToken } from '../services/api';
+import { auth as authApi, ageVerify as ageApi, setAuth, clearAuth, endSessionOnDevice, getToken } from '../services/api';
 import { clearPlayerCaches } from '../services/workerCaches';
 
 const useAuthStore = create((set, get) => ({
@@ -96,8 +96,7 @@ const useAuthStore = create((set, get) => ({
     // after it, for what the app fetched while the player was still signed in
     try { await clearPlayerCaches(); } catch {}
     try { await authApi.logout(); } catch {}
-    clearAuth();
-    try { await clearPlayerCaches(); } catch {}
+    await endSessionOnDevice();
     set({ user: null, token: null, isAuthenticated: false, ageVerified: false, ageVerifyStatus: null });
   },
 

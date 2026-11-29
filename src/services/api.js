@@ -59,8 +59,7 @@ let sessionEnding = null;
 function endExpiredSession() {
   if (!sessionEnding) {
     sessionEnding = (async () => {
-      clearAuth();
-      try { await clearPlayerCaches(); } catch {}
+      await endSessionOnDevice();
       window.location.href = '/auth';
     })();
   }
@@ -98,6 +97,12 @@ export function setAuth({ accessToken, refreshToken }) {
 export function clearAuth() {
   sessionStorage.removeItem('cin_access_token');
   sessionStorage.removeItem('cin_refresh_token');
+}
+
+/** Ends the session on this device: the player's tokens, then the worker's cached API responses (see clearPlayerCaches). */
+export async function endSessionOnDevice() {
+  clearAuth();
+  try { await clearPlayerCaches(); } catch {}
 }
 
 export function getToken() {

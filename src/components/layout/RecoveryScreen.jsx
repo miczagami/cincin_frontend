@@ -11,8 +11,7 @@ import { useState } from 'react';
 import Logo from '../brand/Logo';
 import { Button } from '../ui';
 import useAuthStore from '../../context/authStore';
-import { clearAuth } from '../../services/api';
-import { clearPlayerCaches } from '../../services/workerCaches';
+import { endSessionOnDevice } from '../../services/api';
 
 // How long Sign out waits for the server before ending the session on this device anyway
 const SIGN_OUT_WAIT_MS = 5000;
@@ -25,9 +24,8 @@ async function signOut() {
       new Promise((resolve) => setTimeout(resolve, SIGN_OUT_WAIT_MS)),
     ]);
   } finally {
-    clearAuth();
     // Logout may not have got this far, and loading /auth would cut it off
-    try { await clearPlayerCaches(); } catch { /* signing out matters more */ }
+    await endSessionOnDevice();
     window.location.assign('/auth');
   }
 }

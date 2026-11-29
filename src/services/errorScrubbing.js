@@ -64,9 +64,9 @@ const KEY_END = 32;
 /** The family `key` is in, or undefined. */
 const familyOf = (key, normalised) => {
   const candidates = FAMILIES.filter((family) => family.mentioned.test(normalised));
-  if (candidates.length === 0) return undefined;
-  const words = keyWords(key.slice(-KEY_END));
-  return candidates.find((family) => family.spellings.has(normalised) || family.forms.some((form) => endsWith(words, form)));
+  let words; // split only when no spelling is the key, as most keys of a family are
+  return candidates.find((family) => family.spellings.has(normalised)
+    || family.forms.some((form) => endsWith(words ??= keyWords(key.slice(-KEY_END)), form)));
 };
 
 /**
@@ -128,6 +128,9 @@ const TWO_WORD_KEYS = [
   'nick name', 'display name', 'user name', 'api key',
   ...FAMILIES.flatMap(({ forms }) => forms.filter((form) => form.length === 2).map((form) => form.join(' '))),
 ].map((form) => ({ words: form.split(' '), kind: classifyKey(form) }));
+// The words keys of two words end with: two words whose last ends with none of them are no key of
+// two words, as most aren't, so are told quickly
+const TWO_WORD_KEY_END = new RegExp(`(?:${[...new Set(TWO_WORD_KEYS.map(({ words }) => words[1]))].join('|')})$`);
 const NOT_SENSITIVE = { sensitive: false, spaced: false };
 
 /**
@@ -138,9 +141,10 @@ const NOT_SENSITIVE = { sensitive: false, spaced: false };
  */
 function classifyWrittenKey(first, second) {
   if (second === undefined) return classifyKey(first);
+  const last = classifyKey(second);
+  if (!TWO_WORD_KEY_END.test(normaliseKey(second))) return last;
   const words = keyWords(`${first.slice(-KEY_END)} ${second.slice(-KEY_END)}`);
   const joined = TWO_WORD_KEYS.find((key) => endsWith(words, key.words))?.kind ?? NOT_SENSITIVE;
-  const last = classifyKey(second);
   return { sensitive: joined.sensitive || last.sensitive, spaced: joined.spaced || last.spaced };
 }
 

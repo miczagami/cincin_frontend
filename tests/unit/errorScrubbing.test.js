@@ -962,6 +962,14 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
   assert.equal(scrubbed(scrubbed(twoWords)), scrubbed(twoWords));
   const lists = 'Join failed (guestPlayerNames=Jane Citizen, Bob Smith; {"names":["Jane","Bob"],"token":{"a":"b"}}; Phone no: +61 412 345 678; pin=1234 (attempt 2); card email=Jane Citizen)';
   assert.equal(scrubbed(scrubbed(lists)), scrubbed(lists));
+  // Shapes glued together are each filtered the first time, as the second would filter them
+  assert.equal(scrubbed('Refresh failed: 0412 345 678eyJabc.def'), 'Refresh failed: [phone][Filtered]');
+  assert.equal(scrubbed('Payout failed: DE89370400440532013000GB33BUKB20201555555555DE89370400440532013000'), 'Payout failed: [iban]');
+  for (const glued of ['0412 345 678DE89370400440532013000', '4242424242424242eyJa.b', 'x 0412345678GB33BUKB20201555555555 y',
+    '1990-04-12DE89370400440532013000', '4242424242424242DE89370400440532013000', '0412 345 678Bearer abc', '0412 345 678+61412345678',
+    '0412 345 678-4242424242424242', 'GB33BUKB20201555555555-4242 4242 4242 4242']) {
+    assert.equal(scrubbed(scrubbed(glued)), scrubbed(glued), glued);
+  }
   const lines = 'Join failed: names:\n  - Jane\n  - Bob\nRetry: names=Jane,\nBob\n{\n  "names": [\n    "Jane"\n  ]\n}\nemail:\nphone 0412 345 678\nGET /join?token=abc&page=2 guestPlayerNames[1]=Bob user.name.first=Jane';
   assert.equal(scrubbed(scrubbed(lines)), scrubbed(lines));
 });

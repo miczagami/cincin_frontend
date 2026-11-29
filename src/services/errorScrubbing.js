@@ -82,12 +82,13 @@ const classifyKey = (key) => classifyReadings(keyReadings(key));
 // as the lookbehind reads the text as it was, so a match runs on to the end of the run, up to its
 // last ".tld". That tail can't fail, so it reads the run once.
 const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9._%+@-]*\.[A-Z]{2,})?/gi;
-// A JWT starts at the first "eyJ" of its run of word characters and dashes (its header can hold
-// "-eyJ" too), so a match starts only where a run starts: the lookahead finds that first "eyJ", and
-// what comes before it in the run is kept. A run with no token in it is read once, not once from
+// A JWT starts at the first "eyJ" of its run of word characters and dashes that follows no letter
+// (its header can hold "-eyJ" too, and a number can be glued on before it), so a match starts only
+// where a run starts: the lookahead finds that first "eyJ", and what comes before it in the run is
+// kept. A run with no token in it is read once, not once from
 // each "eyJ" in it.
-const JWT = /(?<![\w-])(?=([\w-]*?)\beyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
-const BEARER = /\b(Bearer|Basic)\s+[\w.~+/=-]+/gi;
+const JWT = /(?<![\w-])(?=([\w-]*?)(?<![A-Za-z_])eyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
+const BEARER = /(?<![A-Z])(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
 // one word or as up to five apart ("Phone number", "Password (old)", "Name of guest"), and what
 // separates it from its value (=, :, =>, ->, %3D, %3A, or the word is, was or on), with any
@@ -221,14 +222,16 @@ function scrubKeyValues(text) {
   return out + text.slice(copied);
 }
 
-// 1990-04-12 (with or without a time), 12/04/1990, 12.4.1990, 12-04-1990
-const DATE = /\b(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})\b/g;
-// 13 to 19 digits, in groups or not; replaced only when the Luhn check says it's a card number
-const CARD = /\b\d(?:[ -]?\d){12,18}\b/g;
-const IBAN = /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,3})?\b/g;
+// 1990-04-12 (with or without a time), 12/04/1990, 12.4.1990, 12-04-1990, no part of a longer number
+const DATE = /(?<!\d)(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})(?!\d)/g;
+// 13 to 19 digits, in groups or not, that are no part of a longer number; replaced only when the
+// Luhn check says it's a card number
+const CARD = /(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)/g;
+const IBAN = /(?<![A-Za-z])[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,3})?[A-Za-z0-9]*/g;
 // A + or a 0 and 8 to 12 more digits, or an area code in brackets and 8 to 12 more, in groups or
-// not, that is no part of a longer number. It can be glued on to a word ("guest_0412 345 678").
-const PHONE = /(?<![\d+])(?:\+|\(\d{1,4}\)|0)(?:[ -]?\d){8,12}(?!\d)/g;
+// not, that is no part of a longer number. It can be glued on to a word ("guest_0412 345 678"), and
+// one that starts with a + to a number before it.
+const PHONE = /(?:(?<!\+)\+|(?<![\d+])(?:\(\d{1,4}\)|0))(?:[ -]?\d){8,12}(?!\d)/g;
 // A number of four digits or more glued to a word a number can follow ("phone0412345678",
 // "pin1234", "account_12 3456", "code482913"), or of three to a card's security code word
 // ("cvc123"), and the rest of its line. Words that only end with one are read so too ("hotel2024").
@@ -247,9 +250,14 @@ function passesLuhn(digits) {
   return sum % 10 === 0;
 }
 
+const cardFiltered = (match) => (passesLuhn(match.replace(/\D/g, '')) ? '[card]' : match);
+
 /**
  * `text` with every email, token, date, card number, phone number and sensitive key=value
- * replaced. The shapes go first, so keys are read in text as a second scrub would read them.
+ * replaced. The shapes go first, so keys are read in text as a second scrub would read them. A
+ * shape can start straight after a number, where one before it may end, so shapes glued together
+ * are read the first time as the second would read them, with what each puts in their place
+ * between them.
  */
 function scrubText(text) {
   if (typeof text !== 'string') return text;
@@ -257,11 +265,13 @@ function scrubText(text) {
     .replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`)
     .replace(JWT, (_, before) => `${before}${FILTERED}`)
     .replace(EMAIL, '[email]')
-    .replace(DATE, '[date]')
-    .replace(CARD, (match) => (passesLuhn(match.replace(/\D/g, '')) ? '[card]' : match))
     .replace(IBAN, '[iban]')
+    .replace(DATE, '[date]')
+    .replace(CARD, cardFiltered)
     .replace(GLUED_NUMBER, FILTERED)
-    .replace(PHONE, '[phone]');
+    .replace(PHONE, '[phone]')
+    // A card number a phone number was glued to, now apart from it
+    .replace(CARD, cardFiltered);
   return scrubKeyValues(withShapesFiltered);
 }
 

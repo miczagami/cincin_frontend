@@ -246,8 +246,19 @@ for (const [text, expected] of [
   });
 }
 
-// Two words make one key only when they are a key of two words ("phone number"): a sensitive word
-// before an ordinary one is ordinary text, and is kept
+// A key after a word that is a key whose value can hold spaces (a card, a password) is read as
+// both: its value runs to the next delimiter
+for (const [text, expected] of [
+  ['Payment failed (card email=Jane Citizen, game=g-42)', 'Payment failed (card email=[Filtered], game=g-42)'],
+  ['Login failed: password token: hunter2 hunter3; retrying', 'Login failed: password token: [Filtered]; retrying'],
+]) {
+  test(`"${text}" is filtered to the next delimiter, so no part of the value is left`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
+// Two words make one key only when the second is a key, or a word keys end with ("Phone no"): a
+// sensitive word before an ordinary one is ordinary text, and is kept
 for (const text of [
   'Session expired: please sign in again',
   'Password reset: link expired',

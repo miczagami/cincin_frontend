@@ -133,9 +133,10 @@ const MARKER = /(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]/iy
 const quotedAs = (value, replacement) => (/^["']/.test(value) ? `${value[0]}${replacement}${value[0]}` : replacement);
 
 // The words a key written as two words apart can end with ("Phone no:", "Secret key:"). Two words
-// whose last is one of them are read as the two joined and as the first word alone, as well as the
-// last word alone; any other two words are read as the last word alone, so neither
-// "Session expired: ..." nor "card game: ..." is a key. (A name is a key alone, so needs no place.)
+// whose last is one of them or a key alone are read as the two joined and as the first word alone,
+// as well as the last word alone ("card email=Jane Citizen" runs on as a card does); any other two
+// words are read as the last word alone, so neither "Session expired: ..." nor "card game: ..." is
+// a key. (A name is a key alone, so needs no place.)
 const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'names', 'word', 'date', 'day', 'id']);
 
 /**
@@ -145,8 +146,9 @@ const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'names'
  */
 function classifyWrittenKey(first, second) {
   if (second === undefined) return classifyKey(first);
-  const readings = [classifyKey(second)];
-  if (KEY_ENDINGS.has(second.toLowerCase())) readings.push(classifyKey(`${first} ${second}`), classifyKey(first));
+  const last = classifyKey(second);
+  const readings = [last];
+  if (last.sensitive || KEY_ENDINGS.has(second.toLowerCase())) readings.push(classifyKey(`${first} ${second}`), classifyKey(first));
   return { sensitive: readings.some((kind) => kind.sensitive), spaced: readings.some((kind) => kind.spaced) };
 }
 

@@ -126,6 +126,12 @@ async function askToEnd(browser) {
   return { page, game, dialog, end, held };
 }
 
+/** Close the end-game dialog with Escape; returns once it has gone. */
+async function escapeDialog(page, dialog) {
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+}
+
 test('a second failed end is shown afresh: the failure goes while the end is tried again, then comes back', async ({ browser }) => {
   const { dialog, end, held } = await askToEnd(browser);
   await held[0].fail();
@@ -227,8 +233,7 @@ test('after a failed end, focus is back on End Game and stays inside the end-gam
 
 test('an end that fails after Escape closed the end-game dialog leaves no failure in it when it opens again', async ({ browser }) => {
   const { page, dialog, held } = await askToEnd(browser);
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
+  await escapeDialog(page, dialog);
 
   // After a failed end the app asks the game for its state, then settles on the failure
   const stateAsked = page.waitForResponse(/\/api\/games\/[^/]+\/state$/);
@@ -244,8 +249,7 @@ const FAILED_TOAST = "The game couldn't be ended. Try again from End Game.";
 
 test('an end that fails after Escape closed the end-game dialog says so in a toast', async ({ browser }) => {
   const { page, dialog, held } = await askToEnd(browser);
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
+  await escapeDialog(page, dialog);
 
   await held[0].fail();
 
@@ -264,8 +268,7 @@ test('an end that fails with the end-game dialog open says so in the dialog, wit
 
 test('an end that fails once the host has opened the end-game dialog again says so in the dialog, with no toast', async ({ browser }) => {
   const { page, dialog, held } = await askToEnd(browser);
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
+  await escapeDialog(page, dialog);
   const reopened = await openEndGame(page);
 
   await held[0].fail();
@@ -276,8 +279,7 @@ test('an end that fails once the host has opened the end-game dialog again says 
 
 test('a failed end\'s toast goes when the host tries again from End Game, and is not on the results', async ({ browser }) => {
   const { page, game, dialog, held } = await askToEnd(browser);
-  await page.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
+  await escapeDialog(page, dialog);
   await held[0].fail();
   await expect(toast(page, FAILED_TOAST)).toBeVisible();
 

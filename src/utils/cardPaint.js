@@ -18,13 +18,18 @@ function fitFont(ctx, op, weight) {
   }
 }
 
+/** Draw `op`'s text at its place, squeezed into its room (`op.maxWidth`) when it has one. */
+function fillFitted(ctx, op) {
+  if (op.maxWidth) ctx.fillText(op.text, op.x, op.y, op.maxWidth);
+  else ctx.fillText(op.text, op.x, op.y);
+}
+
 /** Paint a layout's text operation (src/utils/shareCards.js) in `fillStyle`, fitted to its room. */
 export function paintText(ctx, op, fillStyle) {
   fitFont(ctx, op, op.weight);
   ctx.fillStyle = fillStyle;
   ctx.textAlign = op.align;
-  if (op.maxWidth) ctx.fillText(op.text, op.x, op.y, op.maxWidth);
-  else ctx.fillText(op.text, op.x, op.y);
+  fillFitted(ctx, op);
 }
 
 /**
@@ -62,6 +67,5 @@ export function paintPill(ctx, op) {
   ctx.stroke();
   ctx.fillStyle = colors.gold;
   ctx.textAlign = 'center';
-  if (op.maxWidth) ctx.fillText(op.text, op.x, op.y, op.maxWidth);
-  else ctx.fillText(op.text, op.x, op.y);
+  fillFitted(ctx, op);
 }

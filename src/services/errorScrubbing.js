@@ -202,17 +202,20 @@ function passesLuhn(digits) {
   return sum % 10 === 0;
 }
 
-/** `text` with every email, token, date, card number and sensitive key=value replaced. */
+/**
+ * `text` with every email, token, date, card number and sensitive key=value replaced. The shapes
+ * go first, so keys are read in text as a second scrub would read them.
+ */
 function scrubText(text) {
   if (typeof text !== 'string') return text;
   const withShapesFiltered = text
     .replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`)
     .replace(JWT, (_, before) => `${before}${FILTERED}`)
-    .replace(EMAIL, '[email]');
-  return scrubKeyValues(withShapesFiltered)
+    .replace(EMAIL, '[email]')
     .replace(DATE, '[date]')
     .replace(CARD, (match) => (passesLuhn(match.replace(/\D/g, '')) ? '[card]' : match))
     .replace(IBAN, '[iban]');
+  return scrubKeyValues(withShapesFiltered);
 }
 
 /** A URL without its query string or fragment, where tokens and Stripe session IDs travel. */

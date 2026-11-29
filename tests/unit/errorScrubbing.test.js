@@ -671,6 +671,12 @@ test('a sensitive key with nothing after it is left as it is', () => {
   assert.equal(scrubbed('GET /api/auth/verify-email?token=&page=2 failed for email:'), 'GET /api/auth/verify-email?token=&page=2 failed for email:');
 });
 
+test('a date, a card number or an IBAN written into a key is filtered before the key is read, so the key is read as it will be scrubbed again', () => {
+  assert.equal(scrubbed('phone-12/04/1990 0412 345 678'), 'phone-[date] [Filtered]');
+  assert.equal(scrubbed('account-4242424242424242 #12 3456'), 'account-[card] [Filtered]');
+  assert.equal(scrubbed('pin-GB33BUKB20201555555555 1234'), 'pin-[iban] [Filtered]');
+});
+
 test('scrubbing an event twice gives the same event as scrubbing it once', () => {
   const once = scrubEvent(sampleEvent());
   assert.deepEqual(scrubEvent(once), once);

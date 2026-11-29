@@ -198,7 +198,7 @@
     "title": "Discover",
     "subtitle": "Trending bottles & sponsored tastings",
     "sponsored": "Sponsored",
-    "points_multiplier": "{{multiplier}}× Points",
+    "bonus_points": "Featured · Bonus points",
     "play_now": "Play Now",
     "load_more": "Load More",
     "empty": "No discoveries yet. Check back soon!"

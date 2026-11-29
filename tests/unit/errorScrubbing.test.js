@@ -567,6 +567,8 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
   assert.equal(scrubbed(scrubbed(twoWords)), scrubbed(twoWords));
   const lists = 'Join failed (guestPlayerNames=Jane Citizen, Bob Smith; {"names":["Jane","Bob"],"token":{"a":"b"}}; Phone no: +61 412 345 678; pin=1234 (attempt 2); card email=Jane Citizen)';
   assert.equal(scrubbed(scrubbed(lists)), scrubbed(lists));
+  const lines = 'Join failed: names:\n  - Jane\n  - Bob\nRetry: names=Jane,\nBob\n{\n  "names": [\n    "Jane"\n  ]\n}\nemail:\nphone 0412 345 678\nGET /join?token=abc&page=2 guestPlayerNames[1]=Bob user.name.first=Jane';
+  assert.equal(scrubbed(scrubbed(lines)), scrubbed(lines));
 });
 
 test('scrubbing takes time in proportion to the text: a megabyte of text that defeats a pattern is read in under a second', () => {
@@ -613,6 +615,28 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'a name of brackets that never close': `name=${long('a (')}`,
     'many names, each with a bracket that never closes': long('name=a (b, '),
     'a list of names of brackets that never close': `names=${long('(a, ')}`,
+    // Values to the end of the line, and the lines they go on to
+    'a value whose line never ends': `name=${long('Jane Citizen, ')}`,
+    'many lines, each a key and its value': long('name=Jane Citizen\n'),
+    'many keys with nothing after them': long('email:\n'),
+    'many keys with nothing after them but a line that goes on': long('email:\n  x\n'),
+    'a value that goes on to many indented lines': `names:\n${long('  - Jane Citizen\n')}`,
+    'a value that goes on to many lines, each ending with a comma': `names=${long('Jane,\n')}`,
+    'a value that goes on to many blank lines': `names=[${long('\n')}`,
+    'many values, each ending with a comma and a long run of spaces': long(`names=a,${' '.repeat(1000)}\n`),
+    'many tokens in a link': `?${long('token=a&')}`,
+    'a token in a link that never ends': `token=${long('a')}&`,
+    'many tokens followed by no parameter of a link': long('token=a&b '),
+    // Keys with indexes and paths, and numbers after a key
+    'a key of many indexes': `names${long('[1]')}=a`,
+    'a key of many indexes in a dotted path': `names${long('.1')}=a`,
+    'a key of many brackets that never close': `name${long('[')}`,
+    'many words, each a bracket that never closes': `${long('a[')}=1`,
+    'an index that never closes': `name[${long('a')}`,
+    'a dotted path that never ends': `${long('a.')}=1`,
+    'a run of digits with no letter': long('1'),
+    'many words before a number that are not keys of a number': long('game 1 '),
+    'many words of three before a number': long('a b c 1 '),
   };
   for (const [name, text] of Object.entries(texts)) {
     const started = performance.now();

@@ -125,6 +125,11 @@ for (const [text, expected] of [
   ['Join failed: names: \r\n  - Jane Citizen\r\n  - Bob Smith\r\nRetry 2', 'Join failed: names: [Filtered]\r\nRetry 2'],
   ['Join failed: names=[\nJane Citizen,\nBob Smith]\nRetry 2 of game=g-42', 'Join failed: names=[Filtered]\nRetry 2 of game=g-42'],
   ['Join failed: names=(Jane,\n\nBob Smith)\nRetry 2', 'Join failed: names=[Filtered]\nRetry 2'],
+  ['Join failed: names=Jane,  \nBob Smith\nRetry 2', 'Join failed: names=[Filtered]\nRetry 2'],
+  ['Join failed: names:\n- Jane Citizen\n- Bob Smith\nRetry 2', 'Join failed: names:[Filtered]\nRetry 2'],
+  ['Join failed: names:\n\t- Jane Citizen\n\t- Bob Smith\nRetry 2', 'Join failed: names:[Filtered]\nRetry 2'],
+  ['Join failed: names=(\nJane Citizen\n)', 'Join failed: names=[Filtered]\n)'],
+  ['Save failed: address={\n"street": "1 Main St"\n}', 'Save failed: address=[Filtered]\n}'],
   ['Join failed: {\n  "names": [\n    "Jane Citizen",\n    "Bob Smith"\n  ],\n  "game": "g-42"\n}', 'Join failed: {\n  "names": [Filtered]\n}'],
   // A value that ends its line, and a key with nothing after it but an unindented line, go no further
   ['Join failed: name=Jane Citizen\n  at join (game.js:1)', 'Join failed: name=[Filtered]\n  at join (game.js:1)'],
@@ -268,6 +273,9 @@ for (const [key, value] of [
   ['accessKey', 'AKIAIOSFODNN7EXAMPLE'],
   ['privateKey', 'MIIEvQIBADANBgkq'],
   ['code', '482913'],
+  ['2fa_code', '482913'],
+  ['pan', '1234 5678'],
+  ['passphrase', 'correct horse'],
 ]) {
   test(`a value under ${key} is filtered, in text and under an object key`, () => {
     assert.equal(scrubbed(`Declined (${key}=${value}, attempt 2)`), `Declined (${key}=[Filtered]`);
@@ -290,6 +298,7 @@ for (const [text, expected] of [
   ['Door failed: Access code: 4821', 'Door failed: Access code: [Filtered]'],
   ['Upload failed: Access key: AKIAIOSFODNN7EXAMPLE', 'Upload failed: Access key: [Filtered]'],
   ['Upload failed: Private key: MIIEvQIBADANBgkq', 'Upload failed: Private key: [Filtered]'],
+  ['SMS failed: Mobile alt number: 0412 345 678', 'SMS failed: Mobile alt number: [Filtered]'],
   ['Save failed: bottle names: Jane Citizen, Bob Smith', 'Save failed: bottle names: [Filtered]'],
 ]) {
   test(`"${text}" is filtered, under a key of words written apart`, () => {
@@ -308,11 +317,14 @@ for (const [text, expected] of [
   ['Payout failed: account 12 3456 7890', 'Payout failed: account [Filtered]'],
   ['Payout failed: account #12 3456', 'Payout failed: account [Filtered]'],
   ['Declined: wrong pin 1234 entered', 'Declined: wrong pin [Filtered]'],
+  ['SMS failed: cell 0412 345 678', 'SMS failed: cell [Filtered]'],
+  ['Payout failed: acct 12 3456', 'Payout failed: acct [Filtered]'],
   // A number after any other word is kept, as one after a key that is no one's data
   ['Retry 2 of game=g-42', 'Retry 2 of game=g-42'],
   ['Checkout failed: card declined 3 times', 'Checkout failed: card declined 3 times'],
   ['Render failed: phoneModel 7', 'Render failed: phoneModel 7'],
   ['Upgrade failed: Account type 2', 'Upgrade failed: Account type 2'],
+  ['Login failed: password 3 times', 'Login failed: password 3 times'],
 ]) {
   test(`"${text}" is filtered from a number after a phone, account or PIN word`, () => {
     assert.equal(scrubbed(text), expected);
@@ -339,6 +351,10 @@ for (const [text, expected] of [
   });
 }
 
+test('an object key of words apart is read as the words joined', () => {
+  assert.deepEqual(scrubEvent({ extra: { 'Pass word': 'hunter2' } }).extra, { 'Pass word': '[Filtered]' });
+});
+
 test('an object key with an index or a path is read as its name and what the index or path names', () => {
   assert.deepEqual(
     scrubEvent({ extra: { 'guestPlayerNames[0]': 'Jane', 'user[name]': 'Jane', 'user.email': 'jane', 'fileNames[0]': 'a.txt', 'fileNames.1': 'b.txt' } }).extra,
@@ -351,7 +367,7 @@ test('an object key with an index or a path is read as its name and what the ind
 for (const key of ['spinner', 'pinot', 'mobileApp', 'mobile_os', 'phoneModel', 'telemetry', 'accountType', 'hotpot',
   'fileName', 'modelName', 'eventName', 'bottleName', 'bottleNames', 'fileNames', 'modelNames', 'eventNames', 'file_names', 'namespace',
   'errorCode', 'statusCode', 'status_code', 'httpCode', 'gameCode', 'countryCode', 'keyCode', 'primaryKey', 'foreignKey', 'sortKey',
-  'cacheKey']) {
+  'cacheKey', 'accountTypes', 'phoneModels', 'keyboard', 'codec']) {
   test(`a value under ${key} is kept, in text and under an object key`, () => {
     assert.equal(scrubbed(`Render (${key}=on, attempt 2)`), `Render (${key}=on, attempt 2)`);
     assert.deepEqual(scrubEvent({ extra: { [key]: 'on' } }).extra, { [key]: 'on' });
@@ -542,9 +558,16 @@ test('what scrubbing put in place of a value is left as it is, with nothing stra
 test("a token of one word in a link is filtered up to the link's next parameter, and no further", () => {
   assert.equal(scrubbed('Redirect to /join?token=abc&next=/clubs#invite'), 'Redirect to /join?token=[Filtered]&next=/clubs#invite');
   assert.equal(scrubbed('Redirect to /join?token=abc,def&next=/clubs'), 'Redirect to /join?token=[Filtered]&next=/clubs');
+  // As in any link, of a token, an auth, a session, a signature, a secret, a cookie, an OTP, a code or a key
+  for (const key of ['access_token', 'auth', 'session_id', 'signature', 'client_secret', 'cookie', 'otp', 'code', 'api_key']) {
+    assert.equal(scrubbed(`GET /join?${key}=abc&page=2 failed`), `GET /join?${key}=[Filtered]&page=2 failed`, key);
+  }
+  // Any other value goes to the end of its line
+  assert.equal(scrubbed('GET /join?name=Jane&page=2 failed'), 'GET /join?name=[Filtered]');
   // Anything else after it, as a second ? or a space, is no parameter of the link's: it goes too
   assert.equal(scrubbed('Redirect to /join?token=abc?next=/clubs#invite'), 'Redirect to /join?token=[Filtered]');
   assert.equal(scrubbed('Redirect to /join?token=abc def&next=/clubs'), 'Redirect to /join?token=[Filtered]');
+  assert.equal(scrubbed('Redirect to /join?token=abc&Jane Citizen'), 'Redirect to /join?token=[Filtered]');
 });
 
 test('a sensitive key with nothing after it is left as it is', () => {
@@ -634,6 +657,8 @@ test('scrubbing takes time in proportion to the text: a megabyte of text that de
     'many words, each a bracket that never closes': `${long('a[')}=1`,
     'an index that never closes': `name[${long('a')}`,
     'a dotted path that never ends': `${long('a.')}=1`,
+    'a dotted path with no separator': long('a.'),
+    'a key of many indexes with no separator': `names${long('[1]')}`,
     'a run of digits with no letter': long('1'),
     'many words before a number that are not keys of a number': long('game 1 '),
     'many words of three before a number': long('a b c 1 '),

@@ -114,10 +114,11 @@ export const SEASON_FOOTER = 'playcincin.com · Taste responsibly · Sip or spit
 const CARD_AWARDS = ['Champion', 'Sharpest Palate', 'Steady Palate'];
 
 /**
- * What heads the season card: the season's name and number (#15), as "Harvest Season · Season 3".
- * `season.number` counts the club's seasons from its first; with no number, the name alone.
+ * What heads the season card, and its results screen: the season's name and number (#15), as
+ * "Harvest Season · Season 3". `season.number` counts the club's seasons from its first; with no
+ * number, the name alone.
  */
-function seasonHeading(season) {
+export function seasonHeading(season) {
   const numbered = season.number ? `Season ${season.number}` : null;
   if (!season.name) return numbered || 'Season';
   // A name that already reads "Season <a number>" keeps it, and isn't given a second number

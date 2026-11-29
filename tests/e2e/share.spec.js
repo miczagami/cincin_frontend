@@ -182,6 +182,16 @@ test("the card of a season opened from its link is headed by the season's name a
   await expect.poll(cardTexts).toContain('Harvest · Season 2');
 });
 
+test('the results screen is headed by the season as its card is', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const { club } = await clubInItsSecondSeason(page);
+  await page.goto(`/clubs/${club.id}/season-end`);
+
+  await page.getByRole('button', { name: 'End Season' }).click();
+
+  await expect(page.getByText(`${club.name} · Harvest · Season 2`, { exact: true })).toBeVisible();
+});
+
 test("a season ended while the club's season history can't be read is headed by its name alone", async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
   const cardTexts = await recordCardTexts(page);

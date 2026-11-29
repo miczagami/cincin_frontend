@@ -691,95 +691,111 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
   assert.equal(scrubbed(scrubbed(lines)), scrubbed(lines));
 });
 
-test('scrubbing takes time in proportion to the text: a megabyte of text that defeats a pattern is read in under a second', () => {
-  const MB = 2 ** 20;
-  const long = (unit) => unit.repeat(Math.ceil(MB / unit.length));
-  // Each would make a pattern re-read the rest of the text from every position it could start at
-  const texts = {
-    'one long word': long('a'),
-    'an email address with no domain': long('a.'),
-    'JWT starts': long('-eyJa'),
-    'JWT starts in words of their own': long(' a-eyJa'),
-    'a JWT header of JWT starts': `${long('eyJa-')}.x`,
-    'an address whose domain never ends': `x@${long('a.')}`,
-    'a word shaped like dates': long('1990-01-01T'),
-    'unclosed quoted values': `token="${long('\\x')}`,
-    'a query string that never ends': `${long('?')}\nx`,
-    'a bare card number that never ends': `cardNumber=${long('4242 ')}`,
-    'digits in groups that never end': long('4242 '),
-    'many joined addresses': long('jane@x.com+'),
-    'joined addresses with no domain after the first': `jane@x.com${long('+a@')}`,
-    'account numbers with no value': long('account number '),
-    'accounts with no number': long('account '),
-    'words that could each start a key of two words': long('Mobile '),
-    'a long run of spaces between two words': `phone${' '.repeat(MB)}x`,
-    'a long run of line breaks after a key': `name${'\n'.repeat(MB)}x`,
-    'many words, each on a line of its own': long('name\n'),
-    'a long run of no-break spaces between two words': `phone${'\u00a0'.repeat(MB)}x`,
-    'many keys that are not sensitive': long('x: '),
-    'one long key of many words in camel case': `${long('aB')}=1`,
-    'one long key of many words that each hold PIN': `${long('aPin')}=1`,
-    'many keys whose words make a PIN': long('userPin=1 '),
-    'many mobile numbers that never end': `contactMobile=${long('+61 4 ')}`,
-    'many account numbers': long('acct_no=12 3456; '),
-    'a token of digits in groups that never ends': `otp=${long('1 ')}x`,
-    'many tokens of digits in groups': long('otp=1 2-3x '),
-    'many keys of two words that are no key of two words': long('Token refresh: '),
-    'a list that never closes': `names=${long('["a", ')}`,
-    'lists in lists that never close': `names=${long('[')}`,
-    'many lists, each cut off': long('names=[a '),
-    'many tokens of lists in lists': long('token=[[[a] '),
-    'an object that never closes': `address=${long('{"a":1, ')}`,
-    'objects in objects that never close': `token=${long('{')}`,
-    'a list of names that never ends': `names=${long('Jane Citizen, ')}`,
-    'many lists of names': long('names=a, b; '),
-    'quoted names that never end': `names=${long('"a", ')}`,
-    'quoted names, each followed by a long run of spaces': long(`names="a"${' '.repeat(1000)}`),
-    'a name of brackets that never close': `name=${long('a (')}`,
-    'many names, each with a bracket that never closes': long('name=a (b, '),
-    'a list of names of brackets that never close': `names=${long('(a, ')}`,
-    // Values to the end of the line, and the lines they go on to
-    'a value whose line never ends': `name=${long('Jane Citizen, ')}`,
-    'many lines, each a key and its value': long('name=Jane Citizen\n'),
-    'many keys with nothing after them': long('email:\n'),
-    'many keys with nothing after them but a line that goes on': long('email:\n  x\n'),
-    'a value that goes on to many indented lines': `names:\n${long('  - Jane Citizen\n')}`,
-    'a value that goes on to many lines, each ending with a comma': `names=${long('Jane,\n')}`,
-    'a value that goes on to many blank lines': `names=[${long('\n')}`,
-    'many keys, each with a blank line before its value': long('password:\n\nx\n'),
-    'a key with nothing after it but lines of spaces': `password:${long('\n \t')}`,
-    'many keys with nothing after them but lines of spaces': long('password:\n  \n'),
-    'a value that goes on past many lines of spaces': `names:\n  - a${long('\n  ')}\n  - b`,
-    'a value that goes on to many indented lines after it': `name=a${long('\n  b')}`,
-    'many values, each with an indented line after it': long('name=a\n  b\n'),
-    'many values, each ending with a comma and a long run of spaces': long(`names=a,${' '.repeat(1000)}\n`),
-    'many tokens in a link': `?${long('token=a&')}`,
-    'a token in a link that never ends': `token=${long('a')}&`,
-    'many tokens followed by no parameter of a link': long('token=a&b '),
-    // Keys with indexes and paths, and numbers after a key
-    'a key of many indexes': `names${long('[1]')}=a`,
-    'a key of many indexes in a dotted path': `names${long('.1')}=a`,
-    'a key of many brackets that never close': `name${long('[')}`,
-    'many words, each a bracket that never closes': `${long('a[')}=1`,
-    'an index that never closes': `name[${long('a')}`,
-    'a dotted path that never ends': `${long('a.')}=1`,
-    'a dotted path with no separator': long('a.'),
-    'a dotted path written from a dot': long('.a'),
-    'words each after an ellipsis': long('..a'),
-    'many indexes before a dot and no name': long('[0].'),
-    'a long run of digits before a dot and a name': `${long('1')}.a`,
-    'digits, each before a bracket that never closes': long('1['),
-    'an index of digits that never closes': `[${long('1')}`,
-    'many JSON paths with no separator': long('$.a '),
-    'a key of many indexes with no separator': `names${long('[1]')}`,
-    'a run of digits with no letter': long('1'),
-    'many words before a number that are not keys of a number': long('game 1 '),
-    'many words of three before a number': long('a b c 1 '),
+test('scrubbing takes time in proportion to the text: twice as much text that defeats a pattern takes less than three times as long', () => {
+  // Texts of about `size` characters. Each would make a pattern re-read the rest of the text from
+  // every position it could start at.
+  const textsOf = (size) => {
+    const long = (unit) => unit.repeat(Math.ceil(size / unit.length));
+    return {
+      'one long word': long('a'),
+      'an email address with no domain': long('a.'),
+      'JWT starts': long('-eyJa'),
+      'JWT starts in words of their own': long(' a-eyJa'),
+      'a JWT header of JWT starts': `${long('eyJa-')}.x`,
+      'an address whose domain never ends': `x@${long('a.')}`,
+      'a word shaped like dates': long('1990-01-01T'),
+      'unclosed quoted values': `token="${long('\\x')}`,
+      'a query string that never ends': `${long('?')}\nx`,
+      'a bare card number that never ends': `cardNumber=${long('4242 ')}`,
+      'digits in groups that never end': long('4242 '),
+      'many joined addresses': long('jane@x.com+'),
+      'joined addresses with no domain after the first': `jane@x.com${long('+a@')}`,
+      'account numbers with no value': long('account number '),
+      'accounts with no number': long('account '),
+      'words that could each start a key of two words': long('Mobile '),
+      'a long run of spaces between two words': `phone${long(' ')}x`,
+      'a long run of line breaks after a key': `name${long('\n')}x`,
+      'many words, each on a line of its own': long('name\n'),
+      'a long run of no-break spaces between two words': `phone${long('\u00a0')}x`,
+      'many keys that are not sensitive': long('x: '),
+      'one long key of many words in camel case': `${long('aB')}=1`,
+      'one long key of many words that each hold PIN': `${long('aPin')}=1`,
+      'many keys whose words make a PIN': long('userPin=1 '),
+      'many mobile numbers that never end': `contactMobile=${long('+61 4 ')}`,
+      'many account numbers': long('acct_no=12 3456; '),
+      'a token of digits in groups that never ends': `otp=${long('1 ')}x`,
+      'many tokens of digits in groups': long('otp=1 2-3x '),
+      'many keys of two words that are no key of two words': long('Token refresh: '),
+      'a list that never closes': `names=${long('["a", ')}`,
+      'lists in lists that never close': `names=${long('[')}`,
+      'many lists, each cut off': long('names=[a '),
+      'many tokens of lists in lists': long('token=[[[a] '),
+      'an object that never closes': `address=${long('{"a":1, ')}`,
+      'objects in objects that never close': `token=${long('{')}`,
+      'a list of names that never ends': `names=${long('Jane Citizen, ')}`,
+      'many lists of names': long('names=a, b; '),
+      'quoted names that never end': `names=${long('"a", ')}`,
+      'quoted names, each followed by a long run of spaces': long(`names="a"${' '.repeat(1000)}`),
+      'a name of brackets that never close': `name=${long('a (')}`,
+      'many names, each with a bracket that never closes': long('name=a (b, '),
+      'a list of names of brackets that never close': `names=${long('(a, ')}`,
+      // Values to the end of the line, and the lines they go on to
+      'a value whose line never ends': `name=${long('Jane Citizen, ')}`,
+      'many lines, each a key and its value': long('name=Jane Citizen\n'),
+      'many keys with nothing after them': long('email:\n'),
+      'many keys with nothing after them but a line that goes on': long('email:\n  x\n'),
+      'a value that goes on to many indented lines': `names:\n${long('  - Jane Citizen\n')}`,
+      'a value that goes on to many lines, each ending with a comma': `names=${long('Jane,\n')}`,
+      'a value that goes on to many blank lines': `names=[${long('\n')}`,
+      'many keys, each with a blank line before its value': long('password:\n\nx\n'),
+      'a key with nothing after it but lines of spaces': `password:${long('\n \t')}`,
+      'many keys with nothing after them but lines of spaces': long('password:\n  \n'),
+      'a value that goes on past many lines of spaces': `names:\n  - a${long('\n  ')}\n  - b`,
+      'a value that goes on to many indented lines after it': `name=a${long('\n  b')}`,
+      'many values, each with an indented line after it': long('name=a\n  b\n'),
+      'many values, each ending with a comma and a long run of spaces': long(`names=a,${' '.repeat(1000)}\n`),
+      'many tokens in a link': `?${long('token=a&')}`,
+      'a token in a link that never ends': `token=${long('a')}&`,
+      'many tokens followed by no parameter of a link': long('token=a&b '),
+      // Keys with indexes and paths, and numbers after a key
+      'a key of many indexes': `names${long('[1]')}=a`,
+      'a key of many indexes in a dotted path': `names${long('.1')}=a`,
+      'a key of many brackets that never close': `name${long('[')}`,
+      'many words, each a bracket that never closes': `${long('a[')}=1`,
+      'an index that never closes': `name[${long('a')}`,
+      'a dotted path that never ends': `${long('a.')}=1`,
+      'a dotted path with no separator': long('a.'),
+      'a dotted path written from a dot': long('.a'),
+      'words each after an ellipsis': long('..a'),
+      'many indexes before a dot and no name': long('[0].'),
+      'a long run of digits before a dot and a name': `${long('1')}.a`,
+      'digits, each before a bracket that never closes': long('1['),
+      'an index of digits that never closes': `[${long('1')}`,
+      'many JSON paths with no separator': long('$.a '),
+      'a key of many indexes with no separator': `names${long('[1]')}`,
+      'a run of digits with no letter': long('1'),
+      'many words before a number that are not keys of a number': long('game 1 '),
+      'many words of three before a number': long('a b c 1 '),
+    };
   };
-  for (const [name, text] of Object.entries(texts)) {
+  const secondsToScrub = (text) => {
     const started = performance.now();
     scrubEvent({ message: text, request: { url: text } });
-    const seconds = (performance.now() - started) / 1000;
-    assert.ok(seconds < 1, `${name}: ${seconds.toFixed(1)}s`);
+    return (performance.now() - started) / 1000;
+  };
+  const KB = 2 ** 10;
+  const once = textsOf(256 * KB);
+  const twice = textsOf(512 * KB);
+  for (const name of Object.keys(once)) {
+    // The least of three tries of each, taken in turn, so a busy machine or a garbage collection
+    // slows a try without failing the test
+    let [one, two] = [Infinity, Infinity];
+    for (let i = 0; i < 3; i += 1) {
+      one = Math.min(one, secondsToScrub(once[name]));
+      assert.ok(one < 5, `${name}: ${one.toFixed(2)}s`);
+      two = Math.min(two, secondsToScrub(twice[name]));
+    }
+    // Time in proportion to the text takes twice as long; time in proportion to its square, four times
+    assert.ok(two < 3 * one + 0.1 && two < 5, `${name}: ${one.toFixed(3)}s, then ${two.toFixed(3)}s for twice the text`);
   }
 });

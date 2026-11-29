@@ -14,7 +14,7 @@
 
 import axios from 'axios';
 import { API_BASE_URL } from './apiBaseUrl';
-import { clearPlayerCaches } from './workerCaches';
+import { clearPlayerCaches, releasePlayerCaches } from './workerCaches';
 import { rejectAfter } from '../utils/waitAtMost';
 
 // How long a call to the API waits for an answer, and for a renewal of the session it needs
@@ -153,9 +153,13 @@ export function clearAuth() {
   sessionStorage.removeItem('cin_refresh_token');
 }
 
-/** Ends the session on this device: the player's tokens, then the worker's cached API responses (see clearPlayerCaches). */
+/**
+ * Ends the session on this device: the player's tokens, then the worker's cached API responses
+ * (see clearPlayerCaches). This tab no longer keeps those caches in use (releasePlayerCaches).
+ */
 export async function endSessionOnDevice() {
   clearAuth();
+  releasePlayerCaches();
   try { await clearPlayerCaches(); } catch {}
 }
 

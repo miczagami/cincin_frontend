@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { auth as authApi, ageVerify as ageApi, setAuth, endSessionOnDevice, getToken, API_TIMEOUT_MS } from '../services/api';
-import { clearPlayerCaches, clearLeftPlayerCaches, holdPlayerCaches, releasePlayerCaches } from '../services/workerCaches';
+import { clearPlayerCaches, clearLeftPlayerCaches, holdPlayerCaches } from '../services/workerCaches';
 import { waitAtMost } from '../utils/waitAtMost';
 
 /**
@@ -37,7 +37,6 @@ const useAuthStore = create((set, get) => ({
       set({ user, token, isAuthenticated: true, ageVerified: user.ageVerified || false, isLoading: false });
     } catch {
       // Signed out on this device, so the player's cached API responses go with the tokens
-      releasePlayerCaches();
       await endSessionOnDevice();
       set({ isLoading: false, isAuthenticated: false, token: null, user: null });
     }
@@ -124,7 +123,6 @@ const useAuthStore = create((set, get) => ({
     try {
       await waitAtMost(authApi.logout(), API_TIMEOUT_MS);
     } catch {}
-    releasePlayerCaches();
     await endSessionOnDevice();
     set({ user: null, token: null, isAuthenticated: false, ageVerified: false, ageVerifyStatus: null });
   },

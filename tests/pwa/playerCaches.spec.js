@@ -5,7 +5,7 @@
  * Runs against the pwa project's production build, which calls the app's own /api.
  */
 import { test as base, expect } from '@playwright/test';
-import { fillLogin, api, BOTTLE_ID, toast } from '../e2e/helpers';
+import { api, fillLogin, BOTTLE_ID, toast } from '../e2e/helpers';
 import { test, controllingWorker, cached, fetchAndCache, servedOffline } from './helpers';
 
 /** Log out from Settings, as a player does, and wait for the signed-out screen. */

@@ -160,7 +160,8 @@ export default function GamePlayPage() {
     <Card className="mb-4 border-cin-orange/30 text-center" role="status">
       <p className="text-cin-cream text-sm">{endFailed.message}</p>
       {endFailed.canEnd && (
-        <Button variant="primary" className="w-full mt-3 !bg-cin-red" onClick={() => setConfirmEndGame(true)}>End Game</Button>
+        // Outline, not primary: on the guessing screen Submit Guess stays the one main action
+        <Button variant="outline" className="w-full mt-3 !text-cin-red" onClick={() => setConfirmEndGame(true)}>End Game</Button>
       )}
     </Card>
   ) : null;

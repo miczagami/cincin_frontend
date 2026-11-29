@@ -15,6 +15,27 @@ export function api(page, method, apiPath, body) {
   })).json(), { method, apiPath, body });
 }
 
+/** The toasts on the page that carry `message`. */
+export const toast = (page, message) => page.getByRole('alert').filter({ hasText: message });
+
+/** Open Profile, and return its link to Settings (whose calls go out as it opens). */
+export async function openProfile(page) {
+  await page.goto('/profile');
+  const settings = page.getByText('Settings', { exact: true });
+  await expect(settings).toBeVisible();
+  return settings;
+}
+
+/** The access token stops working, as one does when it expires. */
+export async function expireAccessToken(page) {
+  await page.evaluate(() => sessionStorage.setItem('cin_access_token', 'expired'));
+}
+
+/** The access and refresh tokens the device holds: [null, null] once the session has ended on it. */
+export function deviceTokens(page) {
+  return page.evaluate(() => [sessionStorage.getItem('cin_access_token'), sessionStorage.getItem('cin_refresh_token')]);
+}
+
 /** Fill in and submit the login form the page is showing. */
 export async function fillLogin(page, email) {
   await page.locator('input[type="email"]').fill(email);
@@ -46,17 +67,13 @@ export async function pickBottle(page) {
  * Without SendGrid the backend logs account emails as
  * "[Email Mock] → user <userId> | <subject> | <url>", naming the user by ID, never by address.
  * Point BACKEND_LOG at its output to test emailed links.
- *
- * Until the backend change that logs IDs (miczagami/cincin_backend#6) is on both repos' main
- * branches, CI can pair this suite with a backend that still logs "[Email Mock] → <email> | …",
- * so that form is matched too. Drop it once both have merged.
  */
-export async function emailedLink({ userId, email }, path) {
+export async function emailedLink(userId, path) {
   const log = process.env.BACKEND_LOG;
-  const logPrefixes = [`[Email Mock] → user ${userId} `, `[Email Mock] → ${email} `];
+  const logPrefix = `[Email Mock] → user ${userId} `;
   for (let i = 0; i < 40; i++) {
     const line = fs.readFileSync(log, 'utf8').split('\n').reverse()
-      .find((l) => logPrefixes.some((prefix) => l.includes(prefix)) && l.includes(path));
+      .find((l) => l.includes(logPrefix) && l.includes(path));
     if (line) {
       const url = new URL(line.split(' | ').pop().trim());
       return url.pathname + url.search;

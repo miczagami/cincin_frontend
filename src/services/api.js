@@ -14,17 +14,26 @@
 
 import axios from 'axios';
 import { API_BASE_URL } from './apiBaseUrl';
+import { clearPlayerCaches, releasePlayerCaches } from './workerCaches';
+
+// How long a call to the API waits for an answer, and for a renewal of the session it needs
+export const API_TIMEOUT_MS = 15000;
+// How long the renewal itself may take: longer than any call waits for it, since a renewal the
+// server has made replaces the refresh token this device holds, and losing it ends the session.
+// Still bounded, so one that never answers can't hold up every later one.
+const RENEWAL_TIMEOUT_MS = 60000;
 
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 15000,
+  timeout: API_TIMEOUT_MS,
   headers: { 'Content-Type': 'application/json' },
 });
 
 // ─── Request interceptor: attach JWT ───
 api.interceptors.request.use((config) => {
   const token = sessionStorage.getItem('cin_access_token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  // A call made again after a renewal keeps the token that renewal gave it, whoever is signed in now
+  if (token && !config._retry) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
@@ -33,25 +42,66 @@ api.interceptors.request.use((config) => {
 // one is reused), so concurrent 401s must share one refresh call.
 let refreshInFlight = null;
 
+// The session can't be renewed: there's no refresh token, or the server turned it away. A refresh
+// that fails on its way (no connection, a 502 mid-deploy) throws its own error instead.
+class SessionRefused extends Error {
+  constructor(message, refreshToken) {
+    super(message);
+    this.refreshToken = refreshToken;
+  }
+
+  /** Whether the refused session is still the one on this device (not ended, nor another player's since). */
+  get onDevice() { return sessionStorage.getItem('cin_refresh_token') === this.refreshToken; }
+}
+
 function refreshSession() {
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
       const refreshToken = sessionStorage.getItem('cin_refresh_token');
-      if (!refreshToken) throw new Error('No refresh token');
+      if (!refreshToken) throw new SessionRefused('No refresh token', refreshToken);
       const { data } = await axios.post(
         `${API_BASE_URL}/auth/refresh`,
-        { refreshToken }
-      );
-      sessionStorage.setItem('cin_access_token', data.accessToken);
-      sessionStorage.setItem('cin_refresh_token', data.refreshToken);
-      return data.accessToken;
+        { refreshToken },
+        { timeout: RENEWAL_TIMEOUT_MS }
+      ).catch((err) => {
+        throw err.response?.status === 401 ? new SessionRefused(err.message, refreshToken) : err;
+      });
+      // Unless the session has ended on this device meanwhile (a Log Out that stopped waiting):
+      // it mustn't come back
+      const onDevice = sessionStorage.getItem('cin_refresh_token') === refreshToken;
+      if (onDevice) {
+        sessionStorage.setItem('cin_access_token', data.accessToken);
+        sessionStorage.setItem('cin_refresh_token', data.refreshToken);
+      }
+      return { accessToken: data.accessToken, onDevice };
     })().finally(() => { refreshInFlight = null; });
   }
   return refreshInFlight;
 }
 
+// The server won't renew the session: it ends as a logout does (authStore.logout), taking the
+// player's tokens and the worker's cached API responses with it, then goes to sign-in. Calls
+// that shared the failed refresh share this too, so the app goes to sign-in once.
+let sessionEnding = null;
+
+function endExpiredSession() {
+  if (!sessionEnding) {
+    sessionEnding = (async () => {
+      await endSessionOnDevice();
+      window.location.href = '/auth';
+      // Going Back before /auth has loaded cuts that load off, and nothing here works signed out
+      window.addEventListener('popstate', () => { window.location.href = '/auth'; });
+    })();
+  }
+  return sessionEnding;
+}
+
 // 401s from these mean bad credentials, not an expired session
 const CREDENTIAL_ENDPOINTS = /^\/auth\/(login|signup|social|refresh|change-password|password-reset|verify-email)/;
+
+// Logout ends the session on this device itself (authStore.logout): when its session can't be
+// renewed, that is all it needs to hear, so the app stays on the page and logout finishes
+const LOGOUT = /^\/auth\/logout/;
 
 api.interceptors.response.use(
   (res) => res.data,
@@ -60,13 +110,25 @@ api.interceptors.response.use(
     if (err.response?.status === 401 && !original._retry && !CREDENTIAL_ENDPOINTS.test(original.url || '')) {
       original._retry = true;
       try {
-        const accessToken = await refreshSession();
+        // A call waits the usual time for the renewal. The logout waits for it to the end, so that
+        // it can still end the renewed session on the server (Log Out itself doesn't wait for it)
+        const { accessToken, onDevice } = await (LOGOUT.test(original.url || '') ? refreshSession() : Promise.race([
+          refreshSession(),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('Session renewal is taking too long')), API_TIMEOUT_MS)),
+        ]));
+        // The session ended on this device while the call waited: it isn't made again, except for
+        // the logout, which ends the renewed session on the server
+        if (!onDevice && !LOGOUT.test(original.url || '')) return Promise.reject(err);
         original.headers.Authorization = `Bearer ${accessToken}`;
         return api(original);
-      } catch {
-        sessionStorage.removeItem('cin_access_token');
-        sessionStorage.removeItem('cin_refresh_token');
-        window.location.href = '/auth';
+      } catch (refreshErr) {
+        if (refreshErr instanceof SessionRefused && refreshErr.onDevice && !LOGOUT.test(original.url || '')) {
+          await endExpiredSession();
+          // The browser is loading /auth afresh: the call stays pending until the page goes, so no
+          // caller reacts in-page (an in-app route to /auth would cancel the load, and with it the
+          // wipe of everything this page still holds of the player)
+          return new Promise(() => {});
+        }
         return Promise.reject(err);
       }
     }
@@ -83,6 +145,16 @@ export function setAuth({ accessToken, refreshToken }) {
 export function clearAuth() {
   sessionStorage.removeItem('cin_access_token');
   sessionStorage.removeItem('cin_refresh_token');
+}
+
+/**
+ * Ends the session on this device: the player's tokens, then the worker's cached API responses
+ * (see clearPlayerCaches). This tab no longer keeps those caches in use (releasePlayerCaches).
+ */
+export async function endSessionOnDevice() {
+  clearAuth();
+  releasePlayerCaches();
+  try { await clearPlayerCaches(); } catch {}
 }
 
 export function getToken() {

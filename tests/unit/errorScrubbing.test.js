@@ -135,6 +135,22 @@ for (const [shape, text, expected] of [
   ['a sort code', 'Payout failed: Sort code: 20 00 00; retrying', 'Payout failed: Sort code: [Filtered]; retrying'],
   ['a routing number', 'Payout failed: Routing number = 011 000 015; retrying', 'Payout failed: Routing number = [Filtered]; retrying'],
   ['an account number with two spaces between its words', 'Payout failed: account  number: 12 3456 7890; retrying', 'Payout failed: account  number: [Filtered]; retrying'],
+  // Any two words that make a key when joined, and end with a word keys end with
+  ['a phone no', 'SMS failed: Phone no: +61 412 345 678; retrying', 'SMS failed: Phone no: [Filtered]; retrying'],
+  ['a telephone number', 'SMS failed: Telephone number: +61 412 345 678; retrying', 'SMS failed: Telephone number: [Filtered]; retrying'],
+  ['a secret key', 'Upload failed: Secret key: s3cr3t k3y; retrying', 'Upload failed: Secret key: [Filtered]; retrying'],
+  ['a pass code', 'Login failed: Pass code: 12 34; retrying', 'Login failed: Pass code: [Filtered]; retrying'],
+  ['a pass word', 'Login failed: Pass word: hunter2 hunter3; retrying', 'Login failed: Pass word: [Filtered]; retrying'],
+  ['a card no', 'Stripe 402: Card no: 4242 4242 4242 4242; retrying', 'Stripe 402: Card no: [Filtered]; retrying'],
+  ['a CVC code', 'Stripe 402: CVC code: 123; retrying', 'Stripe 402: CVC code: [Filtered]; retrying'],
+  ['a BSB number', 'Payout failed: BSB number: 062 914; retrying', 'Payout failed: BSB number: [Filtered]; retrying'],
+  ['given names', 'Sign-up failed: Given names: Jane Mary; retrying', 'Sign-up failed: Given names: [Filtered]; retrying'],
+  ['a session ID, one word as a token is', 'Join failed: Session id: cs_123 and more', 'Join failed: Session id: [Filtered] and more'],
+  ['an expiry date', 'Stripe 402: Expiry date: 12 30; retrying', 'Stripe 402: Expiry date: [Filtered]; retrying'],
+  ['a birth day', 'Sign-up failed: Birth day: 12 April; retrying', 'Sign-up failed: Birth day: [Filtered]; retrying'],
+  ['a card nr', 'Stripe 402: Card nr: 4242 4242; retrying', 'Stripe 402: Card nr: [Filtered]; retrying'],
+  ['a PIN num', 'Declined: PIN num: 12 34; retrying', 'Declined: PIN num: [Filtered]; retrying'],
+  ['a phone no in capitals', 'SMS failed: PHONE NO: +61 412 345 678; retrying', 'SMS failed: PHONE NO: [Filtered]; retrying'],
 ]) {
   test(`${shape} under a key written as two words is filtered`, () => {
     assert.equal(scrubbed(text), expected);

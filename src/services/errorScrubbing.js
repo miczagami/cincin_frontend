@@ -13,8 +13,8 @@
 const FILTERED = '[Filtered]';
 
 // Keys whose values are personal or secret, compared lower-case with -, _ and spaces removed. A
-// key of two words is written with its space, as it is in text ("card number"): the space is taken
-// out to compare it, and keys written as two words apart are read by it (TWO_WORD_KEYS).
+// key of two words is written with its space, as it is in text ("card number"), and compared
+// without it.
 // Personal data, payment details and passwords: written bare in text, their values can hold spaces.
 const PERSONAL_KEYS = [
   '^name$', 'firstname', 'lastname', 'fullname', 'displayname', 'givenname', 'familyname', 'surname', 'nickname', 'username',
@@ -132,32 +132,22 @@ const SPACED_VALUE = new RegExp(`${QUOTED}|${OBJECT}|[^&,;})\\n]+`, 'y');
 const MARKER = /(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban)\]/iy;
 const quotedAs = (value, replacement) => (/^["']/.test(value) ? `${value[0]}${replacement}${value[0]}` : replacement);
 
-// Keys of two words, as a key written in text as two words apart is read when its words end with
-// one ("Phone number: ..."): any other two words are read as the last word alone, so neither
-// "Session expired: ..." nor "card game: ..." is a key. They are the keys above written with a
-// space, and the families' keys of two words.
-const TWO_WORD_KEYS = [
-  ...[...SPACED_VALUE_KEYS, ...TOKEN_KEYS].filter((key) => key.includes(' ')).map((key) => key.replace(/[\^$]/g, '')),
-  ...FAMILIES.flatMap(({ forms }) => forms.filter((form) => form.length === 2).map((form) => form.join(' '))),
-].map((form) => ({ words: form.split(' '), kind: classifyKey(form) }));
-// The words keys of two words end with: two words whose last ends with none of them are no key of
-// two words, as most aren't, so are told quickly
-const TWO_WORD_KEY_END = new RegExp(`(?:${[...new Set(TWO_WORD_KEYS.map(({ words }) => words[1]))].join('|')})$`);
-const NOT_SENSITIVE = { sensitive: false, spaced: false };
+// The words a key written as two words apart can end with ("Phone no:", "Secret key:"). Two words
+// whose last is one of them are read as the two joined and as the first word alone, as well as the
+// last word alone; any other two words are read as the last word alone, so neither
+// "Session expired: ..." nor "card game: ..." is a key. (A name is a key alone, so needs no place.)
+const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'names', 'word', 'date', 'day', 'id']);
 
 /**
- * How a key written in text is read: as its one word, or, written as two words, as the two joined
- * when they end with a key of two words, and as the last word alone. Either reading with a spaced
- * value makes the value spaced, so "session name=Jane Citizen" loses the surname as
- * "name=Jane Citizen" does.
+ * How a key written in text is read: as its one word, or, written as two words, as each of the
+ * readings KEY_ENDINGS allows. It is sensitive when any reading is, and its value spaced when any
+ * reading's is, so "session name=Jane Citizen" loses the surname as "name=Jane Citizen" does.
  */
 function classifyWrittenKey(first, second) {
   if (second === undefined) return classifyKey(first);
-  const last = classifyKey(second);
-  if (!TWO_WORD_KEY_END.test(normaliseKey(second))) return last;
-  const words = keyWords(`${first.slice(-KEY_END)} ${second.slice(-KEY_END)}`);
-  const joined = TWO_WORD_KEYS.find((key) => endsWith(words, key.words))?.kind ?? NOT_SENSITIVE;
-  return { sensitive: joined.sensitive || last.sensitive, spaced: joined.spaced || last.spaced };
+  const readings = [classifyKey(second)];
+  if (KEY_ENDINGS.has(second.toLowerCase())) readings.push(classifyKey(`${first} ${second}`), classifyKey(first));
+  return { sensitive: readings.some((kind) => kind.sensitive), spaced: readings.some((kind) => kind.spaced) };
 }
 
 /** `text` with the value of each sensitive key filtered. */

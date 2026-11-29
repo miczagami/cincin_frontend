@@ -126,6 +126,8 @@ for (const [shape, text, expected] of [
   ['a phone number', 'SMS failed: Phone number: +61 412 345 678; retrying', 'SMS failed: Phone number: [Filtered]; retrying'],
   ['a cell number', 'SMS failed: cell number: +61 412 345 678; retrying', 'SMS failed: cell number: [Filtered]; retrying'],
   ['a tel no', 'SMS failed: Tel no: +61 412 345 678; retrying', 'SMS failed: Tel no: [Filtered]; retrying'],
+  ['a cell no', 'SMS failed: Cell no: +61 412 345 678; retrying', 'SMS failed: Cell no: [Filtered]; retrying'],
+  ['a tel number', 'SMS failed: tel number: +61 412 345 678; retrying', 'SMS failed: tel number: [Filtered]; retrying'],
   ['a card number', 'Stripe 402: Card number: 4242 4242 4242 4242; retrying', 'Stripe 402: Card number: [Filtered]; retrying'],
   ['a birth date', 'Sign-up failed: Birth date: 12 April 1990; retrying', 'Sign-up failed: Birth date: [Filtered]; retrying'],
   ['an API key, one word as a token is', 'Upload failed: API key: k3y and more', 'Upload failed: API key: [Filtered] and more'],
@@ -176,6 +178,7 @@ for (const [key, value] of [
   ['player_name', 'Jane Citizen'],
   ['guestname', 'Jane Citizen'],
   ['guestPlayerNames', 'Jane Citizen'],
+  ['guestNames', 'Jane Citizen'],
   ['guestplayernames', 'Jane Citizen'],
 ]) {
   test(`a value under ${key} is filtered, in text and under an object key`, () => {

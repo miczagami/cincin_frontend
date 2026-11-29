@@ -35,6 +35,27 @@ test('logging out from Settings says so on the sign-in screen', async ({ browser
   await expect(toast(page, 'Logged out.')).toHaveCount(1);
 });
 
+test('logging out once the access token has expired still ends the session on the server', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await page.goto('/settings');
+  // The access token expires just as the player logs out: the first logout gets the server's
+  // answer to an expired token. Kept: the refresh token the device holds as each logout goes.
+  let refreshToken;
+  let logouts = 0;
+  await page.route('**/api/auth/logout', async (route) => {
+    refreshToken = await page.evaluate(() => sessionStorage.getItem('cin_refresh_token'));
+    logouts += 1;
+    if (logouts === 1) await route.fulfill({ status: 401, json: { error: 'Token expired' } });
+    else await route.continue();
+  });
+
+  await page.getByRole('button', { name: 'Log Out' }).click();
+
+  await expect(toast(page, 'Logged out.')).toHaveCount(1);
+  const renewed = await page.request.post('/api/auth/refresh', { data: { refreshToken } });
+  expect(renewed.status()).toBe(401);
+});
+
 test('while the server is logging the player out, Log Out shows it is working and takes no second tap', async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
   await page.goto('/settings');

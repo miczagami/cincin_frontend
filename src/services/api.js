@@ -72,8 +72,12 @@ function endExpiredSession() {
   return sessionEnding;
 }
 
-// 401s from these mean bad credentials, not an expired session; from logout, a session already over
-const CREDENTIAL_ENDPOINTS = /^\/auth\/(login|signup|social|refresh|logout|change-password|password-reset|verify-email)/;
+// 401s from these mean bad credentials, not an expired session
+const CREDENTIAL_ENDPOINTS = /^\/auth\/(login|signup|social|refresh|change-password|password-reset|verify-email)/;
+
+// Logout ends the session on this device itself (authStore.logout): when its session can't be
+// renewed, that is all it needs to hear, so the app stays on the page and logout finishes
+const LOGOUT = /^\/auth\/logout/;
 
 api.interceptors.response.use(
   (res) => res.data,
@@ -86,7 +90,7 @@ api.interceptors.response.use(
         original.headers.Authorization = `Bearer ${accessToken}`;
         return api(original);
       } catch (refreshErr) {
-        if (refreshErr instanceof SessionRefused) {
+        if (refreshErr instanceof SessionRefused && !LOGOUT.test(original.url || '')) {
           await endExpiredSession();
           // The browser is loading /auth afresh: the call stays pending until the page goes, so no
           // caller reacts in-page (an in-app route to /auth would cancel the load, and with it the

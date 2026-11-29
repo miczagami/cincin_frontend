@@ -47,6 +47,15 @@ async function showsWholeLabel(page, imageBase64) {
   return near(centre, [200, 160, 60]) && near(side, [110, 30, 40]);
 }
 
+/** What reached POST /scan/label: its type, pixel size, whether it carries EXIF, and whether it shows the whole label. */
+async function describeUpload(page, upload) {
+  return {
+    mimeType: upload.mimeType,
+    ...inspectJpeg(Buffer.from(upload.imageBase64, 'base64')),
+    showsWholeLabel: await showsWholeLabel(page, upload.imageBase64),
+  };
+}
+
 /** Scan the fixture through the scan store and return what reached POST /scan/label. */
 async function scanFixture(page, fixture) {
   let upload;
@@ -64,19 +73,19 @@ async function scanFixture(page, fixture) {
   }, imageBase64);
   expect(result.success).toBe(true);
 
-  return { mimeType: upload.mimeType, ...inspectJpeg(Buffer.from(upload.imageBase64, 'base64')), looksScaled: await showsWholeLabel(page, upload.imageBase64) };
+  return describeUpload(page, upload);
 }
 
 test('a large photo is uploaded as a JPEG at most 1568 px on its long edge, without its EXIF data', async ({ page }) => {
-  expect(await scanFixture(page, 'label-with-gps.jpg')).toEqual({ mimeType: 'image/jpeg', width: 1176, height: 1568, hasExif: false, looksScaled: true });
+  expect(await scanFixture(page, 'label-with-gps.jpg')).toEqual({ mimeType: 'image/jpeg', width: 1176, height: 1568, hasExif: false, showsWholeLabel: true });
 });
 
 test('a small photo is uploaded at its own size, without its EXIF data', async ({ page }) => {
-  expect(await scanFixture(page, 'small-label-with-gps.jpg')).toEqual({ mimeType: 'image/jpeg', width: 600, height: 800, hasExif: false, looksScaled: true });
+  expect(await scanFixture(page, 'small-label-with-gps.jpg')).toEqual({ mimeType: 'image/jpeg', width: 600, height: 800, hasExif: false, showsWholeLabel: true });
 });
 
 test('a photo stored sideways is uploaded upright', async ({ page }) => {
-  expect(await scanFixture(page, 'sideways-label-with-gps.jpg')).toEqual({ mimeType: 'image/jpeg', width: 600, height: 800, hasExif: false, looksScaled: true });
+  expect(await scanFixture(page, 'sideways-label-with-gps.jpg')).toEqual({ mimeType: 'image/jpeg', width: 600, height: 800, hasExif: false, showsWholeLabel: true });
 });
 
 test('a label photographed with the camera is uploaded resized and without EXIF data, then confirmed', async ({ browser }) => {
@@ -109,6 +118,5 @@ test('a label photographed with the camera is uploaded resized and without EXIF 
 
   await expect(page).toHaveURL(/\/scan\/confirm/);
   await expect(page.getByText(BOTTLE).first()).toBeVisible();
-  expect({ mimeType: upload.mimeType, ...inspectJpeg(Buffer.from(upload.imageBase64, 'base64')), looksScaled: await showsWholeLabel(page, upload.imageBase64) })
-    .toEqual({ mimeType: 'image/jpeg', width: 1568, height: 882, hasExif: false, looksScaled: true });
+  expect(await describeUpload(page, upload)).toEqual({ mimeType: 'image/jpeg', width: 1568, height: 882, hasExif: false, showsWholeLabel: true });
 });

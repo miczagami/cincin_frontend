@@ -3,10 +3,10 @@
  * The one card renderer for Palate Wrapped and the season-end card (#44).
  */
 import { drawLogo } from '../components/brand/Logo';
-import { colors, alpha, fonts } from '../theme/brand';
+import { colors, alpha } from '../theme/brand';
 import { CARD_WIDTH, CARD_HEIGHT, layoutCard } from './shareCards';
 import { HIGHLIGHT_TONES } from './highlightTones';
-import { paintText } from './cardPaint';
+import { paintText, paintPill } from './cardPaint';
 
 const TONES = {
   cream: colors.cream,
@@ -38,22 +38,9 @@ function paint(ctx, op) {
     case 'logo':
       drawLogo(ctx, { cx: op.cx, top: op.top, width: op.width });
       break;
-    case 'pill': {
-      ctx.font = `600 ${op.size}px ${fonts.family}`;
-      const width = ctx.measureText(op.text).width + 56;
-      const height = op.size * 2;
-      ctx.beginPath();
-      ctx.roundRect(op.x - width / 2, op.y - op.size * 1.35, width, height, height / 2);
-      ctx.fillStyle = alpha(colors.gold, 0.12);
-      ctx.fill();
-      ctx.strokeStyle = alpha(colors.gold, 0.35);
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = colors.gold;
-      ctx.textAlign = 'center';
-      ctx.fillText(op.text, op.x, op.y);
+    case 'pill':
+      paintPill(ctx, op);
       break;
-    }
     case 'text':
       paintText(ctx, op, TONES[op.tone] || colors.cream);
       break;

@@ -4,13 +4,15 @@
  * the link goes, with the text as its caption, through the share sheet or, without one, the
  * clipboard.
  *
+ * With no `blob` (a card that could not be drawn), the link goes as it would without file sharing.
+ *
  * Resolves to how it went: 'image', 'link', 'copied', or 'cancelled' when the person closed the
  * share sheet. Other failures reject.
  */
 export async function shareImage({ blob, fileName, title, text, link }, nav = navigator) {
-  const file = new File([blob], fileName, { type: 'image/png' });
+  const file = blob && new File([blob], fileName, { type: 'image/png' });
   try {
-    if (nav.share && nav.canShare?.({ files: [file] })) {
+    if (file && nav.share && nav.canShare?.({ files: [file] })) {
       await nav.share({ title, text: `${text} ${link}`, files: [file] });
       return 'image';
     }

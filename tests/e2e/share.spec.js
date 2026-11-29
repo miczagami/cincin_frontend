@@ -98,3 +98,38 @@ test('season results share a playcincin.com link', async ({ browser }) => {
   await shareResults.click();
   await expect.poll(shared).toEqual([expect.objectContaining({ url: APP_LINK, files: 0 })]);
 });
+
+test("a Wrapped card the browser can't draw is reported, and Share still sends the text and link", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  // A canvas that can't be read back as a PNG, as when toBlob fails
+  await page.addInitScript(() => { HTMLCanvasElement.prototype.toBlob = function toBlob(done) { setTimeout(() => done(null)); }; });
+  const reported = [];
+  page.on('console', (message) => { if (message.text().startsWith('[reportError]')) reported.push(message.text()); });
+  await playGame(page);
+  await page.goto('/palate/wrapped');
+  const share = page.getByRole('button', { name: 'Share as Image' });
+  await expect(share).toBeEnabled();
+
+  const shared = await recordShares(page, { files: true });
+  await share.click();
+
+  await expect.poll(shared).toEqual([expect.objectContaining({ url: APP_LINK, files: 0 })]);
+  expect(sharedWords((await shared())[0])).toMatch(/% accuracy/);
+  expect(reported).toEqual([expect.stringContaining('The card could not be drawn')]);
+});
+
+test('on a browser without roundRect (Safari before 16), the season card is still drawn and shared as an image', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await page.addInitScript(() => { delete CanvasRenderingContext2D.prototype.roundRect; });
+  const club = await api(page, 'POST', '/clubs', { name: `Old Safari Club ${Date.now()}`, seasonType: 'ROLLING' });
+  await api(page, 'POST', `/clubs/${club.id}/seasons/${club.seasons[0].id}/end`);
+  await page.goto(`/clubs/${club.id}/season-end/${club.seasons[0].id}`);
+  const shareResults = page.getByRole('button', { name: 'Share Results as Image' });
+  await expect(shareResults).toBeEnabled();
+
+  const shared = await recordShares(page, { files: true });
+  await shareResults.click();
+
+  await expect.poll(shared).toHaveLength(1);
+  expect((await shared())[0].image).toEqual(STORY_PNG);
+});

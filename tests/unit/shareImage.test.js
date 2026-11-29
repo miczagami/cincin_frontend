@@ -63,3 +63,9 @@ test('a share that fails for another reason says so', async () => {
   nav.share = async () => { throw Object.assign(new Error('The file could not be read'), { name: 'DataError' }); };
   await assert.rejects(shareImage(CARD, nav), { name: 'DataError' });
 });
+
+test('a card that could not be drawn shares the link only, with the text as its caption', async () => {
+  const { nav, shared } = browser({ canShareFiles: true });
+  assert.equal(await shareImage({ ...CARD, blob: null }, nav), 'link');
+  assert.deepEqual(shared, [{ title: 'Club Results', text: 'Sam is Champion!', url: LINK }]);
+});

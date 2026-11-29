@@ -30,9 +30,10 @@ const SENSITIVE_KEY = new RegExp([...SPACED_VALUE_KEYS, ...TOKEN_KEYS].join('|')
 // "spin", a "pinot"). A key is in a family when its last words are one of the family's forms
 // ("userPin" ends in "pin", "pin_no" is "pin no"), or when, run together in lower case, it is a
 // form or one of the family's other spellings ("pinnumber", "userpin").
-const wordFamilies = (families) => families.map(({ forms, spellings = [] }) => {
+const wordFamilies = ({ spaced }, families) => families.map(({ forms, spellings = [] }) => {
   const words = forms.map((form) => form.split(' '));
   return {
+    spaced,
     forms: words,
     spellings: new Set([...forms.map((form) => form.replace(/ /g, '')), ...spellings]),
     // The forms' first words, one of which each form and spelling holds: a key with none is no key
@@ -40,15 +41,18 @@ const wordFamilies = (families) => families.map(({ forms, spellings = [] }) => {
     mentioned: new RegExp([...new Set(words.map(([first]) => first))].join('|')),
   };
 });
-// Their values can hold spaces
-const SPACED_VALUE_FAMILIES = wordFamilies([
-  { forms: ['pin', 'pin code', 'pin no', 'pin number'], spellings: ['userpin'] },
-  { forms: ['mobile', 'mobile no', 'mobile number'], spellings: ['contactmobile'] }, // a mobilephone is a phone
-  // An account number and a bank account are payment keys of their own
-  { forms: ['account', 'account no', 'acct', 'acct no'] },
-]);
-// A one-time code is one word, as a token is
-const FAMILIES = [...SPACED_VALUE_FAMILIES, ...wordFamilies([{ forms: ['otp', 'otp code'] }])];
+// Those whose values can hold spaces come first, so a key in one of them and in a one-word family
+// as well is read as spaced
+const FAMILIES = [
+  ...wordFamilies({ spaced: true }, [
+    { forms: ['pin', 'pin code', 'pin no', 'pin number'], spellings: ['userpin'] },
+    { forms: ['mobile', 'mobile no', 'mobile number'], spellings: ['contactmobile'] }, // a mobilephone is a phone
+    // An account number and a bank account are payment keys of their own
+    { forms: ['account', 'account no', 'acct', 'acct no'] },
+  ]),
+  // A one-time code is one word, as a token is
+  ...wordFamilies({ spaced: false }, [{ forms: ['otp', 'otp code'] }]),
+];
 
 const normaliseKey = (key) => key.toLowerCase().replace(/[-_\s]/g, '');
 /** A key's words: apart at "-", "_", spaces and a capital after a small letter ("userPin", "userPIN"). */
@@ -57,17 +61,26 @@ const endsWith = (words, form) => form.every((word, i) => words[words.length - f
 // Only a key's last words are matched to a form, so only its end is split into words: a long key
 // costs no more than a short one. Longer than any form, with the space or "_" between its words.
 const KEY_END = 32;
-const inFamily = (key, families) => {
-  const normalised = normaliseKey(key);
-  const candidates = families.filter((family) => family.mentioned.test(normalised));
-  if (candidates.length === 0) return false;
+/** The family `key` is in, or undefined. */
+const familyOf = (key, normalised) => {
+  const candidates = FAMILIES.filter((family) => family.mentioned.test(normalised));
+  if (candidates.length === 0) return undefined;
   const words = keyWords(key.slice(-KEY_END));
-  return candidates.some((family) => family.spellings.has(normalised) || family.forms.some((form) => endsWith(words, form)));
+  return candidates.find((family) => family.spellings.has(normalised) || family.forms.some((form) => endsWith(words, form)));
 };
 
-const isSensitiveKey = (key) => SENSITIVE_KEY.test(normaliseKey(key)) || inFamily(key, FAMILIES);
-/** Whether a bare value under `key` can hold spaces, so runs to a delimiter, not to the end of a word. */
-const hasSpacedValue = (key) => SPACED_VALUE_KEY.test(normaliseKey(key)) || inFamily(key, SPACED_VALUE_FAMILIES);
+/**
+ * Whether the value under `key` is sensitive, and whether, written bare in text, it can hold spaces,
+ * so runs to a delimiter, not to the end of a word.
+ */
+const classifyKey = (key) => {
+  const normalised = normaliseKey(key);
+  const family = familyOf(key, normalised);
+  return {
+    sensitive: SENSITIVE_KEY.test(normalised) || family !== undefined,
+    spaced: SPACED_VALUE_KEY.test(normalised) || family?.spaced === true,
+  };
+};
 
 // Each pattern starts a match only where its text can start (after a character that couldn't be
 // part of it), so a long run of the characters it reads is read once, not once from each position
@@ -110,11 +123,11 @@ function scrubKeyValues(text) {
   KEY.lastIndex = 0;
   for (let match = KEY.exec(text); match; match = KEY.exec(text)) {
     const [, first, second] = match;
-    const key = (second === undefined ? [first] : [`${first} ${second}`, second]).find(isSensitiveKey);
-    if (!key) continue; // its value may hold keys of its own, as a URL does
+    const kind = (second === undefined ? [first] : [`${first} ${second}`, second]).map(classifyKey).find(({ sensitive }) => sensitive);
+    if (!kind) continue; // its value may hold keys of its own, as a URL does
     MARKER.lastIndex = KEY.lastIndex;
     if (MARKER.test(text)) continue;
-    const valuePattern = hasSpacedValue(key) ? SPACED_VALUE : TOKEN_VALUE;
+    const valuePattern = kind.spaced ? SPACED_VALUE : TOKEN_VALUE;
     valuePattern.lastIndex = KEY.lastIndex;
     const value = valuePattern.exec(text)?.[0];
     if (!value) continue;
@@ -166,7 +179,7 @@ function scrubValue(value, depth = 0) {
   if (Array.isArray(value)) return value.map((item) => scrubValue(item, depth + 1));
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [
     key,
-    isSensitiveKey(key) ? FILTERED : scrubValue(item, depth + 1),
+    classifyKey(key).sensitive ? FILTERED : scrubValue(item, depth + 1),
   ]));
 }
 
@@ -187,7 +200,7 @@ function scrubRequest(request) {
   // Cookies, bodies and the query string are dropped whole
   const { cookies, data, query_string, ...rest } = request;
   const headers = rest.headers && Object.fromEntries(Object.entries(rest.headers)
-    .filter(([name]) => !isSensitiveKey(name))
+    .filter(([name]) => !classifyKey(name).sensitive)
     .map(([name, value]) => [name, scrubText(value)]));
   return { ...rest, url: scrubUrl(rest.url), ...(headers && { headers }) };
 }

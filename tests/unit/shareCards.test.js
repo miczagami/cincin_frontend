@@ -229,3 +229,9 @@ for (const [name, number, heading] of [
     assert.equal(textsOn(seasonCard({ ...SEASON, season: { name, number } }))[0], heading);
   });
 }
+
+test("a season's share names the season as its card heads it, number and all", () => {
+  const harvest = { ...SEASON, season: { name: 'Harvest', number: 2 } };
+  assert.equal(seasonShareText({ ...harvest, awards: [] }), '🏆 The Tuesday Cellar’s Harvest · Season 2 results are in! Play your palate on CinCin.');
+  assert.equal(seasonShareText(harvest), '🏆 Grinder Gus is The Tuesday Cellar’s Harvest · Season 2 Champion! Play your palate on CinCin.');
+});

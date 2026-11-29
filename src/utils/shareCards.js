@@ -153,7 +153,8 @@ export function seasonCard({ clubName, season, leaderboard, awards }) {
 
 /** The words a season-end share sends with its card (no link): who won, never their points. */
 export function seasonShareText({ clubName, season, awards }) {
-  const seasonName = `${clubName}’s ${season.name || 'Season'}`;
+  // Named as the card heads it, so the words and the card agree
+  const seasonName = `${clubName}’s ${seasonHeading(season)}`;
   const champion = awards.find((award) => award.label === 'Champion')?.winnerName;
   const news = champion ? `${champion} is ${seasonName} Champion!` : `${seasonName} results are in!`;
   return `🏆 ${news} Play your palate on CinCin.`;

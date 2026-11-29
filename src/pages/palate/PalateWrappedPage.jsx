@@ -22,6 +22,9 @@ import { ScreenHeader, Button, Card, Spinner } from '../../components/ui';
 import { drawLogo } from '../../components/brand/Logo';
 import { colors, alpha } from '../../theme/brand';
 import { SHARE_URL } from '../../services/shareLinks';
+import { wrappedStats, wrappedHighlights } from '../../utils/wrappedSummary';
+
+const HIGHLIGHT_TONES = { good: 'text-cin-green', bad: 'text-cin-red', plain: 'text-cin-cream' };
 
 // ── Brand colours (src/theme/brand.js) ──
 const COLOURS = {
@@ -94,17 +97,13 @@ function renderWrappedCard(canvas, data) {
   drawText('Your Palate DNA', W / 2, 360, { size: 42, weight: '800' });
 
   // ── Main stats row ──
-  const stats = [
-    { label: 'Games', value: String(data.gamesPlayed || 0) },
-    { label: 'Accuracy', value: `${data.overall?.overallAccuracy || 0}%` },
-    { label: 'Best', value: data.strengths?.[0]?.category || '—' },
-  ];
+  const stats = wrappedStats(data);
 
   const statY = 440;
   const statSpacing = W / (stats.length + 1);
   stats.forEach((s, i) => {
     const sx = statSpacing * (i + 1);
-    drawText(s.value, sx, statY, { size: 56, weight: '800', color: COLOURS.gold });
+    drawText(s.value, sx, statY, { size: 56, weight: '800', color: COLOURS.gold, maxWidth: statSpacing - 40 });
     drawText(s.label, sx, statY + 36, { size: 18, color: COLOURS.muted });
   });
 
@@ -116,103 +115,13 @@ function renderWrappedCard(canvas, data) {
   ctx.lineTo(W - 80, 520);
   ctx.stroke();
 
-  // ── Strengths section ──
-  drawText('Top Strengths', W / 2, 580, { size: 22, weight: '700', color: COLOURS.text });
-
-  const strengths = (data.strengths || []).slice(0, 5);
-  strengths.forEach((s, i) => {
-    const y = 625 + i * 56;
-    const barW = 600;
-    const barX = (W - barW) / 2;
-    const fillW = Math.max(4, (s.accuracy / 100) * barW);
-
-    // Category name + percentage
-    drawText(s.category, barX, y, { size: 18, weight: '600', align: 'left', color: COLOURS.cream });
-    drawText(`${Math.round(s.accuracy)}%`, barX + barW, y, { size: 18, weight: '700', align: 'right', color: COLOURS.green });
-
-    // Bar background
-    drawRoundedRect(barX, y + 8, barW, 10, 5, COLOURS.surface);
-    // Bar fill
-    const barGrad = ctx.createLinearGradient(barX, 0, barX + fillW, 0);
-    barGrad.addColorStop(0, COLOURS.gold);
-    barGrad.addColorStop(1, COLOURS.green);
-    drawRoundedRect(barX, y + 8, fillW, 10, 5, barGrad);
+  // ── The month's highlights ──
+  const toneColours = { good: COLOURS.green, bad: COLOURS.red, plain: COLOURS.cream };
+  wrappedHighlights(data).forEach((line, i) => {
+    const y = 600 + i * 64;
+    drawText(line.label, 160, y, { size: 22, weight: '600', align: 'left', color: COLOURS.muted });
+    drawText(line.value, W - 160, y, { size: 24, weight: '700', align: 'right', color: toneColours[line.tone], maxWidth: 520 });
   });
-
-  // ── Weaknesses section ──
-  const weakY = 625 + strengths.length * 56 + 40;
-  drawText('Areas to Improve', W / 2, weakY, { size: 22, weight: '700', color: COLOURS.text });
-
-  const weaknesses = (data.weaknesses || []).slice(0, 3);
-  weaknesses.forEach((w, i) => {
-    const y = weakY + 45 + i * 56;
-    const barW = 600;
-    const barX = (W - barW) / 2;
-    const fillW = Math.max(4, (w.accuracy / 100) * barW);
-
-    drawText(w.category, barX, y, { size: 18, weight: '600', align: 'left', color: COLOURS.cream });
-    drawText(`${Math.round(w.accuracy)}%`, barX + barW, y, { size: 18, weight: '700', align: 'right', color: COLOURS.red });
-
-    drawRoundedRect(barX, y + 8, barW, 10, 5, COLOURS.surface);
-    drawRoundedRect(barX, y + 8, fillW, 10, 5, COLOURS.red);
-  });
-
-  // ── Drink type section ──
-  const dtY = weakY + 45 + weaknesses.length * 56 + 60;
-  drawText('By Drink Type', W / 2, dtY, { size: 22, weight: '700', color: COLOURS.text });
-
-  const drinkTypes = (data.drinkTypeAccuracy || []).slice(0, 3);
-  const dtSpacing = W / (drinkTypes.length + 1);
-  drinkTypes.forEach((dt, i) => {
-    const dx = dtSpacing * (i + 1);
-    const emoji = dt.drinkType === 'WINE' ? '🍷' : dt.drinkType === 'BEER' ? '🍺' : '🥃';
-    drawText(emoji, dx, dtY + 55, { size: 40 });
-    drawText(`${Math.round(dt.accuracy)}%`, dx, dtY + 100, { size: 32, weight: '800', color: COLOURS.cream });
-    drawText(dt.drinkType?.toLowerCase() || '', dx, dtY + 130, { size: 16, color: COLOURS.muted });
-  });
-
-  // ── Mini trend sparkline ──
-  const trend = data.trend || [];
-  if (trend.length > 2) {
-    const sparkY = dtY + 180;
-    drawText('Accuracy Trend', W / 2, sparkY, { size: 22, weight: '700', color: COLOURS.text });
-
-    const sparkX = 120;
-    const sparkW = W - 240;
-    const sparkH = 80;
-    const sparkTop = sparkY + 20;
-    const maxAcc = Math.max(...trend.map(t => t.accuracy), 100);
-    const minAcc = Math.min(...trend.map(t => t.accuracy), 0);
-    const range = maxAcc - minAcc || 1;
-
-    // Gradient fill under the line
-    ctx.beginPath();
-    trend.forEach((t, i) => {
-      const x = sparkX + (i / (trend.length - 1)) * sparkW;
-      const y = sparkTop + sparkH - ((t.accuracy - minAcc) / range) * sparkH;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
-    // Close the path for fill
-    ctx.lineTo(sparkX + sparkW, sparkTop + sparkH);
-    ctx.lineTo(sparkX, sparkTop + sparkH);
-    ctx.closePath();
-    const sparkGrad = ctx.createLinearGradient(0, sparkTop, 0, sparkTop + sparkH);
-    sparkGrad.addColorStop(0, alpha(colors.gold, 0.25));
-    sparkGrad.addColorStop(1, alpha(colors.gold, 0.01));
-    ctx.fillStyle = sparkGrad;
-    ctx.fill();
-
-    // Line stroke
-    ctx.beginPath();
-    trend.forEach((t, i) => {
-      const x = sparkX + (i / (trend.length - 1)) * sparkW;
-      const y = sparkTop + sparkH - ((t.accuracy - minAcc) / range) * sparkH;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    });
-    ctx.strokeStyle = COLOURS.gold;
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-  }
 
   // ── Footer ──
   drawText('playcincin.com', W / 2, H - 80, { size: 20, weight: '600', color: COLOURS.muted });
@@ -259,12 +168,6 @@ export default function PalateWrappedPage() {
   // Render card when data arrives
   useEffect(() => {
     if (wrapped && canvasRef.current) {
-      // Add period label for display
-      const now = new Date();
-      const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
-        'July', 'August', 'September', 'October', 'November', 'December'];
-      const periodLabel = `${monthNames[now.getMonth()]} ${now.getFullYear()}`;
-
       // Canvas text doesn't wait for web fonts — make sure Poppins is ready first
       let cancelled = false;
       const fontsReady = document.fonts
@@ -276,7 +179,7 @@ export default function PalateWrappedPage() {
         : Promise.resolve();
       fontsReady.then(() => {
         if (cancelled || !canvasRef.current) return;
-        renderWrappedCard(canvasRef.current, { ...wrapped, periodLabel });
+        renderWrappedCard(canvasRef.current, wrapped);
         setCardGenerated(true);
       });
       return () => { cancelled = true; };
@@ -367,8 +270,8 @@ export default function PalateWrappedPage() {
 
   if (!wrapped) return null;
 
-  const topStrength = wrapped.strengths?.[0];
-  const biggestMiss = wrapped.weaknesses?.[0];
+  const stats = wrappedStats(wrapped);
+  const highlights = wrappedHighlights(wrapped);
 
   return (
     <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
@@ -386,58 +289,30 @@ export default function PalateWrappedPage() {
 
       {/* ── Preview card (HTML version for on-screen display) ── */}
       <div className="mt-4">
-        <Card className="cin-gradient-card p-6 text-center">
+        <Card className="cin-gradient-card p-6 text-center" data-testid="wrapped-preview">
           <div className="text-[10px] uppercase tracking-widest text-cin-gold font-semibold mb-4">
-            Palate Wrapped · {new Date().toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })}
+            Palate Wrapped · {wrapped.periodLabel}
           </div>
 
           <div className="text-xl font-black text-cin-cream mb-6">Your Palate DNA</div>
 
           {/* Stats row */}
           <div className="flex justify-around mb-6">
-            <div>
-              <div className="text-3xl font-black text-cin-gold">{wrapped.gamesPlayed}</div>
-              <div className="text-[10px] text-cin-muted">Games</div>
-            </div>
-            <div>
-              <div className="text-3xl font-black text-cin-gold">{wrapped.overall?.overallAccuracy}%</div>
-              <div className="text-[10px] text-cin-muted">Accuracy</div>
-            </div>
-            <div>
-              <div className="text-3xl font-black text-cin-gold">{topStrength?.category || '—'}</div>
-              <div className="text-[10px] text-cin-muted">Best</div>
-            </div>
+            {stats.map((stat) => (
+              <div key={stat.key} data-testid={`stat-${stat.key}`}>
+                <div className="text-3xl font-black text-cin-gold">{stat.value}</div>
+                <div className="text-[10px] text-cin-muted">{stat.label}</div>
+              </div>
+            ))}
           </div>
 
-          {/* Strengths + weaknesses summary */}
-          <div className="border-t border-cin-border pt-4">
-            {topStrength && (
-              <div className="mb-3">
-                <span className="text-xs text-cin-muted">Top strength: </span>
-                <span className="text-sm font-bold text-cin-green">
-                  {topStrength.category} ({Math.round(topStrength.accuracy)}%)
-                </span>
-              </div>
-            )}
-            {biggestMiss && (
-              <div>
-                <span className="text-xs text-cin-muted">Biggest miss: </span>
-                <span className="text-sm font-bold text-cin-red">
-                  {biggestMiss.category} ({Math.round(biggestMiss.accuracy)}%)
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Drink type mini row */}
-          {wrapped.drinkTypeAccuracy?.length > 0 && (
-            <div className="flex justify-center gap-6 mt-4 pt-4 border-t border-cin-border">
-              {wrapped.drinkTypeAccuracy.slice(0, 3).map((dt) => (
-                <div key={dt.drinkType} className="text-center">
-                  <div className="text-lg">
-                    {dt.drinkType === 'WINE' ? '🍷' : dt.drinkType === 'BEER' ? '🍺' : '🥃'}
-                  </div>
-                  <div className="text-sm font-bold text-cin-cream">{Math.round(dt.accuracy)}%</div>
+          {/* The month's highlights */}
+          {highlights.length > 0 && (
+            <div className="border-t border-cin-border pt-4 space-y-3">
+              {highlights.map((line) => (
+                <div key={line.label}>
+                  <span className="text-xs text-cin-muted">{line.label}: </span>
+                  <span className={`text-sm font-bold ${HIGHLIGHT_TONES[line.tone]}`}>{line.value}</span>
                 </div>
               ))}
             </div>

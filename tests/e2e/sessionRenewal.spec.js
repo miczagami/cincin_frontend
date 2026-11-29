@@ -109,3 +109,36 @@ test("a renewal that answers once the next player has signed in on this tab leav
   expect(logoutsAs[1]).not.toBe(`Bearer ${(await deviceTokens(page))[0]}`);
   expect((await page.request.post('/api/auth/refresh', { data: { refreshToken: theirRefreshToken } })).status()).toBe(200);
 });
+
+test("a renewal refused once the next player has signed in on this tab doesn't sign them out", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const page = await signIn(browser, 'host@test.com');
+  await page.goto('/settings');
+  // The access token has expired; the renewal Log Out needs is refused, but only when the test
+  // releases it
+  let release;
+  const released = new Promise((resolve) => { release = resolve; });
+  await page.route('**/api/auth/refresh', async (route) => {
+    await released;
+    await route.fulfill({ status: 401, json: { error: 'Session expired. Please log in again.' } });
+  });
+  await page.route('**/api/auth/logout', (route) => route.fulfill({ status: 401, json: { error: 'Token expired' } }), { times: 1 });
+  await expireAccessToken(page);
+  await page.getByRole('button', { name: 'Log Out' }).click();
+  // A call the app makes while Log Out waits on that renewal
+  const waiting = page.evaluate(() => import('/src/services/api.js')
+    .then(({ default: api }) => api.get('/users/me'))
+    .then(() => 'answered', () => 'turned away'))
+    .catch(() => 'left the page');
+  await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible({ timeout: 17_000 });
+  await page.getByRole('button', { name: 'Already playing? Log in' }).click();
+  await fillLogin(page, 'player4@test.com');
+  await expect(page).not.toHaveURL(/\/auth/);
+
+  release();
+
+  // The refusal was of the last player's session: the call is turned away, and the new player stays
+  expect(await waiting).toBe('turned away');
+  await expect(page).not.toHaveURL(/\/auth/);
+  expect((await deviceTokens(page))[1]).not.toBeNull();
+});

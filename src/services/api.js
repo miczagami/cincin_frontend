@@ -40,18 +40,26 @@ let refreshInFlight = null;
 
 // The session can't be renewed: there's no refresh token, or the server turned it away. A refresh
 // that fails on its way (no connection, a 502 mid-deploy) throws its own error instead.
-class SessionRefused extends Error {}
+class SessionRefused extends Error {
+  constructor(message, refreshToken) {
+    super(message);
+    this.refreshToken = refreshToken;
+  }
+
+  /** Whether the refused session is still the one on this device (not ended, nor another player's since). */
+  get onDevice() { return sessionStorage.getItem('cin_refresh_token') === this.refreshToken; }
+}
 
 function refreshSession() {
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
       const refreshToken = sessionStorage.getItem('cin_refresh_token');
-      if (!refreshToken) throw new SessionRefused('No refresh token');
+      if (!refreshToken) throw new SessionRefused('No refresh token', refreshToken);
       const { data } = await axios.post(
         `${API_BASE_URL}/auth/refresh`,
         { refreshToken }
       ).catch((err) => {
-        throw err.response?.status === 401 ? new SessionRefused(err.message) : err;
+        throw err.response?.status === 401 ? new SessionRefused(err.message, refreshToken) : err;
       });
       // Unless the session has ended on this device meanwhile (a Log Out that stopped waiting):
       // it mustn't come back
@@ -104,7 +112,7 @@ api.interceptors.response.use(
         original.headers.Authorization = `Bearer ${accessToken}`;
         return api(original);
       } catch (refreshErr) {
-        if (refreshErr instanceof SessionRefused && !LOGOUT.test(original.url || '')) {
+        if (refreshErr instanceof SessionRefused && refreshErr.onDevice && !LOGOUT.test(original.url || '')) {
           await endExpiredSession();
           // The browser is loading /auth afresh: the call stays pending until the page goes, so no
           // caller reacts in-page (an in-app route to /auth would cancel the load, and with it the

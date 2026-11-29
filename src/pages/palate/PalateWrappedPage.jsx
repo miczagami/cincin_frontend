@@ -12,9 +12,8 @@ import { ScreenHeader, Button, Card, Spinner } from '../../components/ui';
 import { SHARE_URL } from '../../services/shareLinks';
 import { wrappedStats, wrappedHighlights } from '../../utils/wrappedSummary';
 import { wrappedCard, wrappedShareText } from '../../utils/shareCards';
+import { HIGHLIGHT_TONES } from '../../utils/highlightTones';
 import { useCardImage } from '../../hooks/useCardImage';
-
-const HIGHLIGHT_TONES = { good: 'text-cin-green', bad: 'text-cin-red', plain: 'text-cin-cream' };
 
 export default function PalateWrappedPage() {
   const navigate = useNavigate();
@@ -126,7 +125,7 @@ export default function PalateWrappedPage() {
               {highlights.map((line) => (
                 <div key={line.label}>
                   <span className="text-xs text-cin-muted">{line.label}: </span>
-                  <span className={`text-sm font-bold ${HIGHLIGHT_TONES[line.tone]}`}>{line.value}</span>
+                  <span className={`text-sm font-bold ${HIGHLIGHT_TONES[line.tone]?.className}`}>{line.value}</span>
                 </div>
               ))}
             </div>

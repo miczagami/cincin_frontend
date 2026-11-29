@@ -5,15 +5,14 @@
 import { drawLogo } from '../components/brand/Logo';
 import { colors, alpha, fonts } from '../theme/brand';
 import { CARD_WIDTH, CARD_HEIGHT, layoutCard } from './shareCards';
+import { HIGHLIGHT_TONES } from './highlightTones';
 
 const TONES = {
   cream: colors.cream,
   text: colors.text,
   muted: colors.muted,
   gold: colors.gold,
-  good: colors.green,
-  bad: colors.red,
-  plain: colors.cream,
+  ...Object.fromEntries(Object.entries(HIGHLIGHT_TONES).map(([tone, { color }]) => [tone, color])),
 };
 
 /** Canvas text doesn't wait for web fonts, so load the card's Poppins weights first. */

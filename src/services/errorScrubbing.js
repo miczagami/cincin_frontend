@@ -103,7 +103,8 @@ const MONTH = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May
 const DAY = String.raw`\d{1,2}(?:st|nd|rd|th)?`;
 const DAY_NUMBER = String.raw`(?:3[01]|[12]\d|0?[1-9])`;
 const MONTH_NUMBER = String.raw`(?:1[0-2]|0?[1-9])`;
-// How a date starts: a day and a month (12/04, 12 April, 12-Apr, 12 04 1990) or a year and a month (1990-04)
+// How a date starts: a day and a month (12/04, 12 April, 12-Apr, 12 04 1990), or a year and a month
+// (1990-04)
 const DATE_START = String.raw`(?:${DAY_NUMBER}[/.-]${MONTH_NUMBER}[/.-]\d{2}|${DAY}(?: of)?[ ./-]${MONTH}|${DAY_NUMBER} ${MONTH_NUMBER} (?:19|20)\d{2}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})`;
 // The groups of a number glued on after a token that ends with digits ("sk-ant-abc_0412 345 678",
 // ".../services/T0/B0/XyZ/0412 345 678"), or of a date's ("sk-ant-abc_04/12/1990"), and what is glued
@@ -159,20 +160,22 @@ function scrubFailingRows(text) {
 // or the end; or else to the first @ whose host a space, a / or the end ends ("p@ss?w0rd@db/x");
 // or else to the first whose host a ? or a # ends too, holding no ? or # ("s3cret@db?ssl=1"),
 // each at most LINK_REACH characters on. When no host follows any of them ("s3cret@db","b":
-// "ops@x", "Abc#123@db","to":"ops@x"), it runs to the last @ before a space, at most
-// LINK_PASSWORD_REACH on, as a password can be long (a link after it has an @ a host follows). Its scheme, of up to 32 characters, can be
+// "ops@x", "Abc#123@db","to":"ops@x"), it runs to the last @ before a space or another link, at
+// most LINK_PASSWORD_REACH on, as a password can be long. Its scheme, of up to 32 characters, can be
 // glued on to a word or a number ("12/04/1990https://", "DatabaseUrlpostgresql://"). One filtered
 // (and its @ with it) is not read again, on to the @ of a link after it.
 const LINK_REACH = 256;
 const LINK_PASSWORD_REACH = 1024;
 const HOST = String.raw`[^\s/@?#]*`;
-// A character of a password read to its last @: no space, ? or #, and no start of another link
+// A character of a link that is no start of another link, and of a password read to its last @ near
+// it, which is no space, ? or # either
+const LINK_CHARACTER = String.raw`(?:(?!:\/\/)\S)`;
 const PASSWORD_CHARACTER = String.raw`(?:(?!:\/\/)[^\s?#])`;
 const LINK_PASSWORD = new RegExp(String.raw`([A-Za-z][\w+.-]{0,31}:\/\/[^\s:@/]*:)(?!\[Filtered\])(?:${[
   String.raw`${PASSWORD_CHARACTER}{0,${LINK_REACH}}@(?=${HOST}(?:[\s/]|$))`,
   String.raw`\S{0,${LINK_REACH}}?@(?=[^\s/@]*(?:[\s/]|$))`,
   String.raw`[^\s?#]{0,${LINK_REACH}}?@(?=${HOST}(?:[\s/?#]|$))`,
-  String.raw`\S{0,${LINK_PASSWORD_REACH}}@`,
+  String.raw`${LINK_CHARACTER}{0,${LINK_PASSWORD_REACH}}@`,
 ].join('|')})`, 'g');
 // A part of a path of 20 or more word characters or dashes, after a part that names a reset, a
 // verification, an invite, a token, a magic link or a shared one: the token the link carries
@@ -252,9 +255,9 @@ const SEPARATOR = [
 // A key starts after no word, or after a quote written as in a URL, or an
 // opening square bracket written as in a URL, or at a letter glued on after a closing square bracket
 // ("[object Object]password=", "users[0]email="), or at an A/C glued on after a number ("678A/C"),
-// or after what scrubbing put in place of a shape and a dot or a dash ("[phone].password=", "[phone]-pin=").
-// Its words are read up to the first separator, so a
-// second scrub reads the key the first read ("Phone on record [Filtered]" is read as "Phone on").
+// or after what scrubbing put in place of a shape (in brackets or not) and a dot or a dash
+// ("[phone].password=", "[phone]-pin="). Its words are read up to the first separator, so a second
+// scrub reads the key the first read ("Phone on record [Filtered]" is read as "Phone on").
 const keyBefore = (separator) => String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A-Za-z_])|\d(?=[Aa]\/[Cc](?![\w/]))|${ANY_MARKER}\]?(?=-))|[\w\]-]\.(?<!${ANY_MARKER}\]?\.)|%(?=5[BbDd]|2[27]))((?:${KEY_WORD}|${MARKER_WORD})(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${separator})`;
 const KEY = new RegExp(keyBefore(SEPARATOR), 'g');
 // A key read on past a number in its words, which no number's key is: "password for user 42 is"

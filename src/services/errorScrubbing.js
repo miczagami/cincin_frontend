@@ -185,7 +185,7 @@ const QUERY_TOKEN = /[^\s&]*(?=&[\w.[\]-]+=)/y;
 // What scrubbing leaves in place of a value. Scrubbed again (an error can wrap a scrubbed message),
 // a value that is only a marker stays as it is. A phone number under a key goes as the key's
 // value does, as one after a phone word goes with the rest of its line.
-const MARKER = /^(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban|stripe key|stripe id)\]$/;
+const MARKER = /^(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban|stripe key|stripe id|cut)\]$/;
 
 // The words a key written as words apart can end with ("Phone no:", "Secret key:"), which are no
 // key alone
@@ -484,10 +484,11 @@ export function scrubWholeText(text) {
   return scrubBareValues(scrubKeyValues(withShapesFiltered));
 }
 
-// Error text can carry a player's input at any length. Each string is cut to READ_LENGTH before it
-// is scrubbed, and what scrubbing leaves to SENT_LENGTH, with CUT at its end: what a shape cut in
-// two at READ_LENGTH leaves unread lies past SENT_LENGTH, and goes. CUT is scrubbed with the rest,
-// so a value cut short is read as the next scrub will read it.
+// Error text can carry a player's input at any length. A string longer than READ_LENGTH is read
+// only that far, and of what it scrubs to only what it would scrub to read shorter is kept
+// (scrubbedBeforeCut), so no part of a shape the cut splits is sent. What is left is cut to
+// SENT_LENGTH, with CUT at its end. CUT is scrubbed with the rest, so a value cut short is read as
+// the next scrub will read it, and is a marker, so a value after it keeps it.
 const SENT_LENGTH = 8192;
 const READ_LENGTH = 2 * SENT_LENGTH;
 const CUT = '\n[cut]';
@@ -510,9 +511,35 @@ function filteredIfUnread(scrub) {
 }
 
 function scrubLongText(text) {
-  const scrubbed = scrubWholeText(text.slice(0, READ_LENGTH));
-  if (scrubbed.length <= SENT_LENGTH) return scrubbed;
-  return scrubWholeText(scrubbed.slice(0, SENT_LENGTH - CUT.length - CUT_ROOM) + CUT);
+  if (text.length > READ_LENGTH) return cutShort(scrubbedBeforeCut(text.slice(0, READ_LENGTH)));
+  const scrubbed = scrubWholeText(text);
+  return scrubbed.length <= SENT_LENGTH ? scrubbed : cutShort(scrubbed);
+}
+
+// Longer than any shape or value of a line that scrubbing reads
+const CUT_MARGIN = 4096;
+/**
+ * `text`, cut where reading stops, scrubbed up to where it may hold part of a shape or value the cut
+ * split: that part scrubs another way with the text cut shorter, so only what scrubs the same both
+ * ways is kept, however short the text scrubs to.
+ */
+function scrubbedBeforeCut(text) {
+  const whole = scrubWholeText(text);
+  const shorter = scrubWholeText(text.slice(0, text.length - CUT_MARGIN));
+  let same = 0;
+  while (same < shorter.length && whole[same] === shorter[same]) same += 1;
+  return whole.slice(0, same);
+}
+
+// The start of a marker that a cut can leave at the end of a text ("[ema"), and the first half of a
+// character written in two (an emoji)
+const SPLIT_END = /\[[^\][]{0,16}$|[\uD800-\uDBFF]$/;
+/**
+ * Scrubbed text cut to what is sent, with CUT at its end, and scrubbed again: the cut keeps no
+ * part of a marker or of a character that it splits.
+ */
+function cutShort(scrubbed) {
+  return scrubWholeText(scrubbed.slice(0, SENT_LENGTH - CUT.length - CUT_ROOM).replace(SPLIT_END, '') + CUT);
 }
 
 /** A URL without its query string or fragment, where tokens and Stripe session IDs travel. */

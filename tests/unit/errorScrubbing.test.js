@@ -1354,6 +1354,27 @@ test('a shape that either cut would split is filtered whole, or not sent at all'
   }
 });
 
+test('a shape the read cuts in two is filtered whole, or not sent, after text that scrubs much shorter than it is', () => {
+  // What comes before the shape scrubs to far less than is sent, so the text is read to its cut and
+  // scrubbed short: the half of the shape read is still a half
+  const SHRINKING = {
+    'emails': 'guest.number.one@example.com, '.repeat(READ_LENGTH / 30),
+    'JWTs': `${JWT} `.repeat(READ_LENGTH / 80),
+    'a long password': `password=${'x'.repeat(12000)}\n`,
+  };
+  const shapes = [...SHAPES, 'sk_live_abcdefghijklmnop', 'postgresql://cincin:s3cretpass@db/x', '14/05/1990', 'password=hunter2xyz'];
+  for (const [name, prefix] of Object.entries(SHRINKING)) {
+    for (const shape of shapes) {
+      for (let into = 1; into < shape.length; into += 1) {
+        const sent = scrubbed(`${prefix.padEnd(READ_LENGTH - into, ' ')}${shape} after`);
+        assert.ok(sent.length <= SENT_LENGTH && sent.endsWith('[cut]'), `${shape} after ${name}: ${sent.length} characters`);
+        const secret = shape.startsWith('password=') ? 'hunter2xyz' : shape;
+        assert.deepEqual(partsOf(secret).filter((part) => sent.includes(part)), [], `${shape} cut ${into} in after ${name}`);
+      }
+    }
+  }
+});
+
 test('a cut message is scrubbed again to itself, and is no longer than is sent, wherever the cut falls', () => {
   // A line after each, so what is left of the text is long once it is scrubbed, and the cut falls
   // in each place of what scrubbing put in place of the value
@@ -1362,6 +1383,18 @@ test('a cut message is scrubbed again to itself, and is no longer than is sent, 
       const once = scrubbed(`${' '.repeat(SENT_LENGTH - 100 + into)}${tail}\n${'z '.repeat(SENT_LENGTH)}`);
       assert.ok(once.length <= SENT_LENGTH, `${tail} at ${into}: ${once.length} characters`);
       assert.equal(scrubbed(once), once, `${tail} at ${into}`);
+      assert.ok(once.endsWith('\n[cut]'), `${tail} at ${into}: ${JSON.stringify(once.slice(-30))}`);
+    }
+  }
+});
+
+test('a cut splits no marker and no character written in two halves (an emoji)', () => {
+  for (const unit of ['a@b.co ', '\u{1F600}', 'Call 0412 345 678, ', 'x\u{1F600}']) {
+    for (let into = 0; into < 24; into += 1) {
+      const sent = scrubbed(`${'.'.repeat(into)}${unit.repeat(READ_LENGTH / unit.length + 64)}`);
+      const kept = sent.slice(0, -'\n[cut]'.length);
+      assert.ok(sent.endsWith('\n[cut]') && sent.isWellFormed(), `${unit} at ${into}`);
+      assert.doesNotMatch(kept, /\[[^\]]*$/, `${unit} at ${into}: ${JSON.stringify(kept.slice(-12))}`);
     }
   }
 });

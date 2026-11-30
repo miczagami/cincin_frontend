@@ -59,9 +59,10 @@ test("an event carries the browser's User-Agent, so Sentry can name the browser 
 
 test('a long error message is sent cut short, after it is scrubbed, so no shape the cut would split is sent', async () => {
   // The SDK cuts values at its own length before scrubbing sees them, in two where it cuts, so it
-  // must cut only past what is sent
+  // must cut only past what is sent. Emails before the phone number scrub shorter than they are.
   for (const at of [1000, 4096, 8000, 8192, 16384]) {
-    reportError(new Error(`${' '.repeat(at - 6)}+61 412 345 678 and more`), { source: 'app' });
+    const before = 'guest.number.one@example.com, '.repeat(Math.floor((at - 6) / 30)).padEnd(at - 6, ' ');
+    reportError(new Error(`${before}+61 412 345 678 and more`), { source: 'app' });
     await Sentry.flush(2000);
     const value = sent.at(-1)?.exception.values[0].value;
     assert.ok(value.length <= 8192, `${value.length} characters`);

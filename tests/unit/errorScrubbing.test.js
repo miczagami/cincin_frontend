@@ -786,13 +786,19 @@ for (const [text, expected] of [
   ['Login add0412345678', 'Login add[phone]'],
   ['SMS 61412345678Jane61412345678', 'SMS [phone]Jane[phone]'],
   ['Event 0123456789abcdef0412345678abcdef', 'Event 0123456789abcdef0412345678abcdef'],
-  ['Game cmxzml7471078134rbx7f2k9', 'Game cmxzml7471078134rbx7f2k9'],
+  ['Game cmxzml7471078134rbx7f2k9a', 'Game cmxzml7471078134rbx7f2k9a'],
+  // A word that starts with a c is no cuid: a cuid is a c, a time that starts with l to p, and 23 more
+  ['Invite contactphone0412345678', 'Invite contactphone[Filtered]'],
+  ['SMS customerphone0412345678 bounced', 'SMS customerphone[Filtered]'],
+  ['SMS callbackmobile61412345678', 'SMS callbackmobile[Filtered]'],
+  ['Pay cardnumber4242424242424242 declined', 'Pay cardnumber[card] declined'],
+  ['Game cx0412345678abcdefghi', 'Game cx[phone]abcdefghi'],
   // A card number or a number glued on to its word, glued on to letters too, as no ID is
   ['Pay 4242424242424242exp4242424242424242', 'Pay [card]exp[card]'],
   ['SMS 0412345678x5555555555554444', 'SMS [phone]x[card]'],
   ['Paid x4242424242424242y', 'Paid x[card]y'],
   ['Declined: pin1234abc', 'Declined: pin[Filtered]'],
-  ['Game cmxb7cvc3081a2b3c4d5e6f7g8', 'Game cmxb7cvc3081a2b3c4d5e6f7g8'],
+  ['Game cmxb7cvc3081a2b3c4d5e6f7g', 'Game cmxb7cvc3081a2b3c4d5e6f7g'],
   ['Event 0123456789abcdef4242424242424242', 'Event 0123456789abcdef4242424242424242'],
   ['Pay DE89 3704 0044 0532 0130 004242424242424242DE89370400440532013000', 'Pay [iban][card][iban]'],
   ['GET /api/games/3af51700-0412-4123-8337-964824792307/opt-out', 'GET /api/games/3af51700-0412-4123-8337-964824792307/opt-out'],
@@ -864,6 +870,7 @@ for (const [text, expected] of [
   ['Connect failed: postgresql://cincin:pa?ss@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]db:5432/x'],
   ['Connect failed: postgresql://cincin:pa#ss@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]db:5432/x'],
   ['Connect failed: redis://:hunter2?x@redis', 'Connect failed: redis://:[Filtered]redis'],
+  [`{"url":"postgres://u:s3cret@db?ssl=1","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, `{"url":"postgres://u:[Filtered]db?ssl=1","a":"${'x'.repeat(300)}","b":"[email]"}`],
   ['GET https://u:x@example.com/a?cc=ops@example.com failed', 'GET https://u:[Filtered]example.com/a?cc=[email] failed'],
   ['GET https://example.com/a?u=x:y@z.com failed', 'GET https://example.com/a?u=x:[email] failed'],
   // A token-like part of a path after a reset, verify, invite, token or magic part
@@ -999,7 +1006,7 @@ function randomIds(count) {
   const ids = [];
   for (let i = 0; i < count; i += 1) {
     const uuid = `${of(hex, 8)}-${of(hex, 4)}-4${of(hex, 3)}-${of('89ab', 1)}${of(hex, 3)}-${of(hex, 12)}`;
-    ids.push(uuid, uuid.toUpperCase(), of(hex, 32), of(hex, 16), `c${of('0123456789abcdefghijklmnopqrstuvwxyz', 24)}`);
+    ids.push(uuid, uuid.toUpperCase(), of(hex, 32), of(hex, 16), `c${of('lmnop', 1)}${of('0123456789abcdefghijklmnopqrstuvwxyz', 23)}`);
   }
   return ids;
 }

@@ -379,12 +379,13 @@ const DATE = new RegExp(
   'gi',
 );
 // Record IDs, which no shape is read inside: a UUID, a run of 16 or more lower-case hex digits, a
-// letter among them (Sentry's event, trace and span IDs), or a cuid, whole: "c" and 20 to 31
-// lower-case letters and digits. A shape glued on to any other run of letters is read
-// ("x0412345678", "0412345678abc").
+// letter among them (Sentry's event, trace and span IDs), or a cuid (Prisma's), whole: "c", then
+// its time in base 36, which starts with l to p until about 2034, and the rest, 25 lower-case
+// letters and digits in all. A shape glued on to any other run of letters is read ("x0412345678",
+// "0412345678abc", "contactphone0412345678").
 const UUID = /[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}/g;
 const UUID_LENGTH = 36;
-const ID_RUN = /^(?:(?=\d*[a-f])[0-9a-f]{16,}|c[a-z0-9]{20,31})$/;
+const ID_RUN = /^(?:(?=\d*[a-f])[0-9a-f]{16,}|c[l-p][a-z0-9]{23})$/;
 // Further than the run of an ID reaches, so each shape reads a few characters around it
 const ID_REACH = 64;
 const LETTER_OR_DIGIT = /[A-Za-z0-9]/;

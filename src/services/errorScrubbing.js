@@ -109,9 +109,11 @@ const STRIPE_KEY = /(?<![\w-])(?:(?:sk|rk|pk)_(?:live|test)|whsec)_\w+/g;
 const STRIPE_ID = /(?<![\w-])(?:cus|pm|pi|seti|acct|cs_(?:live|test))_\w{6,}/g;
 // Slack's and GitHub's tokens
 const SERVICE_TOKEN = /(?<![\w-])(?:xox[abposr]-[\w-]+|gh[pousr]_\w{20,}|github_pat_\w+)/g;
-// The password of a link's user: scheme://user:password@host. It runs to the last @ before the
-// link's path, as a password can hold an @.
-const LINK_PASSWORD = /(?<![\w+.-])([A-Za-z][\w+.-]*:\/\/[^\s:@/]*:)[^\s/]*@/g;
+// The password of a link's user and the @ after it: scheme://user:password@host. It runs to the
+// first @ a host follows, one that ends at a space, a /, a ? a # or the end, as a password can hold
+// an @, a /, a ? or a # ("p@ss/w0rd", "pa?ss"), and at most so far; a host holds none of them, so an
+// address in a link's query ("?owner=ops@example.com") is no host.
+const LINK_PASSWORD = /(?<![\w+.-])([A-Za-z][\w+.-]*:\/\/[^\s:@/]*:)\S{0,256}?@(?=[^\s/@?#]*(?:[\s/?#]|$))/g;
 // A part of a path of 20 or more word characters or dashes, after a part that names a reset, a
 // verification, an invite, a token, a magic link or a shared one: the token the link carries
 const PATH_TOKEN = /\/([\w-]{20,})(?=[/?#\s]|$)/g;
@@ -516,7 +518,7 @@ const cardFiltered = (match) => (CARD_GROUPS.test(match) && passesLuhn(match.rep
 export function scrubWholeText(text) {
   const withShapesFiltered = text
     .replace(PEM, FILTERED)
-    .replace(LINK_PASSWORD, `$1${FILTERED}@`)
+    .replace(LINK_PASSWORD, `$1${FILTERED}`)
     .replace(STRIPE_KEY, '[stripe key]')
     .replace(STRIPE_ID, '[stripe id]')
     .replace(SERVICE_TOKEN, FILTERED)

@@ -829,10 +829,17 @@ for (const [text, expected] of [
   ['GitHub: ghp_abcdefghijklmnopqrstuvwxyz0123456789 failed', 'GitHub: [Filtered] failed'],
   ['-----BEGIN RSA PRIVATE KEY-----\nMIIEvQIBADANBgkq\n-----END RSA PRIVATE KEY-----\nnext', '[Filtered]\nnext'],
   ['Key: -----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkq\nhkiG9w0BAQEFAASC', 'Key: [Filtered]'],
-  // A password in a link, after its user
-  ['Connect failed: postgresql://cincin:s3cret@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]@db:5432/x'],
-  ['Connect failed: redis://:s3cret@redis:6379', 'Connect failed: redis://:[Filtered]@redis:6379'],
-  ['Connect failed: postgresql://user:p@ss@db/x', 'Connect failed: postgresql://user:[Filtered]@db/x'],
+  // A password in a link, after its user, with the @ after it: it can hold an @, a /, a ? or a #,
+  // and ends at the first @ a host follows
+  ['Connect failed: postgresql://cincin:s3cret@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]db:5432/x'],
+  ['Connect failed: redis://:s3cret@redis:6379', 'Connect failed: redis://:[Filtered]redis:6379'],
+  ['Connect failed: postgresql://user:p@ss@db/x', 'Connect failed: postgresql://user:[Filtered]db/x'],
+  ['Connect failed: postgresql://u:s3/cret@db/x', 'Connect failed: postgresql://u:[Filtered]db/x'],
+  ['Connect failed: postgresql://cincin:pa?ss@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]db:5432/x'],
+  ['Connect failed: postgresql://cincin:pa#ss@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]db:5432/x'],
+  ['Connect failed: redis://:hunter2?x@redis', 'Connect failed: redis://:[Filtered]redis'],
+  ['GET https://u:x@example.com/a?cc=ops@example.com failed', 'GET https://u:[Filtered]example.com/a?cc=[email] failed'],
+  ['GET https://example.com/a?u=x:y@z.com failed', 'GET https://example.com/a?u=x:[email] failed'],
   // A token-like part of a path after a reset, verify, invite, token or magic part
   ['pathname=/auth/reset-password/abcdefghij0123456789xyz', 'pathname=/auth/reset-password/[Filtered]'],
   ['GET /verify/abcdefghij0123456789xyz failed', 'GET /verify/[Filtered] failed'],
@@ -1636,6 +1643,9 @@ test('scrubbing takes time in proportion to the text: four times as much text th
       'many words of who is signed in': long('signed in as '),
       "a link's password that never ends": `a://b:${long('c')}`,
       'many links with a password and no host': long('a://:b'),
+      'many links with a password and a host': long('a://b:c@d '),
+      'a link with a password of many @': `a://b:${long('@c')}`,
+      'a link with a password whose host never ends': `a://b:c@${long('d')}`,
       'many emails written as in a URL with no domain': long('a%40'),
       // Separators and keys as written in more places
       'many keys before a dash with spaces around it': long('name - '),

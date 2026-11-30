@@ -914,6 +914,7 @@ for (const [text, expected] of [
   ['Insert failed: Failing row contains (a, jane@x.com, Jane Citizen, 2).', 'Insert failed: Failing row contains [Filtered].'],
   ['Failing row contains (a,\nJane Citizen, 2).\nnext', 'Failing row contains [Filtered].\nnext'],
   ['Failing row contains (a, Jane (JC) Citizen', 'Failing row contains [Filtered]'],
+  ['Failing row contains (a,\nJane Citizen', 'Failing row contains [Filtered]'],
   // A secret glued on to its word
   ['Login failed: password1232026-11-29T10:00:00Z', 'Login failed: password[Filtered]'],
   ['-----BEGIN RSA PRIVATE KEY-----\nMIIEvQIBADANBgkq\n-----END RSA PRIVATE KEY-----\nnext', '[Filtered]\nnext'],
@@ -1176,6 +1177,8 @@ test('a time in milliseconds and a size are kept as numbers, under any key and i
   const event = scrubEvent({ extra: { times, sizes }, breadcrumbs: [{ data: { request_body_size: 2025550123 } }], message: times.join(' ') });
   assert.deepEqual(event.extra, { times, sizes });
   assert.equal(event.breadcrumbs[0].data.request_body_size, 2025550123);
+  // A number past what can be held exactly is no card's
+  assert.deepEqual(scrubEvent({ extra: { n: 4242424242424248300 } }).extra, { n: 4242424242424248300 });
   assert.equal(event.message, times.join(' '));
 });
 
@@ -1534,6 +1537,12 @@ for (const [text, expected] of [
   ['2026-11-29T10:00:00Zsk_live_abc123 ok', '[date][stripe key] ok'],
   ['2026-11-29T10:00:00Zcus_N1234567890/x', '[date][stripe id]/x'],
   ['Paid 4242424242424242 062-000: x', 'Paid [card] [Filtered]'],
+  ['GET https://u:p@h/x,@ops/x', 'GET https://u:[Filtered]h/x,@ops/x'],
+  ['Paid 12sk_live_abc123', 'Paid 12[stripe key]'],
+  ['Ref 12ghp_abcdefghijklmnopqrstuvwxyz0123', 'Ref 12[Filtered]'],
+  ['Pay de89 3704 0044 0532 0130 00x ok', 'Pay [iban]x ok'],
+  // Twelve digits in a card's groups, though they pass the Luhn check, are no card
+  ['Ref 4242 0000 0000 0001 1 ok', 'Ref 4242 [phone] ok'],
   ['Paid (02) 9876 5432.4242424242424242 1. x', 'Paid [phone].[card] [Filtered]'],
 ]) {
   test(`"${text}" is filtered in one scrub, glued shapes and all`, () => {

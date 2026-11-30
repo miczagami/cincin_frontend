@@ -222,7 +222,9 @@ const ANY_MARKER = String.raw`\[(?:${MARKER_NAMES.join('|')})\]`;
 // "password":"p@ss word2"}'). A link's user can't be told from a host,
 // nor a host from an address's domain, so the host after that @ goes with it, its port too, the
 // accepted over-filter, up to a / ? # , ; & | \ < > or bracket, a quote (written as in HTML or a
-// JavaScript string, it starts with one of those), a space or another link's scheme. What follows
+// JavaScript string, it starts with one of those), a space, another link's scheme, or a sign a key's
+// value can follow (a : that no port's digits do, an =, either written as in a URL, or a fullwidth
+// colon: "u:p@password: hunter2"). What follows
 // it, a path, a query or another link, is left to the shape and key rules. A scheme, of up to 32
 // characters, can be glued on to a word or a number ("12/04/1990https://", "DatabaseUrlpostgresql://").
 // A password filtered is not read again, but for its @ and its host after it, when they are left.
@@ -232,7 +234,7 @@ const SCHEME = String.raw`[A-Za-z][\w+.-]{0,31}:\/\/`;
 const QUOTE_MARK = String.raw`["']|%2[27]`;
 const CLOSING_QUOTE = String.raw`(?:"|%22|&(?:quot|#34);|\\u0022)(?=[,:}\]])`;
 const PASSWORD_CHARACTER = String.raw`(?:(?!:\/\/|\s|${CLOSING_QUOTE})[^])`;
-const HOST_CHARACTER = String.raw`(?:(?!${SCHEME}|\s|${QUOTE_MARK})[^/?#,;&|\\<>()[\]{}])`;
+const HOST_CHARACTER = String.raw`(?:(?!${SCHEME}|\s|${QUOTE_MARK}|:(?!\d)|%(?:25)?3[AaDd])[^/?#,;&|\\<>()[\]{}=\uff1a])`;
 // What starts a link's password: its scheme and user, and its ":", but for a password filtered,
 // unless its @ is next
 const LINK_USER = String.raw`(${SCHEME}[^\s:@/]*:)(?!\[Filtered\](?!@))`;

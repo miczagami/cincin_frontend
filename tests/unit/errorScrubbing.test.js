@@ -1131,6 +1131,16 @@ for (const [text, expected] of [
   ...['/', '?', '#', ',', ';', '&', '|', '\\', '<', '(', ')', '[', ']', '{', '}', '"', "'", '%22', '%27', '&quot;', '&#39;', '\\u0022']
     .map((sign) => [`GET http://u:pw@db${sign}x`, `GET http://u:[Filtered]${sign}x`]),
   ['GET http://u:pw@db>x', 'GET http://u:[Filtered]>[Filtered]'],
+  // and at a : that no port's digits follow, an = or either written as in a URL, or a fullwidth colon,
+  // so a key's word read as the host keeps its sign, and its value is filtered as a key's
+  ['GET https://u:p@password: hunter2 failed', 'GET https://u:[Filtered]: [Filtered]'],
+  ['http://u:p@name=Jane Citizen', 'http://u:[Filtered]=[Filtered]'],
+  ['http://u:p@pin: 1234', 'http://u:[Filtered]: [Filtered]'],
+  ['http://u:p@pin%3A1234', 'http://u:[Filtered]%3A[Filtered]'],
+  ['http://u:p@name%3DJane Citizen', 'http://u:[Filtered]%3D[Filtered]'],
+  ['http://u:p@name\uff1aJane Citizen', 'http://u:[Filtered]\uff1a[Filtered]'],
+  ['GET postgres://u:p4ss@db:Jane Citizen', 'GET postgres://u:[Filtered]:[Filtered]'],
+  ['GET postgres://u:p4ss@db::5432/x', 'GET postgres://u:[Filtered]:[Filtered]'],
   // or after a scheme glued on to it, which the scheme takes
   ['postgres://u:pw1secret@dbredis://:pw2secret@r', 'postgres://u:[Filtered]dbredis://:[Filtered]'],
   // or after its domain, which no address takes

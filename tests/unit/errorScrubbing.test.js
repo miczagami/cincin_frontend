@@ -701,6 +701,11 @@ for (const [text, expected] of [
   ['Invalid name "Jane Citizen"', 'Invalid name [Filtered]'],
   ['Display name "Jane Citizen" already taken', 'Display name [Filtered]'],
   ['Guest name (Jane Citizen) is already taken', 'Guest name [Filtered]'],
+  // After any of the words of a token's or a name's key
+  ...['jwt', 'sid', 'session', 'auth', 'fcm', 'cookie', 'signature', 'otp'].map((word) => [`Invalid ${word} abc123def456`, `Invalid ${word} [Filtered]`]),
+  ...['holder', 'owner', 'recipient', 'contact', 'author'].map((word) => [`Invalid ${word} Jane Citizen`, `Invalid ${word} [Filtered]`]),
+  ['Account holder Jane Citizen', 'Account holder [Filtered]'],
+  ['Invalid label "Jane Citizen"', 'Invalid label [Filtered]'],
 ]) {
   test(`"${text}" is filtered from the word after its key`, () => {
     assert.equal(scrubbed(text), expected);
@@ -715,6 +720,11 @@ for (const text of [
   'Join failed: name taken',
   'Join failed: name Jane taken',
   'Upload failed: fileName "report.pdf"',
+  // or a word that says what happened to a secret
+  '[Push] Token registered (android)',
+  'Refresh failed: auth required',
+  'Session expired',
+  'Login failed: password mismatch',
 ]) {
   test(`"${text}" is kept as it is, as no value after its key`, () => {
     assert.equal(scrubbed(text), text);
@@ -845,10 +855,14 @@ for (const [text, expected] of [
   ['GET /verify/abcdefghij0123456789xyz failed', 'GET /verify/[Filtered] failed'],
   ['GET /api/invites/abcdefghij0123456789xyz/accept failed', 'GET /api/invites/[Filtered]/accept failed'],
   ['GET /auth/magic/abcdefghij0123456789xyz failed', 'GET /auth/magic/[Filtered] failed'],
+  ['GET /session/abcdefghij0123456789xyz failed', 'GET /session/[Filtered] failed'],
+  ['GET /api/jwt/abcdefghij0123456789xyz failed', 'GET /api/jwt/[Filtered] failed'],
   ['GET /games/shared/0123456789abcdef0123456789abcdef failed', 'GET /games/shared/[Filtered] failed'],
   ['GET /reset/abcdefghij0123456789xyz failed', 'GET /reset/[Filtered] failed'],
   // A one-time code before the words that name it, and the name of who is signed in
   ['482913 is your verification code', '[Filtered] is your verification code'],
+  ['482913 is your login token', '[Filtered] is your login token'],
+  ['482913 is your one-time otp', '[Filtered] is your one-time otp'],
   ['Sync failed: signed in as Jane Citizen', 'Sync failed: signed in as [Filtered]'],
 ]) {
   test(`${JSON.stringify(text)} is scrubbed of the shapes in it`, () => {
@@ -1174,7 +1188,8 @@ for (const [text, expected] of [
   ['Join failed (session name: Jane Citizen)', 'Join failed (session name: [Filtered]'],
   ['invalid email name=Jane Citizen', 'invalid email name=[Filtered]'],
   ['Session tel: +61 412 345 678', 'Session tel: [Filtered]'],
-  ['Cookie dob=12 April 1990', 'Cookie dob=[date]'],
+  // A cookie's value can follow its word with no separator, so it runs from there
+  ['Cookie dob=12 April 1990', 'Cookie [Filtered]'],
 ]) {
   test(`"${text}" is filtered to the end of its line, so no part of the value is left`, () => {
     assert.equal(scrubbed(text), expected);

@@ -20,28 +20,34 @@ const FILTERED = '[Filtered]';
 // "shipping" holds "pin"), and are filtered too: a value filtered for nothing costs less than one
 // sent. Each word lists its kinds: a token's (whose value is one word: in a link, one is followed
 // by the link's next parameter), a number's (which can be written straight after the key with no
-// separator, as in "phone 0412 345 678"), both or neither.
+// separator, as in "phone 0412 345 678"), a secret's or a name's (whose value can be written
+// straight after the key too: "token abc123", "holder Jane Citizen"), or none.
 const SENSITIVE_WORDS = {
-  name: [], nick: [], label: [], holder: [], owner: [], recipient: [], contact: [], author: [],
+  name: ['name'], nick: ['name'], label: ['name'], holder: ['name'], owner: ['name'], recipient: ['name'], contact: ['name'], author: ['name'],
   dob: ['number'], birth: ['number'], born: ['number'], phone: ['number'], mobile: ['number'], cell: ['number'], tel: ['number'],
   msisdn: ['number'], address: [], mail: [], card: [], ccnum: [], cvc: ['number'], cvv: ['number'], expir: ['number'], iban: ['number'],
-  bsb: ['number'], account: ['number'], acct: ['number'], routing: [], pass: [], pwd: [], apikey: ['token'], sortcode: [],
-  secret: ['token'], pin: ['number'], otp: ['token', 'number'], token: ['token'], jwt: ['token'], fcm: ['token'], xaccess: ['token'],
-  auth: ['token'], cookie: ['token'], session: ['token'], signature: ['token'], credential: [],
+  bsb: ['number'], account: ['number'], acct: ['number'], routing: [], pass: ['secret'], pwd: ['secret'], apikey: ['token', 'secret'], sortcode: [],
+  secret: ['token', 'secret'], pin: ['number'], otp: ['token', 'number', 'secret'], token: ['token', 'secret'], jwt: ['token', 'secret'],
+  fcm: ['token', 'secret'], xaccess: ['token', 'secret'], auth: ['token', 'secret'], cookie: ['token', 'secret'], session: ['token', 'secret'],
+  signature: ['token', 'secret'], credential: ['secret'],
 };
 // Keys too short to be read inside others, sensitive only whole: a pan, a pw, a sid, a ph, a mob, an
 // acc, an A/C, an exp, an alt
 const WHOLE_KEYS = {
-  pan: [], pw: [], sid: ['token'], ph: ['number'], mob: ['number'], acc: ['number'], 'a/c': ['number'], exp: ['number'], alt: [],
+  pan: [], pw: ['secret'], sid: ['token', 'secret'], ph: ['number'], mob: ['number'], acc: ['number'], 'a/c': ['number'], exp: ['number'], alt: [],
 };
 const wordsOf = (words, kind) => Object.keys(words).filter((word) => words[word].includes(kind));
-const anyOf = (words, kind) => [...wordsOf(SENSITIVE_WORDS, kind), `^(?:${wordsOf(WHOLE_KEYS, kind).join('|')})$`, ...words].join('|');
+/** A pattern of the words of `kind`, held anywhere or whole as WHOLE_KEYS says, and of `extra`. */
+const anyOf = (kind, extra = []) => {
+  const whole = wordsOf(WHOLE_KEYS, kind);
+  return [...wordsOf(SENSITIVE_WORDS, kind), ...(whole.length ? [`^(?:${whole.join('|')})$`] : []), ...extra].join('|');
+};
 const SENSITIVE = new RegExp(`${Object.keys(SENSITIVE_WORDS).join('|')}|(?:code|key)(?:id|hash|value)?s?$|^(?:${Object.keys(WHOLE_KEYS).join('|')})$`);
 // Keys of tokens, and of numbers: a code's is both ("verification code 482913")
-const TOKEN_KEY = new RegExp(anyOf(['(?:code|key)$'], 'token'));
+const TOKEN_KEY = new RegExp(anyOf('token', ['(?:code|key)$']));
 // The words a number can follow, with a space or glued on ("phone 0412 345 678", "code482913")
 const NUMBER_WORDS = [...wordsOf(SENSITIVE_WORDS, 'number'), 'code'];
-const NUMBER_KEY = new RegExp(anyOf(['code'], 'number'));
+const NUMBER_KEY = new RegExp(anyOf('number', ['code']));
 // Keys that hold a sensitive word but are known to be no one's data, each the whole key, with or
 // without an s
 const NOT_SENSITIVE = new Set([
@@ -117,9 +123,10 @@ const LINK_PASSWORD = /(?<![\w+.-])([A-Za-z][\w+.-]*:\/\/[^\s:@/]*:)\S{0,256}?@(
 // A part of a path of 20 or more word characters or dashes, after a part that names a reset, a
 // verification, an invite, a token, a magic link or a shared one: the token the link carries
 const PATH_TOKEN = /\/([\w-]{20,})(?=[/?#\s]|$)/g;
-const PATH_TOKEN_PART = /reset|verif|invite|token|magic|shared/i;
+const PATH_TOKEN_PART = new RegExp(['reset', 'verif', 'invite', 'magic', 'shared', ...wordsOf(SENSITIVE_WORDS, 'secret')].join('|'), 'i');
 // A one-time code before the words that name it ("482913 is your verification code")
-const NAMED_CODE = /(?<![\w-])\d{4,8}(?=[^\S\r\n]+is[^\S\r\n]+your[^\S\r\n]+(?:[\w-]+[^\S\r\n]+){0,3}(?:code|otp|pin|passcode|password)\b)/gi;
+const NAMED_CODE_WORDS = ['code', 'pin', ...wordsOf(SENSITIVE_WORDS, 'secret')];
+const NAMED_CODE = new RegExp(String.raw`(?<![\w-])\d{4,8}(?=[^\S\r\n]+is[^\S\r\n]+your[^\S\r\n]+(?:[\w-]+[^\S\r\n]+){0,3}(?=[\w-]*(?:${NAMED_CODE_WORDS.join('|')}))[\w-]+(?![\w-]))`, 'gi');
 // Who is signed in, to the end of the line
 const SIGNED_IN = /\b((?:signed|logged)[^\S\r\n]+in[^\S\r\n]+as[^\S\r\n]+)[^\r\n]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
@@ -282,13 +289,17 @@ function valueEnd(text, start, kind, quote) {
 
 // A word and the spaces after it, before more on its line
 const WORD_BEFORE_MORE = /(?<![\w-])([\w-]+)[^\S\r\n]+(?=\S)/g;
-// Words a value can follow with no separator: a token's, a secret's, a password's or a
-// credential's, and a name's
-const BARE_SECRET_KEY = /token|secret|pass|pwd|credential|apikey/;
-const BARE_NAME_KEY = /name/;
+// Words a value can follow with no separator: a secret's and a name's (SENSITIVE_WORDS)
+const BARE_SECRET_KEY = new RegExp(anyOf('secret'));
+const BARE_NAME_KEY = new RegExp(anyOf('name'));
+// Words after a secret's key that say what happened to it, not what it is ("token expired")
+const SAYS_WHAT_HAPPENED = ['expired', 'invalid', 'missing', 'required', 'revoked', 'rejected', 'refresh', 'refreshed', 'mismatch',
+  'incorrect', 'changed', 'updated', 'verified', 'created', 'deleted', 'provided', 'accepted', 'generated', 'unavailable', 'malformed',
+  'length', 'policy', 'strength', 'format', 'registered', 'restored', 'failed', 'rotated', 'stored', 'cleared', 'removed'];
 // What starts a value after them: a word that holds a digit (of three characters or more) or has
-// six or more; or two words that start with a capital, or a quote or a bracket
-const BARE_SECRET = /(?=\S*\d)\S{3}|\S{6}/y;
+// six or more, but for one that says what happened to a secret; or two words that start with a
+// capital, or a quote or a bracket
+const BARE_SECRET = new RegExp(String.raw`(?!(?:${SAYS_WHAT_HAPPENED.join('|')})(?![\w-]))(?:(?=\S*\d)\S{3}|\S{6})`, 'iy');
 const BARE_NAME = /[A-Z][\w'-]*[^\S\r\n]+[A-Z]|["'(\[\u201c]/y;
 // A word after them that is a word of the same key (with a letter), which the key's separator
 // follows, or a separator word: what follows it is the key's value, read with the key
@@ -306,11 +317,10 @@ function scrubBareValues(text) {
     const key = normaliseKey(match[1]);
     if (isException(key)) continue;
     const start = WORD_BEFORE_MORE.lastIndex;
-    const value = BARE_SECRET_KEY.test(key) ? BARE_SECRET : BARE_NAME_KEY.test(key) ? BARE_NAME : null;
-    if (!value) continue;
-    value.lastIndex = start;
+    // A key can be both ("author" holds "auth")
+    const values = [...(BARE_SECRET_KEY.test(key) ? [BARE_SECRET] : []), ...(BARE_NAME_KEY.test(key) ? [BARE_NAME] : [])];
     KEY_GOES_ON.lastIndex = start;
-    if (!value.test(text) || KEY_GOES_ON.test(text)) continue;
+    if (!values.some((value) => { value.lastIndex = start; return value.test(text); }) || KEY_GOES_ON.test(text)) continue;
     const end = lineEnd(text, start);
     if (MARKER.test(text.slice(start, end).trim())) continue;
     out += text.slice(copied, start) + FILTERED;

@@ -351,13 +351,19 @@ const WORD_BEFORE_MORE = /(?<![\w-])([\w-]+)[)\]]?[^\S\r\n]+(?=\S)/g;
 const BARE_SECRET_KEY = new RegExp(anyOf('secret'));
 const BARE_NAME_KEY = new RegExp(anyOf('name'));
 // What starts a value after them: a word that holds a digit (of three characters or more) or has
-// six or more, whatever it says (what follows "token rotated", "password stored" can be the
-// secret); or a word that starts with a capital, or a quote or a bracket
+// six or more; or a word that starts with a capital, or a quote or a bracket
 const BARE_SECRET = /(?=\S*\d)\S{3}|\S{6}/y;
+// Words after a secret's or a name's key that say what happened to it ("token expired"), and the
+// spaces and punctuation after one: what follows on its line, whatever it is, is the value ("token
+// rotated to abc123", "token expired; password hunter2"), and with nothing it is no value
+const SAYS_WHAT_HAPPENED = ['expired', 'invalid', 'missing', 'required', 'revoked', 'rejected', 'refresh', 'refreshed', 'mismatch',
+  'incorrect', 'changed', 'updated', 'verified', 'created', 'deleted', 'provided', 'accepted', 'generated', 'unavailable', 'malformed',
+  'length', 'policy', 'strength', 'format', 'registered', 'restored', 'failed', 'rotated', 'stored', 'cleared', 'removed'];
+const WHAT_HAPPENED = new RegExp(String.raw`(?:${SAYS_WHAT_HAPPENED.join('|')})(?![\w-])(?:${SPACE}|[:;,.!?-])*`, 'iy');
 const BARE_NAME = /[A-Z"'(\[\u201c]/y;
 // A word after them that is a word of the same key (with a letter), which the key's separator
 // follows, or a separator word: what follows it is the key's value, read with the key
-const KEY_GOES_ON = new RegExp(String.raw`(?=[^\s:=]*[A-Za-z])\S*[:=](?=\s|$)|(?:${[...SEPARATOR_WORDS, ...SEPARATOR_WORDS_BEFORE_TO].join('|')})(?![\w-])`, 'iy');
+const KEY_GOES_ON = new RegExp(String.raw`(?=[^\s:=]*[A-Za-z])\S*[:=](?=\s|$)|${WORD_SEPARATOR}(?![\w-])`, 'y');
 
 /**
  * `text` with the value written straight after a secret's or a name's key, with no separator
@@ -381,10 +387,15 @@ function scrubBareValues(text) {
     // A key can be both ("author" holds "auth")
     const values = [...(secret ? [BARE_SECRET] : []), ...(BARE_NAME_KEY.test(key) ? [BARE_NAME] : [])];
     KEY_GOES_ON.lastIndex = start;
-    if (!values.some((value) => { value.lastIndex = start; return value.test(text); }) || KEY_GOES_ON.test(text)) continue;
-    const end = lineEnd(text, start);
-    if (MARKER.test(text.slice(start, end).trim())) continue;
-    out += text.slice(copied, start) + FILTERED;
+    if (values.length === 0 || KEY_GOES_ON.test(text)) continue;
+    WHAT_HAPPENED.lastIndex = start;
+    const happened = WHAT_HAPPENED.test(text);
+    const valueStart = happened ? WHAT_HAPPENED.lastIndex : start;
+    if (!happened && !values.some((value) => { value.lastIndex = start; return value.test(text); })) continue;
+    const end = lineEnd(text, valueStart);
+    const value = text.slice(valueStart, end).trim();
+    if (value === '' || MARKER.test(value)) continue;
+    out += text.slice(copied, valueStart) + FILTERED;
     copied = end;
     WORD_BEFORE_MORE.lastIndex = end;
   }

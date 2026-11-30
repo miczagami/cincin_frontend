@@ -775,34 +775,46 @@ for (const text of [
   'Upload failed: fileName "report.pdf"',
   'Request failed with status code 503',
   'Unknown country code 61',
+  // or a word that says what happened to a secret or a name, with nothing but punctuation after it
+  'Refresh failed: auth required',
+  'Session expired',
+  'Login failed: password mismatch',
+  'Push failed: token expired.',
+  'Join failed: Display name changed!',
 ]) {
   test(`"${text}" is kept as it is, as no value after its key`, () => {
     assert.equal(scrubbed(text), text);
   });
 }
 
-// A word that says what happened to a secret is read as its value too, as what follows it can be
-// the secret ("token rotated to abc123def456"), to the end of its line
+// After a word that says what happened to a secret or a name, what follows it on its line is the
+// value, whatever it is ("token rotated to abc123def456"), to the end of its line
 for (const [text, expected] of [
-  ['Login: password expired hunter2xyz', 'Login: password [Filtered]'],
-  ['CSRF token mismatch abc123def456', 'CSRF token [Filtered]'],
+  ['Login: password expired hunter2xyz', 'Login: password expired [Filtered]'],
+  ['CSRF token mismatch abc123def456', 'CSRF token mismatch [Filtered]'],
   ...['invalid', 'missing', 'incorrect', 'rejected', 'refresh', 'provided', 'rotated', 'stored', 'registered', 'failed', 'generated'].flatMap((word) => [
-    [`Login: password ${word} hunter2xyz`, 'Login: password [Filtered]'],
-    [`CSRF token ${word} abc123def456 (retry)`, 'CSRF token [Filtered]'],
+    [`Login: password ${word} hunter2xyz`, `Login: password ${word} [Filtered]`],
+    [`CSRF token ${word} abc123def456 (retry)`, `CSRF token ${word} [Filtered]`],
   ]),
-  ['Token refresh failed abc123def456', 'Token [Filtered]'],
-  ['Push failed: token rotated to abc123def456', 'Push failed: token [Filtered]'],
-  ['Login failed: password stored as hunter2', 'Login failed: password [Filtered]'],
-  ['Push failed: token failed with abc123def456', 'Push failed: token [Filtered]'],
-  ['Login failed: password failed check hunter2', 'Login failed: password [Filtered]'],
-  ['Push failed: token stored in cache abc123def456', 'Push failed: token [Filtered]'],
-  ['Deploy failed: secret rotated by ops abc123def456', 'Deploy failed: secret [Filtered]'],
-  ['[Push] Token registered (android)', '[Push] Token [Filtered]'],
-  ['Refresh failed: auth required', 'Refresh failed: auth [Filtered]'],
-  ['Session expired', 'Session [Filtered]'],
-  ['Login failed: password mismatch', 'Login failed: password [Filtered]'],
+  ['Token refresh failed abc123def456', 'Token refresh [Filtered]'],
+  ['Push failed: token rotated to abc123def456', 'Push failed: token rotated [Filtered]'],
+  ['Login failed: password stored as hunter2', 'Login failed: password stored [Filtered]'],
+  ['Push failed: token failed with abc123def456', 'Push failed: token failed [Filtered]'],
+  ['Login failed: password failed check hunter2', 'Login failed: password failed [Filtered]'],
+  ['Push failed: token stored in cache abc123def456', 'Push failed: token stored [Filtered]'],
+  ['Deploy failed: secret rotated by ops abc123def456', 'Deploy failed: secret rotated [Filtered]'],
+  ['[Push] Token registered (android)', '[Push] Token registered [Filtered]'],
+  ['Push failed: token expired 3 times', 'Push failed: token expired [Filtered]'],
+  // after punctuation too, and a second key and its value with it
+  ['token expired; password correcthorse retry 2', 'token expired; [Filtered]'],
+  ['session token expired, display name: Jane Citizen, retry in 30s', 'session token expired, [Filtered]'],
+  ['Join failed: name expired. Jane Citizen', 'Join failed: name expired. [Filtered]'],
+  ['Join failed: Display name changed, Jane Citizen', 'Join failed: Display name changed, [Filtered]'],
+  // and a value after the key, or a key in its value, as before
+  ['password hunter2 password failed', 'password [Filtered]'],
+  ['name Jane Citizen token stored', 'name [Filtered]'],
 ]) {
-  test(`"${text}" is filtered from the word after its key, whatever the word says`, () => {
+  test(`"${text}" is filtered from the word after what happened to its secret or name`, () => {
     assert.equal(scrubbed(text), expected);
   });
 }

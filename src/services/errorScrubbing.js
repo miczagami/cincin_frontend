@@ -207,26 +207,31 @@ const SEPARATOR_WORDS = ['is', 'was', 'on', 'are', 'were'];
 const SEPARATOR_WORDS_BEFORE_TO = ['set', 'changed', 'updated'];
 const WORD_SEPARATOR = String.raw`(?:${SEPARATOR_WORDS.map(anyCase).join('|')}|(?:${SEPARATOR_WORDS_BEFORE_TO.map(anyCase).join('|')})${SPACE}+${anyCase('to')})`;
 // After the first, a word of a key can be one in round brackets with no separator or digit in it
-// ("Password (old)"), or a number ("Guest name 2", "Name #2")
-const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)|#?\d+`;
+// ("Password (old)"), a number ("Guest name 2", "Name #2"), or what scrubbing put in place of a
+// shape, in quotes or brackets or not ("Password for [date] is", "Password for "[email]" is")
+const SHAPE_MARKER = String.raw`["'<(\[]?\[(?:Filtered|email|date|phone|card|iban)\][\]"'>)]?`;
+const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)|#?\d+|${SHAPE_MARKER}`;
 // What separates a key from its value: =, :, =>, ->, a fullwidth colon, a dash, the end of an XML
 // element's tag, %3D or %3A (written as in a URL once or twice), with any quotes; a -, | or ~ with
-// spaces around it; a separator word; or, after a key of a number, the space before a number that
-// is no word of the key (captured)
-const SEPARATOR = [
+// spaces around it; or a separator word (SEPARATOR_NOT_BEFORE_NUMBER); or, after a key of a number,
+// the space before a number that is no word of the key (captured)
+const SEPARATOR_NOT_BEFORE_NUMBER = [
   String.raw`${QUOTE}\s*(?:=>|->|[=:\uff1a>\u2013\u2014]|%(?:25)?3[AaDd])${SPACE}*${QUOTE}`,
   String.raw`${SPACE}+(?:--?|[|~])${SPACE}+${QUOTE}`,
   String.raw`${SPACE}+${WORD_SEPARATOR}(?:${SPACE}+${QUOTE}|(?=[\r\n]|$))`,
+];
+const SEPARATOR = [
+  ...SEPARATOR_NOT_BEFORE_NUMBER,
   String.raw`(\.?${SPACE}+)(?=[#(]?\+?\d|\[phone\])(?!#?\d{1,2}${SPACE}*[:=])`,
 ].join('|');
 // A key starts after no word, or after a quote written as in a URL, or an
 // opening square bracket written as in a URL, or at a letter glued on after a closing square bracket
 // ("[object Object]password=", "users[0]email="). Its words are read up to the first separator, so a
 // second scrub reads the key the first read ("Phone on record [Filtered]" is read as "Phone on").
-const KEY = new RegExp(
-  String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A-Za-z_]))|[\w\]-]\.|%(?=5[BbDd]|2[27]))(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${SEPARATOR})`,
-  'g',
-);
+const keyBefore = (separator) => String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A-Za-z_]))|[\w\]-]\.|%(?=5[BbDd]|2[27]))(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${separator})`;
+const KEY = new RegExp(keyBefore(SEPARATOR), 'g');
+// A key read on past a number in its words, which no number's key is: "password for user 42 is"
+const KEY_PAST_NUMBER = new RegExp(keyBefore(SEPARATOR_NOT_BEFORE_NUMBER.join('|')), 'y');
 // The rest of a line
 const LINE = /[^\r\n]*/y;
 // What a line that goes on to the next ends with
@@ -414,12 +419,19 @@ function scrubKeyValues(text) {
   let out = '';
   let copied = 0; // how much of `text` is in `out`
   KEY.lastIndex = 0;
-  for (let match = KEY.exec(text); match; match = KEY.exec(text)) {
-    const kind = classifyWrittenKey(match[1]);
-    const beforeNumber = match[2] !== undefined;
+  for (let found = KEY.exec(text); found; found = KEY.exec(text)) {
+    let match = found;
+    let kind = classifyWrittenKey(match[1]);
+    // A number after a key of no number is a word of the key, which goes on past it ("password for
+    // user 42 is"), when it does
+    if (match[2] !== undefined && !kind.numberKey) {
+      KEY_PAST_NUMBER.lastIndex = match.index;
+      match = KEY_PAST_NUMBER.exec(text);
+      kind = match ? classifyWrittenKey(match[1]) : NOT_A_KEY;
+    }
     // A value of a key that isn't sensitive may hold keys of its own, as a URL does
-    if (!kind.sensitive || (beforeNumber && !kind.numberKey)) continue;
-    const start = valueStart(match) ?? KEY.lastIndex;
+    if (!kind.sensitive) continue;
+    const start = valueStart(match) ?? match.index + match[0].length;
     const end = valueEnd(text, start, kind, OPEN_QUOTE.exec(match[0])?.[1]);
     const value = text.slice(start, end).trim();
     if (value === '' || MARKER.test(value)) continue;

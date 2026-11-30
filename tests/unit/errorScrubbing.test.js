@@ -712,6 +712,18 @@ for (const [text, expected] of [
   ['Reset failed: password for jane@example.com is hunter2', 'Reset failed: password for [email] is [Filtered]'],
   ['Reset failed: token for jane@example.com is abcdef123456', 'Reset failed: token for [email] is [Filtered]'],
   ['Display name for jane@example.com changed to Jane Citizen', 'Display name for [email] changed to [Filtered]'],
+  // and who it is for written with a number
+  ['Reset failed: password for user 42 is hunter2', 'Reset failed: password for user 42 is [Filtered]'],
+  ['Reset failed: token for device 12345 is abcdef123456', 'Reset failed: token for device 12345 is [Filtered]'],
+  ['Display name for guest 2 changed to Jane Citizen', 'Display name for guest 2 changed to [Filtered]'],
+  ['Join failed: password for game 12 set to hunter2', 'Join failed: password for game 12 set to [Filtered]'],
+  ['Reset failed: password for player #3 was hunter2', 'Reset failed: password for player #3 was [Filtered]'],
+  // or with a date, or an address in quotes or brackets
+  ['Reset failed: password for 2026-11-29 is hunter2', 'Reset failed: password for [date] is [Filtered]'],
+  ['Reset failed: password for "jane@example.com" is hunter2', 'Reset failed: password for "[email]" is [Filtered]'],
+  ['Reset failed: password for <jane@example.com> is hunter2', 'Reset failed: password for <[email]> is [Filtered]'],
+  ['Reset failed: password for (jane@example.com) is hunter2', 'Reset failed: password for ([email]) is [Filtered]'],
+  ['Reset failed: password for [jane@example.com] is hunter2', 'Reset failed: password for [[email]] is [Filtered]'],
   // After a name's word, a word that starts with a capital, as the backend reads it
   ['Name Jane', 'Name [Filtered]'],
   ['--name Jane', '--name [Filtered]'],

@@ -578,6 +578,11 @@ function inUuid(text, at, length) {
   }
   return false;
 }
+/** Where the first UUID of `text` that starts from `from` up to `to` starts, or -1 when none does. */
+function uuidStartIn(text, from, to) {
+  for (const uuid of text.slice(from, to + UUID_LENGTH).matchAll(UUID)) if (from + uuid.index < to) return from + uuid.index;
+  return -1;
+}
 /** Where the run of letters and digits of `text` around `at` starts and ends, up to ID_REACH either way. */
 function runAround(text, at) {
   let start = at;
@@ -663,6 +668,21 @@ const PHONE = new RegExp(String.raw`(?:${[
   String.raw`(?<![\d+.])(?:${countryPhone(PHONE_GAP)})`,
   String.raw`(?<![\d+.])(?:1[ .-])?[2-9]\d{2}([ .-]?)\d{3}\1\d{4}`,
 ].join('|')})(?!\d)`, 'g');
+// A phone number whole, and what can be between its groups at its end
+const WHOLE_PHONE = new RegExp(`^(?:${PHONE.source})$`);
+const GROUPS_END = new RegExp(`${GROUP}+$`);
+const phoneOutsideIds = outsideIds('[phone]');
+/**
+ * A replacer of phone numbers: '[phone]' for one that is no part of an ID, and for one whose groups
+ * run on into a UUID after it ("0412345678 3af51700-..."), up to the UUID, which is kept whole.
+ */
+function phoneFiltered(match, ...rest) {
+  const [at, text] = rest.slice(-2);
+  const uuid = uuidStartIn(text, at + 1, at + match.length);
+  const phone = uuid === -1 ? '' : match.slice(0, uuid - at).replace(GROUPS_END, '');
+  if (WHOLE_PHONE.test(phone) && !inId(text, at, phone.length, true)) return `[phone]${match.slice(phone.length)}`;
+  return phoneOutsideIds(match, ...rest);
+}
 // A phone number, and a card number, read where it starts (numberAcross)
 const NUMBERS_AT = [[new RegExp(PHONE.source, 'y'), () => true], [new RegExp(CARD.source, 'y'), (run) => cardAtStart(run) !== run]];
 // A number of four digits or more glued to a word a number can follow ("phone0412345678",
@@ -808,7 +828,7 @@ export function scrubWholeText(text) {
     .replace(BANK_ACCOUNT, FILTERED)
     .replace(GLUED_NUMBER, outsideIds(FILTERED, { part: GLUED_DIGITS }))
     .replace(GLUED_SECRET, outsideIds(FILTERED, { part: GLUED_DIGITS }))
-    .replace(PHONE, outsideIds('[phone]'));
+    .replace(PHONE, phoneFiltered);
   // A card number a phone number was glued to, and an IBAN a card number was, now apart from it
   const withShapesFiltered = scrubIbans(scrubCards(withNumbersFiltered))
     .replace(NAMED_CODE, FILTERED)

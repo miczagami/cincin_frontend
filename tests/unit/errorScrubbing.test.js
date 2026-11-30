@@ -1800,6 +1800,10 @@ for (const [text, expected] of [
   // Twelve digits in a card's groups, though they pass the Luhn check, are no card
   ['Ref 4242 0000 0000 0001 1 ok', 'Ref 4242 [phone] ok'],
   ['Paid (02) 9876 5432.4242424242424242 1. x', 'Paid [phone].[card] [Filtered]'],
+  // A phone number whose groups run on into a UUID after it, up to the UUID (which a phone's marker
+  // then reads as its value, as the backend does)
+  ['SMS to 0412345678 3af51700-0412-4123-8123-ab12cd34ef56', 'SMS to [phone] [Filtered]'],
+  ['SMS to +61 412 345 678 8c433548-0412-4123-8123-ab12cd34ef56', 'SMS to [phone] [Filtered]'],
 ]) {
   test(`"${text}" is filtered in one scrub, glued shapes and all`, () => {
     assert.equal(scrubbed(text), expected);

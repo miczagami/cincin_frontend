@@ -668,6 +668,10 @@ for (const [text, expected] of [
   ['Save failed: address 2: 12 Vine St', 'Save failed: address 2: [Filtered]'],
   ['Declined: PIN for card 4242: 1234', 'Declined: PIN for card [Filtered]'],
   ['Guest name 2: Jane Citizen', 'Guest name 2: [Filtered]'],
+  // and a key's numbers after what scrubbing put in place of a shape are its value, as a second
+  // scrub reads them, the value's next line too when a separator word ends the line
+  ['x 3704 [phone] 00 is\nfoo', 'x 3704 [phone] [Filtered]'],
+  ['areDE89 3704 0044 0532 0130 00 is\nfoo', 'areDE89 3704 [phone] [Filtered]'],
   // and a number's key keeps none of the numbers after it, the groups of a card or an IBAN a phone
   // number or an IBAN before them was read from
   ['Error x (02) 9876 5432 4242 4242 4242 4242: hunter2', 'Error x [phone] [card]: [Filtered]'],

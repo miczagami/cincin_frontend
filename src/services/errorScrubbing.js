@@ -498,22 +498,28 @@ const openedBy = (match, text) => OPEN_QUOTE.exec(match[0])?.[1]
 // A key whose last words are numbers (and what scrubbing put in place of a shape among them), and
 // one whose last word holds a letter and a digit
 const NUMBER_LAST = new RegExp(String.raw`^([^]*?${SPACE}+)#?\d+(?:${SPACE}+(?:${ANY_MARKER}${SPACE}+)*#?\d+)*$`);
+// and one whose last words are numbers after what scrubbing put in place of a shape
+const MARKER_NUMBERS_LAST = new RegExp(String.raw`^([^]*${ANY_MARKER}${SPACE}+)#?\d+(?:${SPACE}+#?\d+)*$`);
 const DIGIT_WORD_LAST = new RegExp(String.raw`^([^]*?${SPACE}+)(?=\S*[A-Za-z])\S*\d\S*$`);
 /**
  * Where the value of a key read with numbers as its last words starts, when the words before them
  * are a number's key: at the first number ("pin 12: wrong", "[phone] 4242 4242: hunter2"). A name's
  * key keeps its number as a word of it ("Guest name 2: Jane"); a secret's number is read as a value
  * after it ("password 12: wrong"). And where the value of a secret's key read with a word of letters
- * and digits last starts: at that word, the secret ("token 7a7a7a7a7a: revoked").
+ * and digits last starts: at that word, the secret ("token 7a7a7a7a7a: revoked"). And where the
+ * value of a key that isn't a name's, read with numbers after a marker last, starts: at the first of
+ * them, as a second scrub reads the marker as their key ("x [phone] 00 is" -> "x [phone] [Filtered]").
  */
 function valueStart(match) {
   const secretHead = DIGIT_WORD_LAST.exec(match[1])?.[1];
   if (secretHead !== undefined && BARE_SECRET_KEY.test(normaliseKey(secretHead))) return match.index + secretHead.length;
   const head = NUMBER_LAST.exec(match[1])?.[1];
-  if (head === undefined) return undefined;
-  const key = normaliseKey(head);
-  if (BARE_NAME_KEY.test(key) || !classifyWrittenKey(head.trim()).numberKey) return undefined;
-  return match.index + head.length;
+  if (head !== undefined && !BARE_NAME_KEY.test(normaliseKey(head)) && classifyWrittenKey(head.trim()).numberKey) {
+    return match.index + head.length;
+  }
+  const markerHead = MARKER_NUMBERS_LAST.exec(match[1])?.[1];
+  if (markerHead === undefined || BARE_NAME_KEY.test(normaliseKey(markerHead))) return undefined;
+  return match.index + markerHead.length;
 }
 
 /** `text` with the value of each sensitive key filtered, from its separator to the end of its line. */
@@ -534,8 +540,11 @@ function scrubKeyValues(text) {
     }
     // A value of a key that isn't sensitive may hold keys of its own, as a URL does
     if (!kind.sensitive) continue;
-    const start = valueStart(match) ?? match.index + match[0].length;
-    const end = valueEnd(text, start, kind, openedBy(match, text));
+    // A value that starts before its separator runs at least as far as one read after it would
+    const afterSeparator = match.index + match[0].length;
+    const start = valueStart(match) ?? afterSeparator;
+    const opener = openedBy(match, text);
+    const end = Math.max(valueEnd(text, start, kind, opener), start === afterSeparator ? start : valueEnd(text, afterSeparator, kind, opener));
     const value = text.slice(start, end).trim();
     if (value === '' || MARKER.test(value)) continue;
     out += text.slice(copied, start) + FILTERED;

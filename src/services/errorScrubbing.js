@@ -225,14 +225,18 @@ const SPACE = String.raw`[^\S\r\n]`;
 // The names of the markers scrubbing puts in place of a shape ("[email]"), and a pattern of one
 const SHAPE_NAMES = ['email', 'date', 'phone', 'card', 'iban'];
 const SHAPE = String.raw`\[(?:${SHAPE_NAMES.join('|')})\]`;
+// the names of the markers it puts in place of a Stripe key or ID, and a pattern of a name and of a marker
+const TOKEN_MARKER_NAMES = ['stripe key', 'stripe id'];
+const TOKEN_MARKER_NAME = `(?:${TOKEN_MARKER_NAMES.join('|')})`;
+const TOKEN_MARKER = String.raw`\[${TOKEN_MARKER_NAME}\]`;
 // and of every marker it puts in place of a value or a token
-const MARKER_NAMES = ['Filtered', ...SHAPE_NAMES, 'stripe key', 'stripe id', 'cut'];
+const MARKER_NAMES = ['Filtered', ...SHAPE_NAMES, ...TOKEN_MARKER_NAMES, 'cut'];
 const ANY_MARKER = String.raw`\[(?:${MARKER_NAMES.join('|')})\]`;
 // An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D or %5B%27name%27%5D,
 // as in a URL, or what scrubbing put in place of a Stripe ID or key; but not what scrubbing put in
 // place of a key's value, which ends its line, so a word it is glued on to is read again as it was the
 // first time ("name is[Filtered]")
-const KEY_INDEX = String.raw`(?:\[(?!Filtered\][\r\n])|%5[Bb])${SPACE}*(?:(?:"[^"\r\n\]]*"|'[^'\r\n\]]*'|%2[27](?:[\w .-]|%20)*%2[27]|stripe (?:key|id)|[\w.-]+)${SPACE}*)?(?:\]|%5[Dd])`;
+const KEY_INDEX = String.raw`(?:\[(?!Filtered\][\r\n])|%5[Bb])${SPACE}*(?:(?:"[^"\r\n\]]*"|'[^'\r\n\]]*'|%2[27](?:[\w .-]|%20)*%2[27]|${TOKEN_MARKER_NAME}|[\w.-]+)${SPACE}*)?(?:\]|%5[Dd])`;
 // A word of a key: its name, with the indexes before it and the path and indexes after it. What
 // scrubbing put in place of a shape is no index before it, so "[phone].password" is read from its name
 const KEY_WORD = String.raw`(?:\d*\.?(?!${SHAPE})${KEY_INDEX})*\.?(?:\d+\.)?(?:[Aa]\/[Cc]|[\d-]*[A-Za-z_][\w-]*)(?:\.?${KEY_INDEX}|\.[\w-]+)*(?:\]|%5[Dd])?(?:\(s\)|\*|\))?`;
@@ -247,17 +251,18 @@ const SEPARATOR_WORDS = ['is', 'was', 'on', 'are', 'were'];
 // and the words that do so before a "to"
 const SEPARATOR_WORDS_BEFORE_TO = ['set', 'changed', 'updated'];
 const WORD_SEPARATOR = String.raw`(?:${SEPARATOR_WORDS.map(anyCase).join('|')}|(?:${SEPARATOR_WORDS_BEFORE_TO.map(anyCase).join('|')})${SPACE}+${anyCase('to')})`;
-// Up to three quotes, backticks or brackets a marker is in, each spaced from the next or not
-// ("["[email]"]", "[ [phone] ]", "( "[date]" )")
-const MARKER_OPENERS = String.raw`(?:["'\`<(\[]${SPACE}*){0,3}`;
-const MARKER_CLOSERS = String.raw`(?:${SPACE}*[\]"'\`>)]){0,3}`;
+/**
+ * A pattern of `marker` in up to three quotes, backticks or brackets, each spaced from the next or
+ * not ("["[email]"]", "[ [phone] ]", "( "[date]" )"), or in none.
+ */
+const wrapped = (marker) => String.raw`(?:["'\`<(\[]${SPACE}*){0,3}(?:${marker})(?:${SPACE}*[\]"'\`>)]){0,3}`;
 // What scrubbing put in place of a shape, a Stripe ID or key or a token, in quotes, backticks or
-// brackets (MARKER_OPENERS) or not, is a word of a key, its first too ("Password for [date] is",
+// brackets (wrapped) or not, is a word of a key, its first too ("Password for [date] is",
 // "Password for "[email]" is", ""[email]" is", "["[email]"] is", "[Filtered] is"); but not a
 // "[Filtered]" that ends its line, as a value filtered does, so a separator on the next line is read
 // again as it was the first time, nor a code's before the words that name it ("[Filtered] is your
 // verification code", NAMED_CODE)
-const MARKER_WORD = String.raw`${MARKER_OPENERS}(?:${SHAPE}|\[stripe (?:key|id)\]|\[Filtered\](?![\r\n]|${NAMED_CODE_AFTER}))${MARKER_CLOSERS}`;
+const MARKER_WORD = wrapped(String.raw`${SHAPE}|${TOKEN_MARKER}|\[Filtered\](?![\r\n]|${NAMED_CODE_AFTER})`);
 // After the first, a word of a key can be one in round brackets with no separator or digit in it
 // ("Password (old)"), a number or a version ("Guest name 2", "Name #2", "app 2.0"), or a marker
 const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)|#?\d+(?:\.\d+)*|${MARKER_WORD}`;
@@ -327,7 +332,7 @@ const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'word',
 const NOT_A_KEY = classifyReadings([]);
 // What scrubbing put in place of a shape, a Stripe ID or key or a token: a key with one as a word is
 // sensitive
-const MARKER_KEY_WORD = new RegExp(String.raw`(?<!\S)${MARKER_OPENERS}(?:${SHAPE}|\[stripe (?:key|id)\]|\[Filtered\])${MARKER_CLOSERS}(?!\S)`);
+const MARKER_KEY_WORD = new RegExp(String.raw`(?<!\S)${wrapped(String.raw`${SHAPE}|${TOKEN_MARKER}|\[Filtered\]`)}(?!\S)`);
 const TEXT_KEY = { sensitive: true, token: false, numberKey: false, address: false };
 
 /**

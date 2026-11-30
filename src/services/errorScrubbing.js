@@ -479,14 +479,14 @@ const ID_REACH = 64;
 const LETTER_OR_DIGIT = /[A-Za-z0-9]/;
 /**
  * Whether the `length` characters of `text` at `at` are part of a record ID: a UUID, or, with
- * `runs`, a run of hex digits or a cuid.
+ * `idRuns`, a run of hex digits or a cuid.
  */
-function inId(text, at, length, runs) {
+function inId(text, at, length, idRuns) {
   const from = Math.max(0, at - UUID_LENGTH);
   for (const uuid of text.slice(from, at + length + UUID_LENGTH).matchAll(UUID)) {
     if (from + uuid.index < at + length && at < from + uuid.index + uuid[0].length) return true;
   }
-  if (!runs) return false;
+  if (!idRuns) return false;
   let start = at;
   while (start > Math.max(0, at - ID_REACH) && LETTER_OR_DIGIT.test(text[start - 1])) start -= 1;
   let end = at;
@@ -517,12 +517,12 @@ function phoneAcross(text, start, end) {
 }
 /**
  * A replacer: `marker` (or what it makes of the match) for a match that is no part of an ID. An
- * IBAN is told from a run of hex digits by its check digits (ibanFiltered), so `runs` is false for
+ * IBAN is told from a run of hex digits by its check digits (ibanFiltered), so `idRuns` is false for
  * one, and only a UUID keeps it.
  */
-const outsideIds = (marker, { runs = true } = {}) => (match, ...rest) => {
+const outsideIds = (marker, { idRuns = true } = {}) => (match, ...rest) => {
   const [at, text] = rest.slice(-2);
-  if (inId(text, at, match.length, runs)) return match;
+  if (inId(text, at, match.length, idRuns)) return match;
   return typeof marker === 'function' ? marker(match) : marker;
 };
 // Or what can be between an IBAN's: one of those or a dot
@@ -532,7 +532,9 @@ const IBAN_GAPS = new RegExp(IBAN_GAP, 'g');
 // groups or not (of one or two spaces or dashes, dots, underscores or slashes), that are no part of
 // a longer number, glued on to letters or not, but for an ID's; replaced only when it is in a card
 // number's groups and the Luhn check says it's a card number
-const CARD = new RegExp(String.raw`(?<!\d)[2-6](?:(?:${GROUP}{1,2}|[._/])?\d){12,18}(?!\d)`, 'g');
+// 13 to 19 digits that start with 2 to 6, with `gap` between each two (scrubNumber reads them with none)
+const cardDigits = (gap) => String.raw`[2-6](?:${gap}\d){12,18}`;
+const CARD = new RegExp(String.raw`(?<!\d)${cardDigits(String.raw`(?:${GROUP}{1,2}|[._/])?`)}(?!\d)`, 'g');
 // Two letters, two digits and 11 to 31 letters or digits, in groups of four or not, of spaces of
 // any kind, dots or dashes (IBAN_GAP), in any case. It takes the rest of its run of letters and digits, so IBANs glued together
 // go as one. It is replaced only when it starts with an IBAN of a country that has them, of that
@@ -540,6 +542,9 @@ const CARD = new RegExp(String.raw`(?<!\d)[2-6](?:(?:${GROUP}{1,2}|[._/])?\d){12
 const IBAN = new RegExp(String.raw`(?<![A-Za-z])[A-Za-z]{2}\d{2}(?:${IBAN_GAP}?[A-Za-z0-9]{4}){2,7}(?:${IBAN_GAP}?[A-Za-z0-9]{1,3})?[A-Za-z0-9]*`, 'g');
 // What can be between a phone number's digits: one or two of a GROUP
 const PHONE_GAP = `${GROUP}{0,2}`;
+// A number with the country code of Australia, New Zealand or the UK and no +, with `gap` between
+// its digits, or a North American one with a 1 before it (scrubNumber reads them with no gap)
+const countryPhone = (gap) => String.raw`(?:61|64|44)(?:${gap}\d){8,11}|1[2-9]\d{2}[2-9]\d{6}`;
 // A + and 8 to 12 more digits, or a 0 and 8 to 12 more, or an area code in brackets and 7 to 12
 // more (a mobile's, "(0412)", and 6), in groups (of spaces, one or two, or dashes) or not, that is no
 // part of a longer number. A country code can come before an area code in brackets (+1 (202)
@@ -556,7 +561,7 @@ const PHONE = new RegExp(String.raw`(?:${[
   String.raw`(?<!\+)\((?:\d{1,4}\)(?:${PHONE_GAP}\d){7,12}|0\d{3}\)(?:${PHONE_GAP}\d){6})`,
   String.raw`(?<![\d+])0(?:${PHONE_GAP}\d){8,12}`,
   String.raw`(?<![\d+.])(?:(?:\+\d{1,3}|0\d{1,4})(?:\.\d{2,4}){2,4}|\+\d{1,3} \d{2,4}(?:\.\d{2,4}){2,3})`,
-  String.raw`(?<![\d+.])(?:(?:61|64|44)(?:${PHONE_GAP}\d){8,11}|1[2-9]\d{2}[2-9]\d{6})`,
+  String.raw`(?<![\d+.])(?:${countryPhone(PHONE_GAP)})`,
   String.raw`(?<![\d+.])(?:1[ .-])?[2-9]\d{2}([ .-]?)\d{3}\1\d{4}`,
 ].join('|')})(?!\d)`, 'g');
 // A phone number, read where it starts (phoneAcross)
@@ -668,6 +673,17 @@ function cardFiltered(match) {
   return match;
 }
 
+/** `text` with the keys and tokens of services replaced. */
+const scrubServiceTokens = (text) => text
+  .replace(STRIPE_KEY, '[stripe key]')
+  .replace(STRIPE_ID, '[stripe id]')
+  .replace(SERVICE_TOKEN, FILTERED);
+/** `text` with the tokens after a Bearer or Basic replaced. */
+const scrubBearerTokens = (text) => text.replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`);
+/** `text` with its IBANs replaced (scrubIbans), and its card numbers (scrubCards). */
+const scrubIbans = (text) => text.replace(IBAN, outsideIds(ibanFiltered, { idRuns: false }));
+const scrubCards = (text) => text.replace(CARD, outsideIds(cardFiltered));
+
 /**
  * `text` with every email, token, date, card number, phone number and sensitive key=value
  * replaced. The shapes go first, so keys are read in text as a second scrub would read them. A
@@ -676,32 +692,22 @@ function cardFiltered(match) {
  * between them.
  */
 export function scrubWholeText(text) {
-  const withShapesFiltered = scrubFailingRows(text)
+  const withTokensFiltered = scrubBearerTokens(scrubServiceTokens(scrubFailingRows(text)
     .replace(PEM, FILTERED)
     .replace(SLACK_WEBHOOK, `$1${FILTERED}`)
-    .replace(LINK_PASSWORD, `$1${FILTERED}`)
-    .replace(STRIPE_KEY, '[stripe key]')
-    .replace(STRIPE_ID, '[stripe id]')
-    .replace(SERVICE_TOKEN, FILTERED)
-    .replace(PATH_TOKEN, pathTokenFiltered)
-    .replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`)
+    .replace(LINK_PASSWORD, `$1${FILTERED}`))
+    .replace(PATH_TOKEN, pathTokenFiltered))
     .replace(JWT, (_, before) => `${before}${FILTERED}`)
-    .replace(EMAIL, '[email]')
-    .replace(IBAN, outsideIds(ibanFiltered, { runs: false }))
-    .replace(DATE, '[date]')
-    // A key or a token after a time ("...10:00:00ZBearer abc", "...00Zsk_live_..."), now apart from it
-    .replace(STRIPE_KEY, '[stripe key]')
-    .replace(STRIPE_ID, '[stripe id]')
-    .replace(SERVICE_TOKEN, FILTERED)
-    .replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`)
-    .replace(CARD, outsideIds(cardFiltered))
+    .replace(EMAIL, '[email]');
+  const withDates = scrubIbans(withTokensFiltered).replace(DATE, '[date]');
+  // A key or a token after a time ("...10:00:00ZBearer abc", "...00Zsk_live_..."), now apart from it
+  const withNumbersFiltered = scrubCards(scrubBearerTokens(scrubServiceTokens(withDates)))
     .replace(BANK_ACCOUNT, FILTERED)
     .replace(GLUED_NUMBER, outsideIds(FILTERED))
     .replace(GLUED_SECRET, outsideIds(FILTERED))
-    .replace(PHONE, outsideIds('[phone]'))
-    // A card number a phone number was glued to, and an IBAN a card number was, now apart from it
-    .replace(CARD, outsideIds(cardFiltered))
-    .replace(IBAN, outsideIds(ibanFiltered, { runs: false }))
+    .replace(PHONE, outsideIds('[phone]'));
+  // A card number a phone number was glued to, and an IBAN a card number was, now apart from it
+  const withShapesFiltered = scrubIbans(scrubCards(withNumbersFiltered))
     .replace(NAMED_CODE, FILTERED)
     .replace(SIGNED_IN, `$1${FILTERED}`);
   return scrubBareValues(scrubKeyValues(withShapesFiltered));
@@ -774,12 +780,13 @@ function scrubUrl(url) {
 }
 
 // A number in a phone number's shape: one with its country code, as no size or time is written
-const PHONE_NUMBER = /^(?:(?:61|64|44)\d{8,11}|1[2-9]\d{2}[2-9]\d{6})$/;
+const PHONE_NUMBER = new RegExp(`^(?:${countryPhone('')})$`);
+const CARD_NUMBER = new RegExp(`^${cardDigits('')}$`);
 /** A number shaped like a card number ('[card]') or a phone number ('[phone]'), or the number. */
 function scrubNumber(number) {
   const digits = String(number);
   if (!Number.isSafeInteger(number)) return number;
-  if (/^[2-6]\d{12,18}$/.test(digits) && passesLuhn(digits)) return '[card]';
+  if (CARD_NUMBER.test(digits) && passesLuhn(digits)) return '[card]';
   return PHONE_NUMBER.test(digits) ? '[phone]' : number;
 }
 

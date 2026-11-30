@@ -754,6 +754,21 @@ for (const text of [
   });
 }
 
+// After a word that says what happened to a secret, the next word is the secret when it holds a
+// digit, and is filtered to the end of its line
+for (const [text, expected] of [
+  ['Login: password expired hunter2xyz', 'Login: password expired [Filtered]'],
+  ['CSRF token mismatch abc123def456', 'CSRF token mismatch [Filtered]'],
+  ...['invalid', 'missing', 'incorrect', 'rejected', 'refresh', 'provided', 'rotated', 'stored', 'registered', 'failed', 'generated'].flatMap((word) => [
+    [`Login: password ${word} hunter2xyz`, `Login: password ${word} [Filtered]`],
+    [`CSRF token ${word} abc123def456 (retry)`, `CSRF token ${word} [Filtered]`],
+  ]),
+]) {
+  test(`"${text}" is filtered from the word after what happened to its secret`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
 // More lines a value goes on to: list items of *, • or a number, a line after one that ends with a
 // backslash, the lines up to a quote's close, the line after a value of empty quotes, and an
 // address's lines up to a blank line or a line of another key

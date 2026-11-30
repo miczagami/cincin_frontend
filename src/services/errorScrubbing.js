@@ -322,10 +322,14 @@ const BARE_NAME_KEY = new RegExp(anyOf('name'));
 const SAYS_WHAT_HAPPENED = ['expired', 'invalid', 'missing', 'required', 'revoked', 'rejected', 'refresh', 'refreshed', 'mismatch',
   'incorrect', 'changed', 'updated', 'verified', 'created', 'deleted', 'provided', 'accepted', 'generated', 'unavailable', 'malformed',
   'length', 'policy', 'strength', 'format', 'registered', 'restored', 'failed', 'rotated', 'stored', 'cleared', 'removed'];
-// What starts a value after them: a word that holds a digit (of three characters or more) or has
-// six or more, but for one that says what happened to a secret; or a word that starts with a
-// capital, or a quote or a bracket
-const BARE_SECRET = new RegExp(String.raw`(?!(?:${SAYS_WHAT_HAPPENED.join('|')})(?![\w-]))(?:(?=\S*\d)\S{3}|\S{6})`, 'iy');
+const HAPPENED = String.raw`(?:${SAYS_WHAT_HAPPENED.join('|')})(?![\w-])`;
+// A word that holds a digit, of three characters or more
+const WORD_WITH_DIGIT = String.raw`(?=\S*\d)\S{3}`;
+// What starts a value after them: a word that holds a digit or has six characters or more, but for
+// one that says what happened to a secret, after which the next word is the value when it holds a
+// digit (the word and the spaces after it captured, as they are kept: "password expired
+// hunter2xyz"); or a word that starts with a capital, or a quote or a bracket
+const BARE_SECRET = new RegExp(String.raw`(${HAPPENED}${SPACE}+)${WORD_WITH_DIGIT}|(?!${HAPPENED})(?:${WORD_WITH_DIGIT}|\S{6})`, 'iy');
 const BARE_NAME = /[A-Z"'(\[\u201c]/y;
 // A word after them that is a word of the same key (with a letter), which the key's separator
 // follows, or a separator word: what follows it is the key's value, read with the key
@@ -352,10 +356,13 @@ function scrubBareValues(text) {
     // A key can be both ("author" holds "auth")
     const values = [...(secret ? [BARE_SECRET] : []), ...(BARE_NAME_KEY.test(key) ? [BARE_NAME] : [])];
     KEY_GOES_ON.lastIndex = start;
-    if (!values.some((value) => { value.lastIndex = start; return value.test(text); }) || KEY_GOES_ON.test(text)) continue;
+    const value = values.map((pattern) => { pattern.lastIndex = start; return pattern.exec(text); }).find(Boolean);
+    if (!value || KEY_GOES_ON.test(text)) continue;
+    // What is kept before the value: what happened to the secret
+    const valueStart = start + (value[1]?.length ?? 0);
     const end = lineEnd(text, start);
-    if (MARKER.test(text.slice(start, end).trim())) continue;
-    out += text.slice(copied, start) + FILTERED;
+    if (MARKER.test(text.slice(valueStart, end).trim())) continue;
+    out += text.slice(copied, valueStart) + FILTERED;
     copied = end;
     WORD_BEFORE_MORE.lastIndex = end;
   }

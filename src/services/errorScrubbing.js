@@ -101,6 +101,9 @@ const classifyKey = (key) => classifyReadings(keyReadings(key));
 const GROUP = String.raw`[ \u00a0\u2007\u2009\u202f\u2010-\u2014-]`;
 // Or what can be between an IBAN's: one of those or a dot
 const IBAN_GAP = String.raw`[.${GROUP.slice(1)}`;
+// An IBAN's groups after its country's code and check digits: two to seven of four letters or digits,
+// and up to three after them, apart by IBAN_GAP or not
+const IBAN_GROUPS = String.raw`(?:${IBAN_GAP}?[A-Za-z0-9]{4}){2,7}(?:${IBAN_GAP}?[A-Za-z0-9]{1,3})?`;
 const MONTH = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?![A-Za-z])\.?`;
 const DAY = String.raw`\d{1,2}(?:st|nd|rd|th)?`;
 const DAY_NUMBER = String.raw`(?:3[01]|[12]\d|0?[1-9])`;
@@ -131,7 +134,7 @@ const GROUPS_AFTER = String.raw`(?:(?:(?<=\d)${GROUP_GAP}(?!${WHOLE_DATE}|${DAY_
 // The @ can be written as in a URL (%40) or in HTML (&#64;, &#x40;). A domain that ends with a
 // country's code an IBAN's digits run on from ("jane@x.DE89 3704 0044 0532 0130 00") takes the IBAN
 // with it, as the two can't be told apart.
-const EMAIL = new RegExp(String.raw`(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+(?:@|%40|&#64;|&#x40;)[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9._%+@-]*\.[A-Z]{2,})?(?:(?<=\.[A-Z]{2})\d{2}(?:${IBAN_GAP}?[A-Z0-9]{4}){2,7}(?:${IBAN_GAP}?[A-Z0-9]{1,3})?)?`, 'gi');
+const EMAIL = new RegExp(String.raw`(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+(?:@|%40|&#64;|&#x40;)[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9._%+@-]*\.[A-Z]{2,})?(?:(?<=\.[A-Z]{2})\d{2}${IBAN_GROUPS})?`, 'gi');
 // A JWT starts at the first "eyJ" of its run of word characters and dashes that follows no letter
 // (its header can hold "-eyJ" too, and a number can be glued on before it), so a match starts only
 // where a run starts: the lookahead finds that first "eyJ", and what comes before it in the run is
@@ -755,7 +758,7 @@ const TO_CARD_GROUP = /^\d+(?:\D+(?!(?:\d{4}){1,2}(?!\d))\d+)*\D+(?=(?:\d{4}){1,
 // any kind, dots or dashes (IBAN_GAP), in any case. It takes the rest of its run of letters and digits, so IBANs glued together
 // go as one. It is replaced only when it starts with an IBAN of a country that has them, of that
 // country's length or more, holding 4 digits or more (ibanFiltered).
-const IBAN = new RegExp(String.raw`(?<![A-Za-z])[A-Za-z]{2}\d{2}(?:${IBAN_GAP}?[A-Za-z0-9]{4}){2,7}(?:${IBAN_GAP}?[A-Za-z0-9]{1,3})?[A-Za-z0-9]*`, 'g');
+const IBAN = new RegExp(String.raw`(?<![A-Za-z])[A-Za-z]{2}\d{2}${IBAN_GROUPS}[A-Za-z0-9]*`, 'g');
 // What can be between a phone number's digits: one or two of a GROUP
 const PHONE_GAP = `${GROUP}{0,2}`;
 // A number with the country code of Australia, New Zealand or the UK and no +, with `gap` between
@@ -785,17 +788,19 @@ const WHOLE_PHONE = new RegExp(`^(?:${PHONE.source})$`);
 const GROUPS_END = new RegExp(`${GROUP}+$`);
 const phoneOutsideIds = outsideIds('[phone]');
 /**
+ * The part of a number `match`, at `at` in `text`, before a UUID that starts in it, gaps and all, or
+ * undefined when none does.
+ */
+function headBeforeUuid(match, at, text) {
+  const uuid = uuidStartIn(text, at + 1, at + match.length);
+  return uuid === -1 ? undefined : match.slice(0, uuid - at);
+}
+/** The part of a number before a UUID that starts in it (headBeforeUuid), with no gap at its end, or ''. */
+const beforeUuid = (match, at, text) => headBeforeUuid(match, at, text)?.replace(GROUPS_END, '') ?? '';
+/**
  * A replacer of phone numbers: '[phone]' for one that is no part of an ID, and for one whose groups
  * run on into a UUID after it ("0412345678 3af51700-..."), up to the UUID, which is kept whole.
  */
-/**
- * The part of a number `match`, at `at` in `text`, before a UUID that starts in it, with no gap at its
- * end, or '' when none does.
- */
-function beforeUuid(match, at, text) {
-  const uuid = uuidStartIn(text, at + 1, at + match.length);
-  return uuid === -1 ? '' : match.slice(0, uuid - at).replace(GROUPS_END, '');
-}
 function phoneFiltered(match, ...rest) {
   const [at, text] = rest.slice(-2);
   const phone = beforeUuid(match, at, text);
@@ -898,17 +903,16 @@ const PHONE_AT_END = new RegExp(`(?:${PHONE.source})$`);
  * the UUID then ("0491 570 156 22833d28-...", phoneFiltered).
  */
 function bankAccountFiltered(match, at, text) {
-  const uuid = uuidStartIn(text, at + 1, at + match.length);
-  if (uuid === -1) return FILTERED;
-  const head = match.slice(0, uuid - at);
+  const head = headBeforeUuid(match, at, text);
+  if (head === undefined) return FILTERED;
   const account = head.replace(GROUPS_END, '');
   if (account !== head && PHONE_AT_END.test(text.slice(Math.max(0, at - NUMBER_REACH), at + account.length))) return match;
   return FILTERED + match.slice(head.length);
 }
-// A card number's groups: of four but for the last, an Amex's 4, 6 and 5, a Diners card's 4, 6 and 4,
-// or of eight
 // The fewest digits a card number has
 const MIN_CARD_DIGITS = 13;
+// A card number's groups: of four but for the last, an Amex's 4, 6 and 5, a Diners card's 4, 6 and 4,
+// or of eight
 const CARD_GROUPS = /^\d+$|^(?:\d{4}\D{1,2})+\d{1,4}$|^\d{4}\D{1,2}\d{6}\D{1,2}\d{4,5}$|^\d{8}\D{1,2}\d{8}$/;
 /** Where each group of digits of `run` starts and ends. */
 function digitGroups(run) {
@@ -992,7 +996,7 @@ const cardOutsideIds = outsideIds(cardFiltered);
  * one in an ID's run. One whose groups run on into a UUID that starts with digits ("4242 4242 4242
  * 4242 3af82ed8-...") is read up to the UUID, as a phone number is.
  */
-function cardsOutsideIds(match, at, text) {
+function cardRunFiltered(match, at, text) {
   const card = beforeUuid(match, at, text);
   if (card && !inId(text, at, card.length, true)) {
     const filtered = cardFiltered(card);
@@ -1010,7 +1014,7 @@ function scrubCards(text) {
   let copied = 0;
   CARD.lastIndex = 0;
   for (let match = CARD.exec(text); match; match = CARD.exec(text)) {
-    const filtered = cardsOutsideIds(match[0], match.index, text);
+    const filtered = cardRunFiltered(match[0], match.index, text);
     if (filtered === match[0]) {
       CARD.lastIndex = match.index + (TO_CARD_GROUP.exec(match[0])?.[0].length ?? match[0].length);
       continue;

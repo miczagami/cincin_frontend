@@ -281,13 +281,14 @@ const DASH_BETWEEN = /[A-Za-z_]-+[A-Za-z_]/;
 /**
  * A link's user and its password filtered (LINK_PASSWORD), and its host with them, but for a host that
  * is a key's word (KEY_WORD_HOST) not before a double quote, which no key rule reads after it: that one
- * is left with its @ for the key rules, which filter its value.
+ * is left with its @, or after the address its password ended at, for the key rules, which filter its
+ * value.
  */
 function linkFiltered(match, user, at, host, offset, text) {
-  const name = at && KEY_WORD_HOST.exec(host)?.[1];
+  const name = host === undefined ? undefined : KEY_WORD_HOST.exec(host)?.[1];
   const keyWord = name && (!DASH_BETWEEN.test(name) || WHOLE_KEY_WORD.test(normaliseKey(name)));
   const left = keyWord && text[offset + match.length] !== '"' && classifyKey(name).sensitive;
-  return `${user}${FILTERED}${left ? `@${host}` : ''}`;
+  return `${user}${FILTERED}${left ? `${at ?? ''}${host}` : ''}`;
 }
 // An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D or %5B%27name%27%5D,
 // as in a URL, or what scrubbing put in place of a Stripe ID or key; but not what scrubbing put in

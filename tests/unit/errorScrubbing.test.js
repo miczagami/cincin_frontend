@@ -1263,6 +1263,9 @@ for (const [text, expected] of [
   ['http://u:p@password hunter2', 'http://u:[Filtered]@password [Filtered]'],
   ['http://u:p@ss@name Jane Citizen', 'http://u:[Filtered]@name [Filtered]'],
   ['http://u:p@name2 Jane Citizen', 'http://u:[Filtered]@name2 [Filtered]'],
+  // and after an address written as in a URL, which the password ended at
+  ['postgres://u:jane%40x.com_name Jane Citizen', 'postgres://u:[Filtered]_name [Filtered]'],
+  ['postgres://u:jane%40x.com_pin 1234', 'postgres://u:[Filtered]_pin [Filtered]'],
   ['http://u:p@password1=hunter2', 'http://u:[Filtered]@password[Filtered]'],
   ['http://u:p@secret_key is hunter2', 'http://u:[Filtered]@secret_key is [Filtered]'],
   ['http://u:p@pin--:1234', 'http://u:[Filtered]@pin--:[Filtered]'],

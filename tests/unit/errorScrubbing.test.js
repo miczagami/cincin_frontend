@@ -1756,6 +1756,9 @@ for (const [text, expected] of [
   [`${JWT}.password=hunter2`, '[Filtered].password=[Filtered]'],
   ['key sk-ant-abc123.password=hunter2', 'key [Filtered].password=[Filtered]'],
   ['[Filtered]-password=hunter2', '[Filtered]-password=[Filtered]'],
+  // or by a dash and a dot
+  ['0412345678-.pin=hunter2xyz', '[phone]-.pin=[Filtered]'],
+  ['[Filtered]-.pin=hunter2xyz', '[Filtered]-.pin=[Filtered]'],
   ['password.[Filtered]=hunter2', 'password.[Filtered]=[Filtered]'],
   ['password_[Filtered] is hunter2', 'password_[Filtered] is [Filtered]'],
   // or in brackets, or after a marker of any kind, or before a Stripe ID's or after a phone's word

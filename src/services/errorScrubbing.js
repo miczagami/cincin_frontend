@@ -103,14 +103,24 @@ const MONTH = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May
 const DAY = String.raw`\d{1,2}(?:st|nd|rd|th)?`;
 const DAY_NUMBER = String.raw`(?:3[01]|[12]\d|0?[1-9])`;
 const MONTH_NUMBER = String.raw`(?:1[0-2]|0?[1-9])`;
-// How a date starts: a day and a month (12/04, 12 April, 12-Apr, 12 04 1990), or a year and a month
-// (1990-04)
-const DATE_START = String.raw`(?:${DAY_NUMBER}[/.-]${MONTH_NUMBER}[/.-]\d{2}|${DAY}(?: of)?[ ./-]${MONTH}|${DAY_NUMBER} ${MONTH_NUMBER} (?:19|20)\d{2}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})`;
+// 1990-04-12 (with or without a time), 1990/04/12, 12/04/1990, 12.4.1990, 12-04-1990, 12 04 1990,
+// no part of a longer number; 12 April 1990, 12th April 1990, 12th of April 1990, 12-Apr-1990,
+// 12.Apr.1990, 12/Apr/1990, 12 April, 1990, April 12, 1990, Apr-12-1990; and 12/04/90 or 12-04-90,
+// no part of a longer number or a version (v1.10.20)
+const DATE_FORMS = [
+  String.raw`(?<!\d)(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|\d{4}[/.]\d{1,2}[/.]\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|${DAY}(?: of)?[ ./-]${MONTH},?[ ./-]\d{4}|${DAY_NUMBER} ${MONTH_NUMBER} (?:19|20)\d{2})(?!\d)`,
+  String.raw`${MONTH}[ -]${DAY},?[ -]\d{4}(?!\d)`,
+  String.raw`(?<![\w./-])(?:${DAY_NUMBER}\/${DAY_NUMBER}\/|${DAY_NUMBER}-${DAY_NUMBER}-)\d{2}(?![\d/-])`,
+];
 // The groups of a number glued on after a token that ends with digits ("sk-ant-abc_0412 345 678",
 // ".../services/T0/B0/XyZ/0412 345 678"), or of a date's ("sk-ant-abc_04/12/1990"), and what is glued
 // on to the last: the token reads the number's first group, and these the rest, so no group of it
-// is left. A date apart from the token ("Bearer abc123 12/04/1990") is no group of it: it is a date.
-const GROUPS_AFTER = String.raw`(?:(?:(?<=\d)(?:${GROUP}{1,2}|[./])(?!${DATE_START})\d+)+[\w-]*)?`;
+// is left. A date apart from the token ("Bearer abc123 12/04/1990") is no group of it: it is a date,
+// when it is a whole one with no group after it ("Bearer abc123 12 April" leaves no day,
+// "sk-ant-abc_1.06.12.34" and "Bearer abc 12 05 2018 345" no group).
+const GROUP_GAP = String.raw`(?:${GROUP}{1,2}|[./])`;
+const WHOLE_DATE = String.raw`(?:${DATE_FORMS.map((form) => `(?:${form})`).join('|')})(?!${GROUP_GAP}\d)`;
+const GROUPS_AFTER = String.raw`(?:(?:(?<=\d)${GROUP_GAP}(?!${WHOLE_DATE})\d+)+[\w-]*)?`;
 // An address joined on to the one before ("jane@x.com+bob@y.com") can't start a match of its own,
 // as the lookbehind reads the text as it was, so a match runs on to the end of the run, up to its
 // last ".tld". That tail can't fail, so it reads the run once.
@@ -521,15 +531,8 @@ function scrubKeyValues(text) {
   return out + text.slice(copied);
 }
 
-// 1990-04-12 (with or without a time), 1990/04/12, 12/04/1990, 12.4.1990, 12-04-1990, 12 04 1990,
-// no part of a longer number; 12 April 1990, 12th April 1990, 12th of April 1990, 12-Apr-1990,
-// 12.Apr.1990, 12/Apr/1990, 12 April, 1990, April 12, 1990, Apr-12-1990; and 12/04/90 or 12-04-90,
-// no part of a longer number or a version (v1.10.20)
-const DATE = new RegExp([
-  String.raw`(?<!\d)(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|\d{4}[/.]\d{1,2}[/.]\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|${DAY}(?: of)?[ ./-]${MONTH},?[ ./-]\d{4}|${DAY_NUMBER} ${MONTH_NUMBER} (?:19|20)\d{2})(?!\d)`,
-  String.raw`${MONTH}[ -]${DAY},?[ -]\d{4}(?!\d)`,
-  String.raw`(?<![\w./-])${DAY_NUMBER}([/-])${DAY_NUMBER}\1\d{2}(?![\d/-])`,
-].join('|'), 'gi');
+// A date (DATE_FORMS)
+const DATE = new RegExp(DATE_FORMS.join('|'), 'gi');
 // Record IDs, which no shape is read inside: a UUID, a run of 16 or more lower-case hex digits, a
 // letter among them (Sentry's event, trace and span IDs), or a cuid (Prisma's), whole: "c", then
 // its time in base 36, which starts with l to p until about 2034, and the rest, 25 lower-case

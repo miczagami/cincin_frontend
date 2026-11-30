@@ -1768,6 +1768,13 @@ for (const [text, expected] of [
   ['key sk_live_abc123 1990-04-12', 'key [stripe key] [date]'],
   ['Bearer abc123 12 04 1990', 'Bearer [Filtered] [date]'],
   ['sk-ant-abc_04/12/1990', '[Filtered]'],
+  // but groups that only start as a date does, no whole date, are the token's
+  ['sk-ant-abc_1.06.12.34.56.78', '[Filtered]'],
+  ['sk_live_abc123 51.367.7282.2.953', '[stripe key]'],
+  ['Bearer abc123 12/04/199', 'Bearer [Filtered]'],
+  ['Bearer abc123 12 05 2018 345', 'Bearer [Filtered]'],
+  ['Bearer abc123 12 April', 'Bearer [Filtered] April'],
+  ['pm_abc12345 12th April', '[stripe id] April'],
   // A number apart from a token, glued on to no digit of it, is kept
   ['Sent with Bearer abc 3 times', 'Sent with Bearer [Filtered] 3 times'],
   // A value after a ">" with no "<" before its key, which is no XML element's, goes on no further

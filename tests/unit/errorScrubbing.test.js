@@ -956,6 +956,17 @@ for (const [text, expected] of [
   [`{"url":"postgres://u:s3cret@db?ssl=1","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, `{"url":"postgres://u:[Filtered]db?ssl=1","a":"${'x'.repeat(300)}","b":"[email]"}`],
   ['GET https://u:x@example.com/a?cc=ops@example.com failed', 'GET https://u:[Filtered]example.com/a?cc=[email] failed'],
   ['GET https://example.com/a?u=x:y@z.com failed', 'GET https://example.com/a?u=x:[email] failed'],
+  // A password that holds an @ and then a ?, a # or a /, up to the @ of the host
+  ['Connect failed: postgresql://cincin:p@ss?w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]db/x'],
+  ['Connect failed: postgresql://cincin:p@ss#w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]db/x'],
+  ['Connect failed: redis://:p@ss?x@redis', 'Connect failed: redis://:[Filtered]redis'],
+  ['Connect failed: postgresql://cincin:p@ss/w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]db/x'],
+  // and, when no host follows any @ near it, up to the last @ before a space, a ? or a #
+  [`{"url":"postgres://u:s3cret@db","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]example.com"}'],
+  [`{"url":"postgres://u:s3cret@db:5432","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]example.com"}'],
+  [`Connect failed: postgresql://u:${'p'.repeat(300)}@db/x`, 'Connect failed: postgresql://u:[Filtered]db/x'],
+  // A scheme glued on to a long word
+  ['ConnectionFailedForDatabaseUrlpostgresql://u:s3cret@db/x', 'ConnectionFailedForDatabaseUrlpostgresql://u:[Filtered]db/x'],
   // A token-like part of a path after a reset, verify, invite, token or magic part
   ['pathname=/auth/reset-password/abcdefghij0123456789xyz', 'pathname=/auth/reset-password/[Filtered]'],
   ['GET /verify/abcdefghij0123456789xyz failed', 'GET /verify/[Filtered] failed'],
@@ -1562,7 +1573,7 @@ for (const [text, expected] of [
   ['2026-11-29T10:00:00Zsk_live_abc123 ok', '[date][stripe key] ok'],
   ['2026-11-29T10:00:00Zcus_N1234567890/x', '[date][stripe id]/x'],
   ['Paid 4242424242424242 062-000: x', 'Paid [card] [Filtered]'],
-  ['GET https://u:p@h/x,@ops/x', 'GET https://u:[Filtered]h/x,@ops/x'],
+  ['GET https://u:p@h/x?q=@ops/x', 'GET https://u:[Filtered]h/x?q=@ops/x'],
   ['Paid 12sk_live_abc123', 'Paid 12[stripe key]'],
   ['Ref 12ghp_abcdefghijklmnopqrstuvwxyz0123', 'Ref 12[Filtered]'],
   ['Pay de89 3704 0044 0532 0130 00x ok', 'Pay [iban]x ok'],

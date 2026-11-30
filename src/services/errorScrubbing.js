@@ -136,13 +136,28 @@ function scrubFailingRows(text) {
   }
   return out + text.slice(copied);
 }
-// The password of a link's user and the @ after it: scheme://user:password@host. It runs to the
-// first @ a host follows, one that ends at a space, a /, a ? a # or the end, as a password can hold
-// an @, a /, a ? or a # ("p@ss/w0rd", "pa?ss"), and at most so far; a host holds none of them, so an
-// address in a link's query ("?owner=ops@example.com") is no host. Its scheme, of up to 32
-// characters, can be glued on to a number or a date ("12/04/1990https://"). One filtered (and
-// its @ with it) is not read again, on to the @ of a link after it.
-const LINK_PASSWORD = /(?<![A-Za-z_+-])([A-Za-z][\w+.-]{0,31}:\/\/[^\s:@/]*:)(?!\[Filtered\])\S{0,256}?@(?=[^\s/@?#]*(?:[\s/?#]|$))/g;
+// The password of a link's user and the @ after it: scheme://user:password@host. A password can
+// hold an @, a /, a ? or a # ("p@ss/w0rd", "p@ss?w0rd", "pa#ss"), and a host none of them, so an
+// address in a link's query ("?owner=ops@example.com") is no host. The password runs to the last
+// @ before a space, a ?, a # or another link that a host follows, one that ends at a space, a /
+// or the end; or else to the first @ whose host a space, a / or the end ends ("p@ss?w0rd@db/x");
+// or else to the first whose host a ? or a # ends too, holding no ? or # ("s3cret@db?ssl=1"),
+// each at most LINK_REACH characters on. When no host follows any of them ("s3cret@db","b":
+// "ops@x"), it runs to the last @ before a space, a ?, a # or another link, at most
+// LINK_PASSWORD_REACH on, as a password can be long. Its scheme, of up to 32 characters, can be
+// glued on to a word or a number ("12/04/1990https://", "DatabaseUrlpostgresql://"). One filtered
+// (and its @ with it) is not read again, on to the @ of a link after it.
+const LINK_REACH = 256;
+const LINK_PASSWORD_REACH = 1024;
+const HOST = String.raw`[^\s/@?#]*`;
+// A character of a password read to its last @: no space, ? or #, and no start of another link
+const PASSWORD_CHARACTER = String.raw`(?:(?!:\/\/)[^\s?#])`;
+const LINK_PASSWORD = new RegExp(String.raw`([A-Za-z][\w+.-]{0,31}:\/\/[^\s:@/]*:)(?!\[Filtered\])(?:${[
+  String.raw`${PASSWORD_CHARACTER}{0,${LINK_REACH}}@(?=${HOST}(?:[\s/]|$))`,
+  String.raw`\S{0,${LINK_REACH}}?@(?=[^\s/@]*(?:[\s/]|$))`,
+  String.raw`[^\s?#]{0,${LINK_REACH}}?@(?=${HOST}(?:[\s/?#]|$))`,
+  String.raw`${PASSWORD_CHARACTER}{0,${LINK_PASSWORD_REACH}}@`,
+].join('|')})`, 'g');
 // A part of a path of 20 or more word characters or dashes, after a part that names a reset, a
 // verification, an invite, a token, a magic link or a shared one: the token the link carries
 const PATH_TOKEN = /\/([\w-]{20,})(?=[/?#\s]|$)/g;

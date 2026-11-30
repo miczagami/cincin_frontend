@@ -1869,6 +1869,10 @@ for (const [text, expected] of [
   // then reads as its value, as the backend does)
   ['SMS to 0412345678 3af51700-0412-4123-8123-ab12cd34ef56', 'SMS to [phone] [Filtered]'],
   ['SMS to +61 412 345 678 8c433548-0412-4123-8123-ab12cd34ef56', 'SMS to [phone] [Filtered]'],
+  // and a card number's
+  ['Paid 4242 4242 4242 4242 3af82ed8-2382-4823-8bcd-ab23cd38ef28', 'Paid [card] [Filtered]'],
+  ['Paid 4242424242424242 3af82ed8-2382-4823-8bcd-ab23cd38ef28', 'Paid [card] [Filtered]'],
+  ['Paid 5555 5555 5555 4444 8c833d28-2383-4823-8bcd-ab23cd38ef28', 'Paid [card] [Filtered]'],
 ]) {
   test(`"${text}" is filtered in one scrub, glued shapes and all`, () => {
     assert.equal(scrubbed(text), expected);

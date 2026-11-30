@@ -689,10 +689,17 @@ const phoneOutsideIds = outsideIds('[phone]');
  * A replacer of phone numbers: '[phone]' for one that is no part of an ID, and for one whose groups
  * run on into a UUID after it ("0412345678 3af51700-..."), up to the UUID, which is kept whole.
  */
+/**
+ * The part of a number `match`, at `at` in `text`, before a UUID that starts in it, with no gap at its
+ * end, or '' when none does.
+ */
+function beforeUuid(match, at, text) {
+  const uuid = uuidStartIn(text, at + 1, at + match.length);
+  return uuid === -1 ? '' : match.slice(0, uuid - at).replace(GROUPS_END, '');
+}
 function phoneFiltered(match, ...rest) {
   const [at, text] = rest.slice(-2);
-  const uuid = uuidStartIn(text, at + 1, at + match.length);
-  const phone = uuid === -1 ? '' : match.slice(0, uuid - at).replace(GROUPS_END, '');
+  const phone = beforeUuid(match, at, text);
   if (WHOLE_PHONE.test(phone) && !inId(text, at, phone.length, true)) return `[phone]${match.slice(phone.length)}`;
   return phoneOutsideIds(match, ...rest);
 }
@@ -818,7 +825,20 @@ const scrubServiceTokens = (text) => text
 const scrubBearerTokens = (text) => text.replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`);
 /** `text` with its IBANs replaced (scrubIbans), and its card numbers (scrubCards). */
 const scrubIbans = (text) => text.replace(IBAN, outsideIds(ibanFiltered, { idRuns: false }));
-const cardsOutsideIds = outsideIds(cardFiltered);
+const cardOutsideIds = outsideIds(cardFiltered);
+/**
+ * The run of card digits `match`, at `at` in `text`, with the card number in it replaced, but for
+ * one in an ID's run. One whose groups run on into a UUID that starts with digits ("4242 4242 4242
+ * 4242 3af82ed8-...") is read up to the UUID, as a phone number is.
+ */
+function cardsOutsideIds(match, at, text) {
+  const card = beforeUuid(match, at, text);
+  if (card && !inId(text, at, card.length, true)) {
+    const filtered = cardFiltered(card);
+    if (filtered !== card) return filtered + match.slice(card.length);
+  }
+  return cardOutsideIds(match, at, text);
+}
 /**
  * `text` with its card numbers replaced. A run of card digits that holds none is read again from
  * its next group of four or eight digits, so a card number a number is glued on before ("6379/5555

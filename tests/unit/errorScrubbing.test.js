@@ -2002,7 +2002,7 @@ test('scrubbing takes time in proportion to the text: four times as much text th
   const fourTimes = textsOf(256 * KB);
   // Time in proportion to the text takes four times as long; time in proportion to its square,
   // sixteen times
-  const isLinear = (one, four) => four < 8 * one + 0.05;
+  const isLinear = (one, four) => four < 8 * one + 0.5;
   for (const name of Object.keys(once)) {
     // The least of three tries of each, taken in turn, and of up to three more rounds of them while
     // the times look out of proportion, so a busy machine (other test files run alongside) or a

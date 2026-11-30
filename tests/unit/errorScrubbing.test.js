@@ -812,6 +812,16 @@ for (const [text, expected] of [
   ['Pay to GB33 BUKB 2020 1555 5555 55 now', 'Pay to [iban] now'],
   // Whole, though its digits would pass for a card number's
   ['Pay to GB33 BUKB 2020 1555 5555 56 now', 'Pay to [iban] now'],
+  // In groups other than of four, or of mixed case, when its length is its country's and its check
+  // digits are right
+  ['Payout to DE89 37040044 0532013000 failed', 'Payout to [iban] failed'],
+  ['Payout to DE893704004405320130 00 failed', 'Payout to [iban] failed'],
+  ['Payout to De89 3704 0044 0532 0130 00 failed', 'Payout to [iban] failed'],
+  ['Payout to dE89370400440532013000 failed', 'Payout to [iban] failed'],
+  ['Payout to De12 3704 0044 0532 0130 00 failed', 'Payout to De12 3704 [phone] [Filtered]'],
+  // Card numbers in groups of a Diners card's 4, 6 and 4, or of eight
+  ['Charge failed for 3056 930902 5904', 'Charge failed for [card]'],
+  ['Charge failed for 42424242 42424242', 'Charge failed for [card]'],
   // Dates with the year first, and with the month's name
   ['Age check failed for 1990/04/12', 'Age check failed for [date]'],
   ['Age check failed for 1990.04.12', 'Age check failed for [date]'],

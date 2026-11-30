@@ -608,16 +608,25 @@ const NUMBER_REACH = 24;
  * Whether a phone or a card number runs into the run of `text` from `start` to `end`, or out of it:
  * the digits at that end are one of its groups ("0412345678abc202-555-0123", "0412345678abc4242 4242
  * 4242 4242"), so the run is no ID. A number is read from each place up to NUMBER_REACH before each
- * end. One whose far end is in a UUID or in another run of hex digits shaped as an ID's is no
- * number, but two IDs side by side ("...f0286561 73944a...").
+ * end. One whose far end is in a UUID or in another run of hex digits shaped as an ID's, the run
+ * next to this one, is no number, but two IDs side by side ("...f0286561 73944a..."); one with a
+ * group of its own between the two runs is ("...deadbeef0412 345 678abcdef...").
  */
 function numberAcross(text, start, end) {
+  // Whether only spaces and dashes are between the run and the run of the number's far end
+  const nextTo = (far) => {
+    const [farStart, farEnd] = runAround(text, far);
+    return !LETTER_OR_DIGIT.test(far < start ? text.slice(farEnd, start) : text.slice(end, farStart));
+  };
   const crossing = (from, to, edge, farEnd) => {
     for (let at = from; at < to; at += 1) {
       for (const [pattern, isNumber] of NUMBERS_AT) {
         pattern.lastIndex = at;
         const number = pattern.exec(text);
-        if (number && pattern.lastIndex > edge && isNumber(number[0]) && !inIdRun(text, farEnd(at, pattern.lastIndex))) return true;
+        if (number && pattern.lastIndex > edge && isNumber(number[0])) {
+          const far = farEnd(at, pattern.lastIndex);
+          if (!inIdRun(text, far) || !nextTo(far)) return true;
+        }
       }
     }
     return false;

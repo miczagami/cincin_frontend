@@ -1255,6 +1255,9 @@ test('lists of IDs are kept, though a phone number can be read across the space 
   assert.equal(scrubbed('Merged 9c1d2e3f4a5b6c7df0412 34567890-abcd-4bcd-8bcd-0123456789ab'), 'Merged 9c1d2e3f4a5b6c7df0412 34567890-abcd-4bcd-8bcd-0123456789ab');
   // A phone number glued on to an ID's run is still read, and the run is no ID
   assert.equal(scrubbed('Merged 9c1d2e3f4a5b6c7df0412 345 678 into one'), 'Merged 9c1d2e3f4a5b6c7df[phone] into one');
+  // and one between two runs of hex digits, with a group of its own between them: the runs are no
+  // IDs side by side
+  assert.doesNotMatch(scrubbed('Merged deadbeefdeadbeef0412 345 678abcdef0123456789 into one'), /412|345|678/);
 });
 
 test('cuids made over the coming months are kept, though their time part soon starts with letters', () => {

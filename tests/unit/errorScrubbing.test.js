@@ -782,6 +782,9 @@ for (const [text, expected] of [
   ['cltokenvaluexyz1234567890: hunter2xyz', 'cltokenvaluexyz1234567890: [Filtered]'],
   ['cpasswordvaluexabcdefghij: hunter2xyz', 'cpasswordvaluexabcdefghij: [Filtered]'],
   ['cmusernamefieldabcdefghij=Jane Citizen', 'cmusernamefieldabcdefghij=[Filtered]'],
+  // A key's word with a number glued on to it, read as its shape, before its value
+  ['passwordvalue12345678901 hunter2xyz', 'passwordvalue[phone] [Filtered]'],
+  ['cookietokenvalue12345678901 hunter2xyz', 'cookietokenvalue[phone] [Filtered]'],
 ]) {
   test(`"${text}" is filtered from the word after its key`, () => {
     assert.equal(scrubbed(text), expected);

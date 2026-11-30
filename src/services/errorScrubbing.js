@@ -421,8 +421,9 @@ function valueEnd(text, start, kind, quote) {
   }
 }
 
-// A word (and any bracket that closes after it) and the spaces after it, before more on its line
-const WORD_BEFORE_MORE = /(?<![\w-])([\w-]+)[)\]]?[^\S\r\n]+(?=\S)/g;
+// A word (and what scrubbing put in place of a shape glued on to it, as in "passwordvalue[phone]",
+// and any bracket that closes after it) and the spaces after it, before more on its line
+const WORD_BEFORE_MORE = new RegExp(String.raw`(?<![\w-])([\w-]+)(?:${ANY_MARKER})?[)\]]?${SPACE}+(?=\S)`, 'g');
 // Words a value can follow with no separator: a secret's and a name's (SENSITIVE_WORDS)
 const BARE_SECRET_KEY = new RegExp(anyOf('secret'));
 const BARE_NAME_KEY = new RegExp(anyOf('name'));

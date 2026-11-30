@@ -1880,6 +1880,10 @@ for (const [text, expected] of [
   ['Paid 4242 4242 4242 4242 3af82ed8-2382-4823-8bcd-ab23cd38ef28', 'Paid [card] [Filtered]'],
   ['Paid 4242424242424242 3af82ed8-2382-4823-8bcd-ab23cd38ef28', 'Paid [card] [Filtered]'],
   ['Paid 5555 5555 5555 4444 8c833d28-2383-4823-8bcd-ab23cd38ef28', 'Paid [card] [Filtered]'],
+  // A phone number a bank account's shape is read in is read so too, and a bank account's digits run
+  // on into a UUID are filtered up to the UUID, which stays whole
+  ['SMS to 0491 570 156 22833d28-2383-4823-8bcd-ab23cd38ef28', 'SMS to [phone] [Filtered]'],
+  ['+1 202 915 701522833d28-2383-4823-8bcd-ab23cd38ef28', '+1 [Filtered]22833d28-2383-4823-8bcd-ab23cd38ef28'],
 ]) {
   test(`"${text}" is filtered in one scrub, glued shapes and all`, () => {
     assert.equal(scrubbed(text), expected);

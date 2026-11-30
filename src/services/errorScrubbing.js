@@ -790,6 +790,21 @@ const ibanFiltered = (match) => {
 };
 // An Australian bank account: a BSB of 3 and 3 digits, and an account number of 5 to 10
 const BANK_ACCOUNT = /(?<![\d-])\d{3}[- ]\d{3} \d{5,10}(?![\d-])/g;
+// A phone number that ends where a text ends
+const PHONE_AT_END = new RegExp(`(?:${PHONE.source})$`);
+/**
+ * A bank account's replacement, but for one whose digits run on into a UUID: up to the UUID, or
+ * none of it where a phone number ends at a gap before the UUID, as the phone number is read up to
+ * the UUID then ("0491 570 156 22833d28-...", phoneFiltered).
+ */
+function bankAccountFiltered(match, at, text) {
+  const uuid = uuidStartIn(text, at + 1, at + match.length);
+  if (uuid === -1) return FILTERED;
+  const head = match.slice(0, uuid - at);
+  const account = head.replace(GROUPS_END, '');
+  if (account !== head && PHONE_AT_END.test(text.slice(Math.max(0, at - NUMBER_REACH), at + account.length))) return match;
+  return FILTERED + match.slice(head.length);
+}
 // A card number's groups: of four but for the last, an Amex's 4, 6 and 5, a Diners card's 4, 6 and 4,
 // or of eight
 const CARD_GROUPS = /^\d+$|^(?:\d{4}\D{1,2})+\d{1,4}$|^\d{4}\D{1,2}\d{6}\D{1,2}\d{4,5}$|^\d{8}\D{1,2}\d{8}$/;
@@ -880,7 +895,7 @@ export function scrubWholeText(text) {
   const withDates = scrubIbans(withTokensFiltered).replace(DATE, '[date]');
   // A key or a token after a time ("...10:00:00ZBearer abc", "...00Zsk_live_..."), now apart from it
   const withNumbersFiltered = scrubCards(scrubBearerTokens(scrubServiceTokens(withDates)))
-    .replace(BANK_ACCOUNT, FILTERED)
+    .replace(BANK_ACCOUNT, bankAccountFiltered)
     .replace(GLUED_NUMBER, outsideIds(FILTERED, { part: GLUED_DIGITS }))
     .replace(GLUED_SECRET, outsideIds(FILTERED, { part: GLUED_DIGITS }))
     .replace(PHONE, phoneFiltered);

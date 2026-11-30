@@ -1443,6 +1443,23 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
   assert.equal(scrubbed(scrubbed(lines)), scrubbed(lines));
 });
 
+// A shape straight after a date or a phone number, where the date or number ends, is filtered the
+// first time, as the second scrub would filter it
+for (const [text, expected] of [
+  ['1990-04-12sk_live_abc123', '[date][stripe key]'],
+  ['Paid 12/04/1990sk_live_abc123 ok', 'Paid [date][stripe key] ok'],
+  ['12/04/1990https://u:p@h/x', '[date]https://u:[Filtered]h/x'],
+  ['2026-11-29T10:00:00ZBearer abc12345', '[date]Bearer [Filtered]'],
+  ['0412 345 678(02) 9876 5432', '[phone][phone]'],
+  ['61412345678(02) 9876 5432', '[phone][phone]'],
+  ['Call (02) 9876 5432(02) 9876 5433', 'Call [phone][phone]'],
+]) {
+  test(`"${text}" is filtered in one scrub, glued shapes and all`, () => {
+    assert.equal(scrubbed(text), expected);
+    assert.equal(scrubbed(expected), expected);
+  });
+}
+
 // Error text can carry a player's input at any length, so each string is cut short, with a
 // marker: to twice the length sent, then scrubbed, then to the length sent, so no shape is cut in
 // two before it is read
@@ -1694,6 +1711,7 @@ test('scrubbing takes time in proportion to the text: four times as much text th
       'many Slack tokens with no token': long('xoxb-'),
       'many words of who is signed in': long('signed in as '),
       "a link's password that never ends": `a://b:${long('c')}`,
+      'a run of digits and words, each after a digit': long('1990-01-01Tab'),
       'many links with a password and no host': long('a://:b'),
       'many links with a password and a host': long('a://b:c@d '),
       'a link with a password of many @': `a://b:${long('@c')}`,

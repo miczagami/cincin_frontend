@@ -111,15 +111,16 @@ const BEARER = /(?<![A-Z])(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // text when it has none
 const PEM = /-----BEGIN [A-Z0-9 ]*-----(?:(?!-----END )[\s\S])*(?:-----END [A-Z0-9 ]*-----)?/g;
 // Stripe's secret and webhook keys, and its customer, payment method, payment and checkout IDs
-const STRIPE_KEY = /(?<![\w-])(?:(?:sk|rk|pk)_(?:live|test)|whsec)_\w+/g;
-const STRIPE_ID = /(?<![\w-])(?:cus|pm|pi|seti|acct|cs_(?:live|test))_\w{6,}/g;
+const STRIPE_KEY = /(?<![A-Za-z_-])(?:(?:sk|rk|pk)_(?:live|test)|whsec)_\w+/g;
+const STRIPE_ID = /(?<![A-Za-z_-])(?:cus|pm|pi|seti|acct|cs_(?:live|test))_\w{6,}/g;
 // Slack's and GitHub's tokens
-const SERVICE_TOKEN = /(?<![\w-])(?:xox[abposr]-[\w-]+|gh[pousr]_\w{20,}|github_pat_\w+)/g;
+const SERVICE_TOKEN = /(?<![A-Za-z_-])(?:xox[abposr]-[\w-]+|gh[pousr]_\w{20,}|github_pat_\w+)/g;
 // The password of a link's user and the @ after it: scheme://user:password@host. It runs to the
 // first @ a host follows, one that ends at a space, a /, a ? a # or the end, as a password can hold
 // an @, a /, a ? or a # ("p@ss/w0rd", "pa?ss"), and at most so far; a host holds none of them, so an
-// address in a link's query ("?owner=ops@example.com") is no host.
-const LINK_PASSWORD = /(?<![\w+.-])([A-Za-z][\w+.-]*:\/\/[^\s:@/]*:)\S{0,256}?@(?=[^\s/@?#]*(?:[\s/?#]|$))/g;
+// address in a link's query ("?owner=ops@example.com") is no host. Its scheme, of up to 32
+// characters, can be glued on to a number or a date ("12/04/1990https://").
+const LINK_PASSWORD = /(?<![A-Za-z_+.-])([A-Za-z][\w+.-]{0,31}:\/\/[^\s:@/]*:)\S{0,256}?@(?=[^\s/@?#]*(?:[\s/?#]|$))/g;
 // A part of a path of 20 or more word characters or dashes, after a part that names a reset, a
 // verification, an invite, a token, a magic link or a shared one: the token the link carries
 const PATH_TOKEN = /\/([\w-]{20,})(?=[/?#\s]|$)/g;
@@ -436,8 +437,8 @@ const PHONE_GAP = `${GROUP}{0,2}`;
 const PHONE = new RegExp(String.raw`(?:${[
   String.raw`(?<!\+)\+\d{1,3}${PHONE_GAP}\(\d{1,4}\)(?:${PHONE_GAP}\d){6,10}`,
   String.raw`(?<!\+)\+(?:${PHONE_GAP}\d){8,12}`,
-  String.raw`(?<![\d+])\(\+\d{1,3}\)(?:${PHONE_GAP}\d){7,11}`,
-  String.raw`(?<![\d+])\(\d{1,4}\)(?:${PHONE_GAP}\d){7,12}`,
+  String.raw`(?<!\+)\(\+\d{1,3}\)(?:${PHONE_GAP}\d){7,11}`,
+  String.raw`(?<!\+)\(\d{1,4}\)(?:${PHONE_GAP}\d){7,12}`,
   String.raw`(?<![\d+])0(?:${PHONE_GAP}\d){8,12}`,
   String.raw`(?<![\d+.])(?:\+\d{1,3}|0\d{1,4})(?:\.\d{2,4}){2,4}`,
   String.raw`(?<![\d+.])(?:(?:61|64|44)\d{8,11}|1[2-9]\d{2}[2-9]\d{6})`,
@@ -536,6 +537,8 @@ export function scrubWholeText(text) {
     .replace(EMAIL, '[email]')
     .replace(IBAN, outsideIds(ibanFiltered, { runs: false }))
     .replace(DATE, '[date]')
+    // A token after a time ("...10:00:00ZBearer abc"), now apart from it
+    .replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`)
     .replace(CARD, outsideIds(cardFiltered))
     .replace(BANK_ACCOUNT, FILTERED)
     .replace(GLUED_NUMBER, outsideIds(FILTERED))

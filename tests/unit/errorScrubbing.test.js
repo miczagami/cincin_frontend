@@ -1714,6 +1714,15 @@ for (const [text, expected] of [
   ['[Filtered]-password=hunter2', '[Filtered]-password=[Filtered]'],
   ['password.[Filtered]=hunter2', 'password.[Filtered]=[Filtered]'],
   ['password_[Filtered] is hunter2', 'password_[Filtered] is [Filtered]'],
+  // or in brackets, or after a marker of any kind, or before a Stripe ID's or after a phone's word
+  ['[jane@example.com]-password=hunter2', '[[email]]-password=[Filtered]'],
+  ['x [[cut]].password=hunter2', 'x [[cut]].password=[Filtered]'],
+  ['cus_abc123456password=hunter2', '[stripe id]=[Filtered]'],
+  ['password.cus_abc123456 is hunter2', 'password.[stripe id] is [Filtered]'],
+  ['phone 12/04/1990 hunter2xyz', 'phone [Filtered]'],
+  // A token's padding is its own, but an = in it is a separator
+  ['phoneBearer abc123=Jane Citizen', 'phoneBearer [Filtered]=[Filtered]'],
+  ['Login failed: Basic dXNlcjpwYXNz==, retry', 'Login failed: Basic [Filtered], retry'],
   // A code or a secret glued on to its word, and the rest of its line, though a UUID is on it
   ['otp482913 3af51700-0412-4123-8123-ab12cd34ef56', 'otp[Filtered]'],
   ['Login: cvc123 (request 3af51700-0412-4123-8123-ab12cd34ef56)', 'Login: cvc[Filtered]'],

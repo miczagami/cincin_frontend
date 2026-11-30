@@ -764,6 +764,9 @@ for (const [text, expected] of [
   ['Private key abc123def', 'Private key [Filtered]'],
   ['Join failed: invite code ABC123', 'Join failed: invite code [Filtered]'],
   ['Invalid label "Jane Citizen"', 'Invalid label [Filtered]'],
+  // A word shaped as a cuid that holds a long word of a key is a key, as no cuid holds one
+  ['cookietokenvalue123456789 hunter2xyz', 'cookietokenvalue123456789 [Filtered]'],
+  ['cltokenvaluexyz1234567890: hunter2xyz', 'cltokenvaluexyz1234567890: [Filtered]'],
 ]) {
   test(`"${text}" is filtered from the word after its key`, () => {
     assert.equal(scrubbed(text), expected);
@@ -776,6 +779,9 @@ for (const text of [
   'Merged cnftapkj3x0qqyotpa12345ab cmxihijiogdxi63x4p1234567 into one',
   'Games cnacdh6qdujnyjwt4q9876543 cmxihijiogdxi63x4p1234567',
   'Games cmfcm2bdqujnyjwt4q9876543 cmxihijiogdxi63x4p1234567',
+  // nor before a separator
+  'cnftapkj3x0qqyotpa12345ab: ready',
+  'Merged cotpbludhworylqff2xexehq7 8c433548-3895-41c9-b194-5e6dda8dd706 into one',
 ]) {
   test(`"${text}" is kept as it is, as an ID is no key`, () => {
     assert.equal(scrubbed(text), text);
@@ -1209,8 +1215,8 @@ test("random IDs are kept, alone and in a link: Sentry's event, trace and span I
   assert.deepEqual(changed.slice(0, 5).map((text) => [text, scrubbed(text)]), []);
 });
 
-test('lists of hex IDs and UUIDs are kept, though a phone number can be read across the space between two', () => {
-  const ids = randomIds(4000).filter((id) => !/^c[l-p][a-z0-9]{23}$/.test(id));
+test('lists of IDs are kept, though a phone number can be read across the space between two', () => {
+  const ids = randomIds(4000);
   const lines = ids.slice(1).map((id, i) => `Merged ${ids[i]} ${id} into one`);
   const changed = lines.filter((text) => scrubbed(text) !== text);
   assert.deepEqual(changed.slice(0, 5).map((text) => [text, scrubbed(text)]), []);

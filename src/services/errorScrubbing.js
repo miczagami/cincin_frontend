@@ -326,9 +326,11 @@ function classifyWrittenKey(written) {
 }
 /** Whether the words of a key written in text are sensitive, as classifyWrittenKey says. */
 function classifyWords(written) {
-  // Spaces in an index part no words
-  const words = withBrackets(written).replace(/\[[^\][]*\]/g, (index) => index.replace(/\s+/g, '')).split(WORDS_APART);
-  if (words.length === 1) return TEXT_KEYS.has(normaliseKey(written)) ? TEXT_KEY : classifyKey(written);
+  // Spaces in an index part no words, and a record ID is none
+  const allWords = withBrackets(written).replace(/\[[^\][]*\]/g, (index) => index.replace(/\s+/g, '')).split(WORDS_APART);
+  const words = allWords.filter((word) => !isRecordId(word));
+  if (words.length === 0) return NOT_A_KEY;
+  if (allWords.length === 1) return TEXT_KEYS.has(normaliseKey(written)) ? TEXT_KEY : classifyKey(written);
   const names = words.map(nameOf);
   const isEnding = (i) => KEY_ENDINGS.has(names[i].toLowerCase());
   const lastIsKey = !isEnding(names.length - 1) && classifyKey(words[words.length - 1]).sensitive;
@@ -432,7 +434,7 @@ function scrubBareValues(text) {
   for (let match = WORD_BEFORE_MORE.exec(text); match; previous = match, match = WORD_BEFORE_MORE.exec(text)) {
     const key = normaliseKey(match[1]);
     // A record ID is no key, though it can hold a key's word ("cnftapkj3x0qqyotpa12345ab")
-    if (isException(key) || CUID.test(match[1])) continue;
+    if (isException(key) || isRecordId(match[1])) continue;
     const start = WORD_BEFORE_MORE.lastIndex;
     // A key of two words that ends in key or code is a secret's ("API key", "invite code"), but for
     // one that is no one's data ("status code")
@@ -533,6 +535,11 @@ const UUID = /[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-
 const UUID_LENGTH = 36;
 const HEX_ID = /^(?=\d*[a-f])[0-9a-f]{16,}$/;
 const CUID = /^c[l-p][a-z0-9]{23}$/;
+// A key's word of five letters or more, which a cuid holds too seldom for a word that holds one to be
+// a cuid ("cookietokenvalue123456789")
+const LONG_KEY_WORD = new RegExp(Object.keys(SENSITIVE_WORDS).filter((word) => word.length >= 5).join('|'));
+/** Whether a word is a record ID's, no key's: a cuid that holds no long word of a key. */
+const isRecordId = (word) => CUID.test(word) && !LONG_KEY_WORD.test(word);
 // Where a cuid's time ends: its c and 8 characters
 const CUID_TIME_END = 9;
 // Further than the run of an ID reaches, so each shape reads a few characters around it

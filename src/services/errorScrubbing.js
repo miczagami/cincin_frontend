@@ -179,8 +179,10 @@ const QUOTE = String.raw`(?:\\*["'\`]|&quot;|&apos;|&#3[49];|\\u002[27]|%2[27])?
 const anyCase = (word) => word.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`);
 // The words that separate a key from its value as a separator does ("password was hunter2", "Name
 // changed to Jane"), at the end of a line too, when the value is on the next
-const SEPARATOR_WORDS = ['is', 'was', 'on', 'are', 'were', 'set', 'changed', 'updated'];
-const WORD_SEPARATOR = String.raw`(?:${SEPARATOR_WORDS.slice(0, 5).map(anyCase).join('|')}|(?:${SEPARATOR_WORDS.slice(5).map(anyCase).join('|')})${SPACE}+${anyCase('to')})`;
+const SEPARATOR_WORDS = ['is', 'was', 'on', 'are', 'were'];
+// and the words that do so before a "to"
+const SEPARATOR_WORDS_BEFORE_TO = ['set', 'changed', 'updated'];
+const WORD_SEPARATOR = String.raw`(?:${SEPARATOR_WORDS.map(anyCase).join('|')}|(?:${SEPARATOR_WORDS_BEFORE_TO.map(anyCase).join('|')})${SPACE}+${anyCase('to')})`;
 // After the first, a word of a key can be one in round brackets with no separator or digit in it
 // ("Password (old)"), or a number ("Guest name 2", "Name #2")
 const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)|#?\d+`;
@@ -225,7 +227,7 @@ const MARKER = /^(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban|stri
 const WORDS_APART = new RegExp(`${SPACE}+`);
 const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'word', 'date', 'day', 'id']);
 const NOT_A_KEY = classifyReadings([]);
-const TEXT_KEY = { sensitive: true, token: false, numberKey: false };
+const TEXT_KEY = { sensitive: true, token: false, numberKey: false, address: false };
 
 /**
  * Whether the value under a key written in text as `written` is sensitive, and whether it is a
@@ -326,7 +328,7 @@ const BARE_SECRET = new RegExp(String.raw`(?!(?:${SAYS_WHAT_HAPPENED.join('|')})
 const BARE_NAME = /[A-Z"'(\[\u201c]/y;
 // A word after them that is a word of the same key (with a letter), which the key's separator
 // follows, or a separator word: what follows it is the key's value, read with the key
-const KEY_GOES_ON = new RegExp(String.raw`(?=[^\s:=]*[A-Za-z])\S*[:=](?=\s|$)|(?:${SEPARATOR_WORDS.join('|')})(?![\w-])`, 'iy');
+const KEY_GOES_ON = new RegExp(String.raw`(?=[^\s:=]*[A-Za-z])\S*[:=](?=\s|$)|(?:${[...SEPARATOR_WORDS, ...SEPARATOR_WORDS_BEFORE_TO].join('|')})(?![\w-])`, 'iy');
 
 /**
  * `text` with the value written straight after a secret's or a name's key, with no separator

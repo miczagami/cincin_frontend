@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scrubEvent, scrubWholeText } from '../../src/services/errorScrubbing.js';
+import { partsOf } from './partsOf.js';
 
 // A JWT as the API issues them (header and payload are base64url JSON)
 const JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyJ9.c2lnbmF0dXJlLWJ5dGVz';
@@ -1539,8 +1540,6 @@ for (const [text, expected] of [
 const SENT_LENGTH = 8192;
 const READ_LENGTH = 2 * SENT_LENGTH;
 const SHAPES = ['+61 412 345 678', 'jane.citizen@example.com', JWT, 'DE89370400440532013000', 'GB33 BUKB 2020 1555 5555 55', '4242 4242 4242 4242'];
-/** The runs of 5 characters of `text`, any of which sent would be part of it. */
-const partsOf = (text) => Array.from({ length: text.length - 4 }, (_, i) => text.slice(i, i + 5));
 
 test('a message of a megabyte is sent cut to 8192 characters, with a marker, and holds nothing written past the cut', () => {
   const planted = ['jane.citizen@example.com', 'password=hunter2', '0412 345 678'];
@@ -1573,7 +1572,7 @@ test('a shape that either cut would split is filtered whole, or not sent at all'
       for (let into = 1; into < shape.length; into += 1) {
         // Spaces before the shape, so it starts where the cut is less `into`
         const sent = scrubbed(`${' '.repeat(cut - into)}${shape} after`);
-        assert.deepEqual(partsOf(shape).filter((part) => sent.includes(part)), [], `${shape} cut ${into} in at ${cut}`);
+        assert.deepEqual(partsOf(shape, 5).filter((part) => sent.includes(part)), [], `${shape} cut ${into} in at ${cut}`);
       }
     }
   }
@@ -1594,7 +1593,7 @@ test('a shape the read cuts in two is filtered whole, or not sent, after text th
         const sent = scrubbed(`${prefix.padEnd(READ_LENGTH - into, ' ')}${shape} after`);
         assert.ok(sent.length <= SENT_LENGTH && sent.endsWith('[cut]'), `${shape} after ${name}: ${sent.length} characters`);
         const secret = shape.startsWith('password=') ? 'hunter2xyz' : shape;
-        assert.deepEqual(partsOf(secret).filter((part) => sent.includes(part)), [], `${shape} cut ${into} in after ${name}`);
+        assert.deepEqual(partsOf(secret, 5).filter((part) => sent.includes(part)), [], `${shape} cut ${into} in after ${name}`);
       }
     }
   }

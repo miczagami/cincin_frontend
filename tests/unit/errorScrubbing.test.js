@@ -798,6 +798,8 @@ for (const [text, expected] of [
   // with a phone number's shape in it, which is no shape of its own before its separator
   ['clxusername0123456789abcd: hunter2xyz', 'clxusername0123456789abcd: [Filtered]'],
   ['clxpassphrase0123456789ab=hunter2xyz', 'clxpassphrase0123456789ab=[Filtered]'],
+  // but not one with no such word, which is a cuid and keeps no shape of a key
+  ['clbcdefghij0412345678abcd: hunter2', 'clbcdefghij[phone]abcd: hunter2'],
   // each long spelling of a key's word makes one
   ...['password', 'passwd', 'passcode', 'passphrase', 'username', 'nickname', 'surname', 'firstname', 'lastname', 'fullname', 'displayname', 'email']
     .map((word) => `cl${word}xabcdefghijklmnopqrstuvwxyz`.slice(0, 25))
@@ -1124,6 +1126,17 @@ for (const [text, expected] of [
   ['DATABASE_URL=postgresql://cincin:"s3cret"@db:5432/cincin', 'DATABASE_URL=postgresql://cincin:[Filtered]/cincin'],
   ['{"dsn":"postgres://u:pa\\"ss@db"}', '{"dsn":"postgres://u:[Filtered]"}'],
   ['{"url":"http://localhost:4100/api/users","email":"jane.citizen@example.com"}', '{"url":"http://localhost:4100/api/users","email":"[Filtered]'],
+  // with a , : } or ] after it, written as in JSON, a URL, HTML or a JavaScript string
+  ['{"a":["postgres://u:s3cret@db","ops@example.com"]}', '{"a":["postgres://u:[Filtered]","[email]"]}'],
+  ['{"postgres://u:s3cret@db":"ops@example.com"}', '{"postgres://u:[Filtered]":"[Filtered]'],
+  ['{"a":"postgres://u:s3cret@db"}ops@example.com', '{"a":"postgres://u:[Filtered]"}[email]'],
+  ['["postgres://u:s3cret@db"]ops@example.com', '["postgres://u:[Filtered]"][email]'],
+  ['url=%22postgres://u:s3cret@db%22,%22b%22:%22ops@example.com%22', 'url=%22postgres://u:[Filtered]%22,%22b%22:[email]%22'],
+  ['{&#34;url&#34;:&#34;postgres://u:s3cret@db&#34;,&#34;b&#34;:&#34;ops@example.com&#34;}', '{&#34;url&#34;:&#34;postgres://u:[Filtered]&#34;,&#34;b&#34;:&#34;[email]&#34;}'],
+  ['{&quot;url&quot;:&quot;postgres://u:s3cret@db&quot;,&quot;b&quot;:&quot;ops@example.com&quot;}', '{&quot;url&quot;:&quot;postgres://u:[Filtered]&quot;,&quot;b&quot;:&quot;[email]&quot;}'],
+  ['{\\u0022url\\u0022:\\u0022postgres://u:s3cret@db\\u0022,\\u0022b\\u0022:\\u0022ops@example.com\\u0022}', '{\\u0022url\\u0022:\\u0022postgres://u:[Filtered]\\u0022,\\u0022b\\u0022:\\[email]\\u0022}'],
+  // and an @ before a quote that closes no string is no password's end
+  ['postgres://u:p@ss"w0rd@db/x', 'postgres://u:[Filtered]/x'],
   // A password with no @ before the quote that closes its string, or before another link's ://, runs
   // on past it to an @ up to 256 characters on
   ['DATABASE_URL=postgresql://cincin:^4IZW"rGF0eIp<f",1<t@db:5432/cincin', 'DATABASE_URL=postgresql://cincin:[Filtered]/cincin'],
@@ -1805,6 +1818,8 @@ for (const [text, expected] of [
   ['2026-11-29T10:00:00Zcus_N1234567890/x', '[date][stripe id]/x'],
   ['Paid 4242424242424242 062-000: x', 'Paid [card] [Filtered]'],
   ['GET https://u:p@h/x?q=@ops/x', 'GET https://u:[Filtered]/x'],
+  // A password filtered is not read again, to an @ after its host further than a password is read
+  [`postgres://u:a@${'b'.repeat(1100)}/x@y`, `postgres://u:[Filtered]/x@y`],
   // and are read the same the second time
   ['postgres://u:pw@db1 2345x:hunter2@h', 'postgres://u:[Filtered] 2345x:[Filtered]'],
   ['GET postgres://u:pw@db:5432 1234abc:hunter2@db failed', 'GET postgres://u:[Filtered] 1234abc:[Filtered]'],
@@ -1870,6 +1885,8 @@ for (const [text, expected] of [
   // A whole date with a month's name, a number after it or not, is a date, no group of the token
   ['Bearer abc123 12 April 1990 0412 345 678', 'Bearer [Filtered] [date] [phone]'],
   ['Bearer abc123 12th of April 1990 0412 345 678', 'Bearer [Filtered] [date] [phone]'],
+  // but one whose year runs on into more digits is no date, and its day is a group of the token
+  ['Bearer abc123 12 April 19901', 'Bearer [Filtered] April 19901'],
   ['pm_abc12345 12th April', '[stripe id] April'],
   // A number apart from a token, glued on to no digit of it, is kept
   ['Sent with Bearer abc 3 times', 'Sent with Bearer [Filtered] 3 times'],
@@ -1882,6 +1899,7 @@ for (const [text, expected] of [
   // card digits that is no card number ("6379/5555 5555 5555" of a port and a path)
   ['GET /cache:6379/5555 5555 5555 4444 ok', 'GET /cache:6379/[card] ok'],
   ['Paid 5432 4242 4242 4242 4242', 'Paid 5432 [card]'],
+  ['Paid 54321 42424242 42424242', 'Paid 54321 [card]'],
   // Phone numbers glued on to a run of hex digits by letters, one of them in groups that run out of
   // it or into it: the run is no ID
   ['Call 0412345678abc202-555-0123', 'Call [phone]abc[phone]'],
@@ -1908,6 +1926,8 @@ for (const [text, expected] of [
   ['Paid 4242 4242 4242 4242 3af82ed8-2382-4823-8bcd-ab23cd38ef28', 'Paid [card] [Filtered]'],
   ['Paid 4242424242424242 3af82ed8-2382-4823-8bcd-ab23cd38ef28', 'Paid [card] [Filtered]'],
   ['Paid 5555 5555 5555 4444 8c833d28-2383-4823-8bcd-ab23cd38ef28', 'Paid [card] [Filtered]'],
+  // but for one in an ID's run of hex digits
+  ['id abcdef0123456789abcdef4242424242424242 3af82ed8-2382-4823-8bcd-ab23cd38ef28', 'id abcdef0123456789abcdef4242424242424242 3af82ed8-2382-4823-8bcd-ab23cd38ef28'],
   // A phone number a bank account's shape is read in is read so too, and a bank account's digits run
   // on into a UUID are filtered up to the UUID, which stays whole
   ['SMS to 0491 570 156 22833d28-2383-4823-8bcd-ab23cd38ef28', 'SMS to [phone] [Filtered]'],

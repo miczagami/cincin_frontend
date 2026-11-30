@@ -178,7 +178,7 @@ function scrubFailingRows(text) {
 // it (REST_OF_RUN).
 const LINK_REACH = 256;
 const LINK_PASSWORD_REACH = 1024;
-const HOST = String.raw`[^\s/@?#"]*`;
+const HOST = String.raw`[^\s/@?#]*`;
 // The rest of the run after the @ a password is read to, up to a space, a quote, a backslash, a > or a
 // closing bracket: a link's user can't be told from a host, nor a host from an address's domain, so
 // the host, its port and path and an address glued on to them in any way ("?client=jane@x.net",

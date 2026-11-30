@@ -1020,6 +1020,7 @@ for (const [text, expected] of [
   [`{"url":"postgres://u:s3cret@db","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]example.com"}'],
   [`{"url":"postgres://u:s3cret@db:5432","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]example.com"}'],
   [`Connect failed: postgresql://u:${'p'.repeat(300)}@db/x`, 'Connect failed: postgresql://u:[Filtered]db/x'],
+  [`{"dsn":"redis://u:s3cr/et@cache","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"redis://u:[Filtered]example.com"}'],
   // A scheme glued on to a long word
   ['ConnectionFailedForDatabaseUrlpostgresql://u:s3cret@db/x', 'ConnectionFailedForDatabaseUrlpostgresql://u:[Filtered]db/x'],
   // A token-like part of a path after a reset, verify, invite, token or magic part
@@ -1046,6 +1047,8 @@ for (const [text, expected] of [
 for (const text of [
   'GET /api/games/abcdefghijklmnopqrstuvwxyz failed',
   'Took 0.412345678s',
+  // A number after another that passes the Luhn check but starts as no card's does
+  'Order 3 1111 1111 1111 1117 shipped',
   // A protocol's or a service's name glued on to a digit, though it holds a word of a secret's key
   'Sign-in failed: oauth2 popup closed',
   'OAuth2 popup closed',
@@ -1664,6 +1667,10 @@ for (const [text, expected] of [
   // A key after what scrubbing put in place of a shape and a dot
   ['x 12/04/1990-+61412345678.password=hunter2', 'x [date]-[phone].password=[Filtered]'],
   ['x 1990-04-12.password=hunter2', 'x [date].password=[Filtered]'],
+  // A number apart from a token, glued on to no digit of it, is kept
+  ['Sent with Bearer abc 3 times', 'Sent with Bearer [Filtered] 3 times'],
+  // A value after a ">" with no "<" before its key, which is no XML element's, goes on no further
+  ['name>Jane\nnext\nmore </b>', 'name>[Filtered]\nnext\nmore </b>'],
   // A card number after a short number in groups of its own
   ['Paid qty 3 4242 4242 4242 4242 ok', 'Paid qty 3 [card] ok'],
   ['Paid 12 4242-4242-4242-4242', 'Paid 12 [card]'],

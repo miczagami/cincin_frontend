@@ -1208,6 +1208,17 @@ for (const [text, expected] of [
   ['http://localhost:3000/x?password=ab@cd hunter2', 'http://localhost:[Filtered]'],
   ['GET http://localhost:3000/x?a=1&token=a@b c123def456 failed\nnext', 'GET http://localhost:[Filtered]\nnext'],
   ['http://localhost:3000/x#access_token=a@b c123def456', 'http://localhost:[Filtered]'],
+  ['GET http://localhost:3000/x;token=a@b c123def456 failed', 'GET http://localhost:[Filtered]'],
+  // a key after a : too
+  ['http://localhost:3000/x?a=1&password:ab@cd hunter2', 'http://localhost:[Filtered]'],
+  // or in the path
+  ['http://localhost:3000/x/password=ab@cd hunter2', 'http://localhost:[Filtered]'],
+  // with its = or : written as in a URL
+  ['http://localhost:3000/x?password%3Dab@cd hunter2', 'http://localhost:[Filtered]'],
+  // or after a ? or & written so, but for a % in a key's own name
+  ['http://localhost:3000/x?a=1%26password=ab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['http://localhost:3000/x%3Fpw%3Dab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['http://localhost:3000/x?pass%77ord=ab@cd hunter2', 'http://localhost:[Filtered]'],
   // A user can hold brackets and quotes
   ['http://admin[1]:hunter2@db/x', 'http://admin[1]:[Filtered]/x'],
   ['postgres://"admin":hunter2@db', 'postgres://"admin":[Filtered]'],

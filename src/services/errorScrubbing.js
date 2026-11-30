@@ -250,8 +250,10 @@ const LINK_USER = String.raw`(${SCHEME}[^\s:@/]*:)(?!\[Filtered\](?!@))`;
 const PASSWORD_TO_AN_AT = String.raw`(?:${TOKEN_MARKER}|${PASSWORD_CHARACTER}){0,${LINK_PASSWORD_REACH}}`;
 const PASSWORD_ACROSS = String.raw`\S{1,${LINK_FALLBACK_REACH}}`;
 const LINK_PASSWORD_FIRST = new RegExp(String.raw`${LINK_USER}(?:(${PASSWORD_TO_AN_AT})@|${PASSWORD_ACROSS}@)`, 'g');
-// The keys of a query in a password read so ("localhost:3000/x?password=ab@")
-const QUERY_KEY = /[?&;#]([^\s=?&;#]+)=/g;
+// The keys of a query or a path in a password read so ("localhost:3000/x?password=ab@",
+// "/x/password:ab@"): after a ?, &, ;, # or /, or a ? or & written as in a URL, and before an = or a :,
+// or either written as in a URL
+const QUERY_KEY = /(?:[?&;#/]|%26|%3[Ff])((?:(?!%26|%3[Ff])[^\s=:?&;#/])+)(?:[=:]|%3[AaDd])/g;
 /**
  * `text` with each link's password filtered up to its @, which is left for its host to be read after
  * the shapes (LINK_PASSWORD); or, when what was read holds a sensitive key of a query, whose value can

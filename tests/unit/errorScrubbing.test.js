@@ -1,7 +1,7 @@
 // Unit tests: npm run test:unit
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scrubEvent, scrubWholeText } from '../../src/services/errorScrubbing.js';
+import { scrubAddedBreadcrumb, scrubEvent, scrubWholeText } from '../../src/services/errorScrubbing.js';
 import { partsOf } from './partsOf.js';
 
 // A JWT as the API issues them (header and payload are base64url JSON)
@@ -721,6 +721,12 @@ for (const [text, expected] of [
   ['Display name for guest 2 changed to Jane Citizen', 'Display name for guest 2 changed to [Filtered]'],
   ['Join failed: password for game 12 set to hunter2', 'Join failed: password for game 12 set to [Filtered]'],
   ['Reset failed: password for player #3 was hunter2', 'Reset failed: password for player #3 was [Filtered]'],
+  // with more words before the key, or a word after the number
+  ['The new password for game 12 set to hunter2', 'The new password for game 12 set to [Filtered]'],
+  ['crumb x password for user 42 is hunter2', 'crumb x password for user 42 is [Filtered]'],
+  ['a b c token for device 12345 is abcdef123456', 'a b c token for device 12345 is [Filtered]'],
+  ['[Game] Display name for guest 2 changed to Jane Citizen', '[Game] Display name for guest 2 changed to [Filtered]'],
+  ['Display name for user 42 (guest) is Jane Citizen', 'Display name for user 42 (guest) is [Filtered]'],
   // A word with a digit after a secret's key, before a separator, is the secret, not a word of the key
   ['Upload failed: secret 9f8e7d6c: bad', 'Upload failed: secret [Filtered]'],
   ['Push failed: token 7a7a7a7a7a: revoked', 'Push failed: token [Filtered]'],
@@ -733,6 +739,15 @@ for (const [text, expected] of [
   ['Reset failed: password for <jane@example.com> is hunter2', 'Reset failed: password for <[email]> is [Filtered]'],
   ['Reset failed: password for (jane@example.com) is hunter2', 'Reset failed: password for ([email]) is [Filtered]'],
   ['Reset failed: password for [jane@example.com] is hunter2', 'Reset failed: password for [[email]] is [Filtered]'],
+  ['password for `jane@example.com` is hunter2', 'password for `[email]` is [Filtered]'],
+  ['password for app 2.0 is hunter2', 'password for app 2.0 is [Filtered]'],
+  // A shape in quotes, backticks or brackets, or a token, is a key of its own before a separator word
+  ['"jane@example.com" is hunter2', '"[email]" is [Filtered]'],
+  ["'jane@example.com' is hunter2", "'[email]' is [Filtered]"],
+  ['[jane@example.com] is hunter2', '[[email]] is [Filtered]'],
+  ['"0412 345 678" is Jane Citizen', '"[phone]" is [Filtered]'],
+  ['`12/04/1990` is Jane Citizen', '`[date]` is [Filtered]'],
+  [`${JWT} is Jane Citizen`, '[Filtered] is [Filtered]'],
   // After a name's word, a word that starts with a capital, as the backend reads it
   ['Name Jane', 'Name [Filtered]'],
   ['--name Jane', '--name [Filtered]'],
@@ -749,6 +764,9 @@ for (const [text, expected] of [
   ['Private key abc123def', 'Private key [Filtered]'],
   ['Join failed: invite code ABC123', 'Join failed: invite code [Filtered]'],
   ['Invalid label "Jane Citizen"', 'Invalid label [Filtered]'],
+  // A word shaped as a cuid that holds a long word of a key is a key, as no cuid holds one
+  ['cookietokenvalue123456789 hunter2xyz', 'cookietokenvalue123456789 [Filtered]'],
+  ['cltokenvaluexyz1234567890: hunter2xyz', 'cltokenvaluexyz1234567890: [Filtered]'],
 ]) {
   test(`"${text}" is filtered from the word after its key`, () => {
     assert.equal(scrubbed(text), expected);
@@ -761,6 +779,9 @@ for (const text of [
   'Merged cnftapkj3x0qqyotpa12345ab cmxihijiogdxi63x4p1234567 into one',
   'Games cnacdh6qdujnyjwt4q9876543 cmxihijiogdxi63x4p1234567',
   'Games cmfcm2bdqujnyjwt4q9876543 cmxihijiogdxi63x4p1234567',
+  // nor before a separator
+  'cnftapkj3x0qqyotpa12345ab: ready',
+  'Merged cotpbludhworylqff2xexehq7 8c433548-3895-41c9-b194-5e6dda8dd706 into one',
 ]) {
   test(`"${text}" is kept as it is, as an ID is no key`, () => {
     assert.equal(scrubbed(text), text);
@@ -1028,13 +1049,19 @@ for (const [text, expected] of [
   ['Connect failed: postgresql://cincin:p@ss#w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]db/x'],
   ['Connect failed: redis://:p@ss?x@redis', 'Connect failed: redis://:[Filtered]redis'],
   ['Connect failed: postgresql://cincin:p@ss/w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]db/x'],
-  // and, when no host follows any @ near it, up to the last @ before a space, a ? or a #
-  [`{"url":"postgres://u:s3cret@db","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]example.com"}'],
-  [`{"url":"postgres://u:s3cret@db:5432","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]example.com"}'],
+  // and, when no host follows any @ near it, up to the last @ before a space, a ? or a #, and the
+  // domain after it, of the address that @ is in
+  [`{"url":"postgres://u:s3cret@db","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]"}'],
+  [`{"url":"postgres://u:s3cret@db:5432","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]"}'],
+  ['Connect failed: redis://:s3cret@redis?client=jane.citizen@citizenfamily.net', 'Connect failed: redis://:[Filtered]'],
+  ['Connect failed: postgresql://cincin:p@ss?w0rd@db.example.com/x', 'Connect failed: postgresql://cincin:[Filtered]db.example.com/x'],
+  [`Connect failed: postgresql://u:${'p'.repeat(300)}@db.example.com:5432/x`, 'Connect failed: postgresql://u:[Filtered]db.example.com:5432/x'],
   [`Connect failed: postgresql://u:${'p'.repeat(300)}@db/x`, 'Connect failed: postgresql://u:[Filtered]db/x'],
-  [`{"dsn":"redis://u:s3cr/et@cache","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"redis://u:[Filtered]example.com"}'],
-  [`{"dsn":"postgres://u:Abc#123@db","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"postgres://u:[Filtered]example.com"}'],
-  [`{"dsn":"postgres://u:Abc?123@db","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"postgres://u:[Filtered]example.com"}'],
+  // but not past another link: its password and host are its own
+  [`Connect failed: postgresql://u:${'p'.repeat(300)}@db?x,redis://u2:pw@cache?y`, 'Connect failed: postgresql://u:[Filtered]db?x,redis://u2:[Filtered]cache?y'],
+  [`{"dsn":"redis://u:s3cr/et@cache","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"redis://u:[Filtered]"}'],
+  [`{"dsn":"postgres://u:Abc#123@db","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"postgres://u:[Filtered]"}'],
+  [`{"dsn":"postgres://u:Abc?123@db","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"postgres://u:[Filtered]"}'],
   // A scheme glued on to a long word
   ['ConnectionFailedForDatabaseUrlpostgresql://u:s3cret@db/x', 'ConnectionFailedForDatabaseUrlpostgresql://u:[Filtered]db/x'],
   // A token-like part of a path after a reset, verify, invite, token or magic part
@@ -1186,6 +1213,16 @@ function randomIds(count) {
 test("random IDs are kept, alone and in a link: Sentry's event, trace and span IDs, UUIDs and cuids", () => {
   const changed = randomIds(5000).flatMap((id) => [id, `GET /api/games/${id}/opt-out failed`]).filter((text) => scrubbed(text) !== text);
   assert.deepEqual(changed.slice(0, 5).map((text) => [text, scrubbed(text)]), []);
+});
+
+test('lists of IDs are kept, though a phone number can be read across the space between two', () => {
+  const ids = randomIds(4000);
+  const lines = ids.slice(1).map((id, i) => `Merged ${ids[i]} ${id} into one`);
+  const changed = lines.filter((text) => scrubbed(text) !== text);
+  assert.deepEqual(changed.slice(0, 5).map((text) => [text, scrubbed(text)]), []);
+  assert.equal(scrubbed('Merged 9c1d2e3f4a5b6c7df0412 34567890-abcd-4bcd-8bcd-0123456789ab'), 'Merged 9c1d2e3f4a5b6c7df0412 34567890-abcd-4bcd-8bcd-0123456789ab');
+  // A phone number glued on to an ID's run is still read, and the run is no ID
+  assert.equal(scrubbed('Merged 9c1d2e3f4a5b6c7df0412 345 678 into one'), 'Merged 9c1d2e3f4a5b6c7df[phone] into one');
 });
 
 test('cuids made over the coming months are kept, though their time part soon starts with letters', () => {
@@ -1681,6 +1718,35 @@ for (const [text, expected] of [
   // A key after what scrubbing put in place of a shape and a dot
   ['x 12/04/1990-+61412345678.password=hunter2', 'x [date]-[phone].password=[Filtered]'],
   ['x 1990-04-12.password=hunter2', 'x [date].password=[Filtered]'],
+  // and a dash, or after what scrubbing put in place of a token, or before it with a dot or glued on
+  ['user 0412345678-pin=1234', 'user [phone]-pin=[Filtered]'],
+  ['Invite jane@example.com-name=Jane Citizen', 'Invite [email]-name=[Filtered]'],
+  [`${JWT}.password=hunter2`, '[Filtered].password=[Filtered]'],
+  ['key sk-ant-abc123.password=hunter2', 'key [Filtered].password=[Filtered]'],
+  ['[Filtered]-password=hunter2', '[Filtered]-password=[Filtered]'],
+  ['password.[Filtered]=hunter2', 'password.[Filtered]=[Filtered]'],
+  ['password_[Filtered] is hunter2', 'password_[Filtered] is [Filtered]'],
+  // or in brackets, or after a marker of any kind, or before a Stripe ID's or after a phone's word
+  ['[jane@example.com]-password=hunter2', '[[email]]-password=[Filtered]'],
+  ['x [[cut]].password=hunter2', 'x [[cut]].password=[Filtered]'],
+  ['cus_abc123456password=hunter2', '[stripe id]=[Filtered]'],
+  ['password.cus_abc123456 is hunter2', 'password.[stripe id] is [Filtered]'],
+  ['phone 12/04/1990 hunter2xyz', 'phone [Filtered]'],
+  // A token's padding is its own, but an = in it is a separator
+  ['phoneBearer abc123=Jane Citizen', 'phoneBearer [Filtered]=[Filtered]'],
+  ['Login failed: Basic dXNlcjpwYXNz==, retry', 'Login failed: Basic [Filtered], retry'],
+  // A code or a secret glued on to its word, and the rest of its line, though a UUID is on it
+  ['otp482913 3af51700-0412-4123-8123-ab12cd34ef56', 'otp[Filtered]'],
+  ['Login: cvc123 (request 3af51700-0412-4123-8123-ab12cd34ef56)', 'Login: cvc[Filtered]'],
+  ['Acc#12345678 3af51700-0412-4123-8123-ab12cd34ef56', 'Acc#[Filtered]'],
+  ['token1abc234 for 3af51700-0412-4123-8123-ab12cd34ef56', 'token[Filtered]'],
+  ['pin912345678-1234-4123-8123-ab12cd34ef56', 'pin[Filtered]'],
+  // A date after a token, apart from it or glued on to it, goes whole
+  ['Bearer abc123 12/04/1990', 'Bearer [Filtered] [date]'],
+  ['pm_abc12345 12 April 1990', '[stripe id] [date]'],
+  ['key sk_live_abc123 1990-04-12', 'key [stripe key] [date]'],
+  ['Bearer abc123 12 04 1990', 'Bearer [Filtered] [date]'],
+  ['sk-ant-abc_04/12/1990', '[Filtered]'],
   // A number apart from a token, glued on to no digit of it, is kept
   ['Sent with Bearer abc 3 times', 'Sent with Bearer [Filtered] 3 times'],
   // A value after a ">" with no "<" before its key, which is no XML element's, goes on no further
@@ -1692,6 +1758,11 @@ for (const [text, expected] of [
   // it or into it: the run is no ID
   ['Call 0412345678abc202-555-0123', 'Call [phone]abc[phone]'],
   ['Call 202-555-0123abc0412345678', 'Call [phone]abc[phone]'],
+  // and a card number in groups that runs out of it
+  ['0412345678abc4242 4242 4242 4242', '[phone]abc[card]'],
+  ['ref 0412345678abc4242-4242-4242-4242 declined', 'ref [phone]abc[card] declined'],
+  // but not digits in a card's groups that are no card number, which leave an ID whole
+  ['Event 0123456789abcdef4242 4242 4242 4243', 'Event 0123456789abcdef4242 4242 4242 4243'],
   // A JWT glued on after a token that took a phone number's groups with it
   [`${JWT}0412 345 678${JWT}`, '[Filtered].[Filtered]'],
   [`Sent eyJabc.def4242 4242 4242 4242${JWT} ok`, 'Sent [Filtered].[Filtered] ok'],
@@ -2038,4 +2109,15 @@ test('scrubbing takes time in proportion to the text: four times as much text th
     }
     assert.ok(isLinear(one, four) && four < 5, `${name}: ${one.toFixed(3)}s, then ${four.toFixed(3)}s for four times the text`);
   }
+});
+
+test("a crumb as it is added has its message and a request's or a navigation's URLs scrubbed, and a console line's data left for its event", () => {
+  const logged = { arguments: ['guest', { email: 'jane@example.com' }], logger: 'console' };
+  const consoleCrumb = scrubAddedBreadcrumb({ category: 'console', message: 'guest jane@example.com', data: logged });
+  assert.equal(consoleCrumb.message, 'guest [email]');
+  assert.equal(consoleCrumb.data, logged);
+  const fetchCrumb = scrubAddedBreadcrumb({ type: 'http', category: 'fetch', data: { method: 'GET', url: '/auth/verify-email?token=abc123def', status_code: 400 } });
+  assert.deepEqual(fetchCrumb.data, { method: 'GET', url: '/auth/verify-email', status_code: 400 });
+  const navigation = scrubAddedBreadcrumb({ category: 'navigation', data: { from: '/join?email=jane@example.com', to: '/reset-password/abcdefghijklmnopqrstuvwxyz' } });
+  assert.deepEqual(navigation.data, { from: '/join', to: '/reset-password/[Filtered]' });
 });

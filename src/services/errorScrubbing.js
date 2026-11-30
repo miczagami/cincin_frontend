@@ -624,7 +624,7 @@ const DATE = new RegExp(DATE_FORMS.join('|'), 'gi');
 // letters and digits in all, with the shape in its time or after a digit. A shape glued on to any other run of
 // letters is read ("x0412345678", "0412345678abc", "contactphone0412345678",
 // "contactnumber447911123456").
-const UUID = /[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}/g;
+const UUID = /[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}/y;
 const UUID_LENGTH = 36;
 const HEX_ID = /^(?=\d*[a-f])[0-9a-f]{16,}$/;
 const CUID = /^c[l-p][a-z0-9]{23}$/;
@@ -664,15 +664,26 @@ function inId(text, at, length, idRuns) {
 /** Whether the `length` characters of `text` at `at` are part of a UUID. */
 function inUuid(text, at, length) {
   const from = Math.max(0, at - UUID_LENGTH);
-  for (const uuid of text.slice(from, at + length + UUID_LENGTH).matchAll(UUID)) {
-    if (from + uuid.index < at + length && at < from + uuid.index + uuid[0].length) return true;
-  }
-  return false;
+  return uuidStarts(text.slice(from, at + length + UUID_LENGTH)).some((start) => from + start < at + length && at < from + start + UUID_LENGTH);
 }
 /** Where the first UUID of `text` that starts from `from` up to `to` starts, or -1 when none does. */
 function uuidStartIn(text, from, to) {
-  for (const uuid of text.slice(from, to + UUID_LENGTH).matchAll(UUID)) if (from + uuid.index < to) return from + uuid.index;
-  return -1;
+  const start = uuidStarts(text.slice(from, to + UUID_LENGTH)).find((at) => from + at < to);
+  return start === undefined ? -1 : from + start;
+}
+// Where a UUID's first dash is
+const UUID_FIRST_DASH = 8;
+/**
+ * Where each UUID of `part` starts, none overlapping, as a search from its start finds them: read from
+ * each dash that can be a UUID's first, as a dash is quickly found.
+ */
+function uuidStarts(part) {
+  const starts = [];
+  for (let dash = part.indexOf('-', UUID_FIRST_DASH); dash !== -1; dash = part.indexOf('-', dash + 1)) {
+    UUID.lastIndex = dash - UUID_FIRST_DASH;
+    if (UUID.lastIndex >= (starts.length ? starts[starts.length - 1] + UUID_LENGTH : 0) && UUID.test(part)) starts.push(dash - UUID_FIRST_DASH);
+  }
+  return starts;
 }
 /** Where the run of letters and digits of `text` around `at` starts and ends, up to ID_REACH either way. */
 function runAround(text, at) {
@@ -813,12 +824,16 @@ const GLUED_NUMBER = new RegExp(
 // ("otp482913 3af51700-0412-...": the code goes, and the UUID with the rest of its line)
 const GLUED_DIGITS = /^\+?\d/;
 
-function passesLuhn(digits) {
+/** Whether the digits of `text` pass the Luhn check; what else it holds is passed over. */
+function passesLuhn(text) {
   let sum = 0;
-  for (let i = 0; i < digits.length; i += 1) {
-    let digit = Number(digits[digits.length - 1 - i]);
-    if (i % 2 === 1) digit = digit * 2 > 9 ? digit * 2 - 9 : digit * 2;
-    sum += digit;
+  let place = 0;
+  for (let at = text.length - 1; at >= 0; at -= 1) {
+    const digit = text.charCodeAt(at) - 48;
+    if (digit >= 0 && digit <= 9) {
+      sum += place % 2 === 1 ? (digit * 2 > 9 ? digit * 2 - 9 : digit * 2) : digit;
+      place += 1;
+    }
   }
   return sum % 10 === 0;
 }
@@ -891,29 +906,51 @@ function bankAccountFiltered(match, at, text) {
 }
 // A card number's groups: of four but for the last, an Amex's 4, 6 and 5, a Diners card's 4, 6 and 4,
 // or of eight
+// The fewest digits a card number has
+const MIN_CARD_DIGITS = 13;
 const CARD_GROUPS = /^\d+$|^(?:\d{4}\D{1,2})+\d{1,4}$|^\d{4}\D{1,2}\d{6}\D{1,2}\d{4,5}$|^\d{8}\D{1,2}\d{8}$/;
-const isCard = (run) => CARD_GROUPS.test(run) && run.replace(/\D/g, '').length >= 13 && passesLuhn(run.replace(/\D/g, ''));
-/**
- * '[card]' for a card number a run starts with: the run tried whole, then up to each gap in it from
- * the last, so the digits of another number written after it ("4242424242424242 062-000") are kept
- * apart from it.
- */
-function cardAtStart(run) {
-  if (isCard(run)) return '[card]';
-  for (const gap of [...run.matchAll(/\D+/g)].reverse()) {
-    if (isCard(run.slice(0, gap.index))) return `[card]${run.slice(gap.index)}`;
+/** Where each group of digits of `run` starts and ends. */
+function digitGroups(run) {
+  const groups = [];
+  for (let at = 0; at < run.length; at += 1) {
+    const code = run.charCodeAt(at);
+    const digit = code >= 48 && code <= 57;
+    if (digit && (groups.length === 0 || groups[groups.length - 1][1] !== at)) groups.push([at, at + 1]);
+    else if (digit) groups[groups.length - 1][1] = at + 1;
   }
-  return run;
+  return groups;
+}
+/**
+ * Where the card number that a run holds from its group of digits `first` (of `groups`) ends: the run
+ * tried to its last group, then to each group before it, so the digits of another number written after
+ * it ("4242424242424242 062-000") are kept apart from it; or -1 when it holds none: a part of a card
+ * number's length, in its groups (CARD_GROUPS), whose digits pass the Luhn check.
+ */
+function cardEnd(run, groups, first) {
+  let digits = 0;
+  for (let at = first; at < groups.length; at += 1) digits += groups[at][1] - groups[at][0];
+  for (let last = groups.length - 1; last >= first && digits >= MIN_CARD_DIGITS; last -= 1) {
+    const part = run.slice(groups[first][0], groups[last][1]);
+    if (passesLuhn(part) && CARD_GROUPS.test(part)) return groups[last][1];
+    digits -= groups[last][1] - groups[last][0];
+  }
+  return -1;
+}
+/** '[card]' for a card number a run starts with (cardEnd), and the rest of the run after it. */
+function cardAtStart(run) {
+  const groups = digitGroups(run);
+  const end = groups.length > 0 && groups[0][0] === 0 ? cardEnd(run, groups, 0) : -1;
+  return end === -1 ? run : `[card]${run.slice(end)}`;
 }
 /**
  * The run with the card number in it replaced: one it starts with, or else one after a gap, so a
  * number written before it ("qty 3 4242 4242 4242 4242") is kept apart from it too.
  */
 function cardFiltered(match) {
-  for (const from of [0, ...[...match.matchAll(/\D+/g)].map((gap) => gap.index + gap[0].length)]) {
-    const run = match.slice(from);
-    const filtered = /^[2-6]/.test(run) ? cardAtStart(run) : run;
-    if (filtered !== run) return match.slice(0, from) + filtered;
+  const groups = digitGroups(match);
+  for (let first = 0; first < groups.length; first += 1) {
+    const end = match[groups[first][0]] >= '2' && match[groups[first][0]] <= '6' ? cardEnd(match, groups, first) : -1;
+    if (end !== -1) return `${match.slice(0, groups[first][0])}[card]${match.slice(end)}`;
   }
   return match;
 }

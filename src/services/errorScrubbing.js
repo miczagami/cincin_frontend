@@ -269,17 +269,20 @@ function scrubLinkPasswords(text) {
 const LINK_PASSWORD = new RegExp(String.raw`${LINK_USER}(?:${PASSWORD_TO_AN_AT}(?:(@)|\[email\])(${HOST})|${PASSWORD_ACROSS}@[^\r\n]*)`, 'g');
 // A host that is a sensitive key's word, as a key is written, numbered or not ("u:p@name Jane",
 // "u:p@password1=hunter2", "u:p@secret_key is"), with its port, is no host, but not one with a "." in
-// it, a "-" before more of it, or a digit and letters, as a host's name has ("auth-db", "token-service",
-// "passwordZq9valueQ")
-const KEY_WORD_HOST = /^([A-Za-z_]+\d*-*)(?::\d+)?$/;
+// it, or a digit and letters, as a host's name has ("passwordZq9valueQ"), nor one with a "-" before
+// more of it ("auth-db", "token-service"), but for one whose words joined are a key's word whole
+// ("api-key", "first-name", WHOLE_KEY_WORD)
+const KEY_WORD_HOST = /^([A-Za-z_]+(?:-+[A-Za-z_]+)*\d*-*)(?::\d+)?$/;
+const DASH_BETWEEN = /[A-Za-z_]-+[A-Za-z_]/;
 /**
  * A link's user and its password filtered (LINK_PASSWORD), and its host with them, but for a host that
  * is a key's word (KEY_WORD_HOST) not before a double quote, which no key rule reads after it: that one
  * is left with its @ for the key rules, which filter its value.
  */
 function linkFiltered(match, user, at, host, offset, text) {
-  const keyWord = at && KEY_WORD_HOST.exec(host);
-  const left = keyWord && text[offset + match.length] !== '"' && classifyKey(keyWord[1]).sensitive;
+  const name = at && KEY_WORD_HOST.exec(host)?.[1];
+  const keyWord = name && (!DASH_BETWEEN.test(name) || WHOLE_KEY_WORD.test(normaliseKey(name)));
+  const left = keyWord && text[offset + match.length] !== '"' && classifyKey(name).sensitive;
   return `${user}${FILTERED}${left ? `@${host}` : ''}`;
 }
 // An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D or %5B%27name%27%5D,
@@ -626,6 +629,9 @@ const CUID = /^c[l-p][a-z0-9]{23}$/;
 const LONG_SPELLINGS = ['password', 'passwd', 'passcode', 'passphrase', 'username', 'nickname', 'surname', 'firstname', 'lastname',
   'fullname', 'displayname', 'email'];
 const LONG_KEY_WORD = new RegExp([...Object.keys(SENSITIVE_WORDS).filter((word) => word.length >= 5), ...LONG_SPELLINGS].join('|'));
+// A key's word whole: a sensitive word, a key sensitive only whole, a long spelling, or one that ends
+// with code or key, with a number after it or not
+const WHOLE_KEY_WORD = new RegExp(`^(?:${[...Object.keys(SENSITIVE_WORDS), ...Object.keys(WHOLE_KEYS), ...LONG_SPELLINGS].join('|')}|\\w*(?:code|key))\\d*$`);
 /** Whether a word is a record ID's, no key's: a cuid that holds no long word of a key. */
 const isRecordId = (word) => CUID.test(word) && !LONG_KEY_WORD.test(word);
 // Where a cuid's time ends: its c and 8 characters

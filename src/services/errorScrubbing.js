@@ -509,6 +509,8 @@ const ibanFiltered = (match) => {
   if (GROUPED_IBAN.test(head) && (/^[A-Z]{2}/.test(match) || checks)) return `[iban]${match.slice(head.length)}`;
   return compact.length === length && checks ? '[iban]' : match;
 };
+// An Australian bank account: a BSB of 3 and 3 digits, and an account number of 5 to 10
+const BANK_ACCOUNT = /(?<![\d-])\d{3}[- ]\d{3} \d{5,10}(?![\d-])/g;
 // A card number's groups: of four but for the last, an Amex's 4, 6 and 5, a Diners card's 4, 6 and 4,
 // or of eight
 const CARD_GROUPS = /^\d+$|^(?:\d{4}\D)+\d{1,4}$|^\d{4}\D\d{6}\D\d{4,5}$|^\d{8}\D\d{8}$/;
@@ -535,6 +537,7 @@ export function scrubWholeText(text) {
     .replace(IBAN, outsideIds(ibanFiltered, { runs: false }))
     .replace(DATE, '[date]')
     .replace(CARD, outsideIds(cardFiltered))
+    .replace(BANK_ACCOUNT, FILTERED)
     .replace(GLUED_NUMBER, outsideIds(FILTERED))
     .replace(PHONE, outsideIds('[phone]'))
     // A card number a phone number was glued to, and an IBAN a card number was, now apart from it

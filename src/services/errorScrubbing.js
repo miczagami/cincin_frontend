@@ -169,31 +169,32 @@ function scrubFailingRows(text) {
 // @ before a space, a ?, a # or another link that a host follows, one that ends at a space, a /
 // or the end; or else to the first @ whose host a space, a / or the end ends ("p@ss?w0rd@db/x");
 // or else to the first whose host a ? or a # ends too, holding no ? or # ("s3cret@db?ssl=1"),
-// each at most LINK_REACH characters on. When no host follows any of them ("s3cret@db","b":
-// "ops@x", "Abc#123@db","to":"ops@x"), it runs to the last @ before a space or another link, at
-// most LINK_PASSWORD_REACH on, as a password can be long. Its scheme, of up to 32 characters, can be
+// each at most LINK_REACH characters on; none of these crosses a double quote, which ends a link in
+// JSON ('"s3cret@db","b":"ops@x"' keeps its next key). When no host follows any of them
+// ("Abc#123@x.y/z?a@b", "p\\"w@db"), it runs to the last @ before a space or another link, at most
+// LINK_PASSWORD_REACH on, as a password can be long. Its scheme, of up to 32 characters, can be
 // glued on to a word or a number ("12/04/1990https://", "DatabaseUrlpostgresql://"). One filtered
-// (and its @ with it) is not read again, on to the @ of a link after it. An address's domain after
-// the @ goes with it (ADDRESS_DOMAIN_AFTER).
+// (and its @ with it) is not read again, on to the @ of a link after it. The rest of its run goes with
+// it (REST_OF_RUN).
 const LINK_REACH = 256;
 const LINK_PASSWORD_REACH = 1024;
-const HOST = String.raw`[^\s/@?#]*`;
-// The domain of an address whose part before its @ a password is read to, after a /, a ?, a #, an =,
-// an & or a quote ("?client=jane.citizen@citizenfamily.net", '"to":"ops@example.com"',
-// "/a/jane@example.com/x"), and any more joined on to it: it goes with the password, whatever follows
-// it, as a link's user can't be told from a host, nor a host from an address's domain
-// ("p@ss?w0rd@db.example.com/x" loses its host, the accepted over-filter)
-const ADDRESS_DOMAIN_AFTER = String.raw`(?:(?<=[/?#=&"'][A-Za-z0-9._%+-]+@)[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?:[A-Za-z0-9._%+@-]*\.[A-Za-z]{2,})?)?`;
+const HOST = String.raw`[^\s/@?#"]*`;
+// The rest of the run after the @ a password is read to, up to a space, a quote, a backslash, a > or a
+// closing bracket: a link's user can't be told from a host, nor a host from an address's domain, so
+// the host, its port and path and an address glued on to them in any way ("?client=jane@x.net",
+// "u:pw@127.0.0.1:4194,jane@mail-x.org") go with the password, the accepted over-filter; a JSON
+// string's closing quote and the key after it stay ('"postgres://u:s3cret@db","b":1')
+const REST_OF_RUN = String.raw`[^\s"'\\>)\]]*`;
 // A character of a link that is no start of another link, and of a password read to its last @ near
-// it, which is no space, ? or # either
+// it, which is no space, ?, # or double quote either
 const LINK_CHARACTER = String.raw`(?:(?!:\/\/)\S)`;
-const PASSWORD_CHARACTER = String.raw`(?:(?!:\/\/)[^\s?#])`;
+const PASSWORD_CHARACTER = String.raw`(?:(?!:\/\/)[^\s?#"])`;
 const LINK_PASSWORD = new RegExp(String.raw`([A-Za-z][\w+.-]{0,31}:\/\/[^\s:@/]*:)(?!\[Filtered\])(?:${[
-  String.raw`${PASSWORD_CHARACTER}{0,${LINK_REACH}}@(?=${HOST}(?:[\s/]|$))`,
-  String.raw`\S{0,${LINK_REACH}}?@(?=[^\s/@]*(?:[\s/]|$))`,
-  String.raw`[^\s?#]{0,${LINK_REACH}}?@(?=${HOST}(?:[\s/?#]|$))`,
+  String.raw`${PASSWORD_CHARACTER}{0,${LINK_REACH}}@(?=${HOST}(?:[\s/"]|$))`,
+  String.raw`[^\s"]{0,${LINK_REACH}}?@(?=[^\s/@"]*(?:[\s/"]|$))`,
+  String.raw`[^\s?#"]{0,${LINK_REACH}}?@(?=${HOST}(?:[\s/?#"]|$))`,
   String.raw`${LINK_CHARACTER}{0,${LINK_PASSWORD_REACH}}@`,
-].join('|')})${ADDRESS_DOMAIN_AFTER}`, 'g');
+].join('|')})${REST_OF_RUN}`, 'g');
 // A part of a path of 20 or more word characters or dashes, after a part that names a reset, a
 // verification, an invite, a token, a magic link or a shared one: the token the link carries
 const PATH_TOKEN = /\/([\w-]{20,})(?=[/?#\s]|$)/g;

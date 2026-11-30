@@ -1624,6 +1624,10 @@ for (const [text, expected] of [
   ['2026-11-29T10:00:00Zcus_N1234567890/x', '[date][stripe id]/x'],
   ['Paid 4242424242424242 062-000: x', 'Paid [card] [Filtered]'],
   ['GET https://u:p@h/x?q=@ops/x', 'GET https://u:[Filtered]h/x?q=@ops/x'],
+  // Phone numbers glued on to a run of hex digits by letters, one of them in groups that run out of
+  // it or into it: the run is no ID
+  ['Call 0412345678abc202-555-0123', 'Call [phone]abc[phone]'],
+  ['Call 202-555-0123abc0412345678', 'Call [phone]abc[phone]'],
   // A JWT glued on after a token that took a phone number's groups with it
   [`${JWT}0412 345 678${JWT}`, '[Filtered].[Filtered]'],
   [`Sent eyJabc.def4242 4242 4242 4242${JWT} ok`, 'Sent [Filtered].[Filtered] ok'],

@@ -478,7 +478,25 @@ function inId(text, at, length, runs) {
   // In a cuid, a shape starts in its time, or after a digit; in a word of letters, after more letters
   // than a cuid's c and time ("contactnumber447911123456")
   const before = text.slice(start, at);
-  return HEX_ID.test(run) || (CUID.test(run) && (before.length <= CUID_TIME_END || /\d/.test(before)));
+  return (HEX_ID.test(run) || (CUID.test(run) && (before.length <= CUID_TIME_END || /\d/.test(before))))
+    && !phoneAcross(text, start, end);
+}
+// Further back than a phone number reaches
+const PHONE_REACH = 24;
+/**
+ * Whether a phone number runs into the run of `text` from `start` to `end`, or out of it: the digits
+ * at that end are one of its groups ("0412345678abc202-555-0123"), so the run is no ID. A number is
+ * read from each place up to a phone number's length before each end.
+ */
+function phoneAcross(text, start, end) {
+  const crossing = (from, to, edge) => {
+    for (let at = from; at < to; at += 1) {
+      PHONE_AT.lastIndex = at;
+      if (PHONE_AT.test(text) && PHONE_AT.lastIndex > edge) return true;
+    }
+    return false;
+  };
+  return crossing(Math.max(0, start - PHONE_REACH), start, start) || crossing(Math.max(start, end - PHONE_REACH), end, end);
 }
 /**
  * A replacer: `marker` (or what it makes of the match) for a match that is no part of an ID. An
@@ -524,6 +542,8 @@ const PHONE = new RegExp(String.raw`(?:${[
   String.raw`(?<![\d+.])(?:(?:61|64|44)(?:${PHONE_GAP}\d){8,11}|1[2-9]\d{2}[2-9]\d{6})`,
   String.raw`(?<![\d+.])(?:1[ .-])?[2-9]\d{2}([ .-]?)\d{3}\1\d{4}`,
 ].join('|')})(?!\d)`, 'g');
+// A phone number, read where it starts (phoneAcross)
+const PHONE_AT = new RegExp(PHONE.source, 'y');
 // A number of four digits or more glued to a word a number can follow ("phone0412345678",
 // "pin1234", "account_12 3456", "code482913"), or of three to a card's security code word
 // ("cvc123"), or to "acc" that starts its word ("Acc#12345678"), and the rest of its line, letters

@@ -1124,6 +1124,17 @@ for (const [text, expected] of [
   ['DATABASE_URL=postgresql://cincin:"s3cret"@db:5432/cincin', 'DATABASE_URL=postgresql://cincin:[Filtered]/cincin'],
   ['{"dsn":"postgres://u:pa\\"ss@db"}', '{"dsn":"postgres://u:[Filtered]"}'],
   ['{"url":"http://localhost:4100/api/users","email":"jane.citizen@example.com"}', '{"url":"http://localhost:4100/api/users","email":"[Filtered]'],
+  // A password with no @ before the quote that closes its string, or before another link's ://, runs
+  // on past it to an @ up to 256 characters on
+  ['DATABASE_URL=postgresql://cincin:^4IZW"rGF0eIp<f",1<t@db:5432/cincin', 'DATABASE_URL=postgresql://cincin:[Filtered]/cincin'],
+  ['postgres://u:hun",ter2@db/app', 'postgres://u:[Filtered]/app'],
+  ['postgres://u:s3cret"]@db/x', 'postgres://u:[Filtered]/x'],
+  ['postgres://u:s3cret"}@db/x', 'postgres://u:[Filtered]/x'],
+  ['postgres://u:ab://cd@db/x', 'postgres://u:[Filtered]/x'],
+  ['redis://:s3cret://@cache', 'redis://:[Filtered]'],
+  // A user can hold brackets and quotes
+  ['http://admin[1]:hunter2@db/x', 'http://admin[1]:[Filtered]/x'],
+  ['postgres://"admin":hunter2@db', 'postgres://"admin":[Filtered]'],
   [`{"url":"postgres://u:s3cret@db","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, `{"url":"postgres://u:[Filtered]","a":"${'x'.repeat(300)}","b":"[email]"}`],
   [`{"url":"postgres://u:s3cret@db:5432","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, `{"url":"postgres://u:[Filtered]","a":"${'x'.repeat(300)}","b":"[email]"}`],
   ['Connect failed: redis://:s3cret@redis?client=jane.citizen@citizenfamily.net', 'Connect failed: redis://:[Filtered]'],

@@ -976,9 +976,12 @@ function scrubContext(name, context) {
   ))));
 }
 const URL_KEYS = new Set(['url', 'from', 'to']);
-/** `crumb`'s message scrubbed and cut short under `messageLength`, and the URLs of its data scrubbed. */
-function withMessageAndUrlsScrubbed(crumb, data, messageLength) {
-  const scrubbed = { ...crumb, message: scrubText(crumb.message, messageLength) };
+/**
+ * `crumb`'s message scrubbed and cut short under what the SDK cuts it to, and `data` in place of its
+ * data, with the URLs in it scrubbed.
+ */
+function withMessageAndUrlsScrubbed(crumb, data) {
+  const scrubbed = { ...crumb, message: scrubText(crumb.message, BREADCRUMB_MESSAGE_LENGTH) };
   if (data) {
     scrubbed.data = data;
     for (const key of URL_KEYS) if (key in crumb.data) scrubbed.data[key] = scrubUrl(crumb.data[key]);
@@ -991,7 +994,7 @@ function withMessageAndUrlsScrubbed(crumb, data, messageLength) {
  * it to: scrubEvent scrubs each of an event's crumbs so, crumbs added past beforeBreadcrumb too.
  */
 export function scrubBreadcrumb(crumb) {
-  return withMessageAndUrlsScrubbed(crumb, crumb.data && scrubValue(crumb.data), BREADCRUMB_MESSAGE_LENGTH);
+  return withMessageAndUrlsScrubbed(crumb, crumb.data && scrubValue(crumb.data));
 }
 
 /**
@@ -1002,8 +1005,8 @@ export function scrubBreadcrumb(crumb) {
  * it that refers to itself, and only a few levels deep) only before the event is sent.
  */
 export function scrubAddedBreadcrumb(crumb) {
-  const urls = crumb.data && (crumb.type === 'http' || crumb.category === 'navigation');
-  return withMessageAndUrlsScrubbed(crumb, urls && { ...crumb.data }, BREADCRUMB_MESSAGE_LENGTH);
+  const hasUrlData = crumb.data && (crumb.type === 'http' || crumb.category === 'navigation');
+  return withMessageAndUrlsScrubbed(crumb, hasUrlData && { ...crumb.data });
 }
 
 function scrubRequest(request) {

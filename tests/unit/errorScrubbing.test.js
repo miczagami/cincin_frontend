@@ -747,6 +747,17 @@ for (const [text, expected] of [
 }
 
 // But a short word, or a word in lower case after a name word, is kept
+// A record ID that holds a word of a secret's key is no key: the word after it is kept
+for (const text of [
+  'Merged cnftapkj3x0qqyotpa12345ab cmxihijiogdxi63x4p1234567 into one',
+  'Games cnacdh6qdujnyjwt4q9876543 cmxihijiogdxi63x4p1234567',
+  'Games cmfcm2bdqujnyjwt4q9876543 cmxihijiogdxi63x4p1234567',
+]) {
+  test(`"${text}" is kept as it is, as an ID is no key`, () => {
+    assert.equal(scrubbed(text), text);
+  });
+}
+
 for (const text of [
   'Refresh failed: token gone',
   'Login failed: password wrong',

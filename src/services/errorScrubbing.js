@@ -365,7 +365,8 @@ function scrubBareValues(text) {
   WORD_BEFORE_MORE.lastIndex = 0;
   for (let match = WORD_BEFORE_MORE.exec(text); match; previous = match, match = WORD_BEFORE_MORE.exec(text)) {
     const key = normaliseKey(match[1]);
-    if (isException(key)) continue;
+    // A record ID is no key, though it can hold a key's word ("cnftapkj3x0qqyotpa12345ab")
+    if (isException(key) || CUID.test(match[1])) continue;
     const start = WORD_BEFORE_MORE.lastIndex;
     // A key of two words that ends in key or code is a secret's ("API key", "invite code"), but for
     // one that is no one's data ("status code")

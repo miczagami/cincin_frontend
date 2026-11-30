@@ -1231,6 +1231,20 @@ test('a part of an event that cannot be read is filtered, and the rest of the ev
   assert.deepEqual(event.extra, '[Filtered]');
 });
 
+test("a context of the SDK's that cannot be read is filtered, and the rest of the event is sent", () => {
+  const device = { family: 'Pixel' };
+  Object.defineProperty(device, 'model', { enumerable: true, get() { throw new Error('detached'); } });
+  let event;
+  assert.doesNotThrow(() => { event = scrubEvent({ message: 'Join failed for jane@x.com', contexts: { device, os: { name: 'Android' } } }); });
+  assert.equal(event.message, 'Join failed for [email]');
+  assert.deepEqual(event.contexts, { device: '[Filtered]', os: { name: 'Android' } });
+});
+
+test("a context of the SDK's that is no object is kept as it is", () => {
+  const event = scrubEvent({ contexts: { device: null, os: ['Android', '14'], browser: 'Chrome' } });
+  assert.deepEqual(event.contexts, { device: null, os: ['Android', '14'], browser: 'Chrome' });
+});
+
 test('a string that scrubbing fails on is filtered whole, and the rest of the event is sent', () => {
   // A text that makes scrubbing throw, as a bug in a pattern could, stood in for by replace failing
   // on it

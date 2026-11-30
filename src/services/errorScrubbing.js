@@ -217,8 +217,9 @@ const ANY_MARKER = String.raw`\[(?:${MARKER_NAMES.join('|')})\]`;
 // rest is read after the shapes, so an address in it is [email] by then, and a shape glued on to its
 // host is a shape: a password left runs to the last @ or [email] of its run, and one with no @ before
 // that quote or that link runs on past them to its last @ before a space, at most
-// LINK_FALLBACK_REACH on ('u:hun",ter2@db', 'u:ab://cd@db'), and the rest of its line goes with it, as
-// what it crossed can be a later field or link with a key's value in it ('{"url":"http://h:3000",
+// LINK_FALLBACK_REACH on, or to an address there, whatever is before it ('u:hun",ter2@db',
+// 'u:ab://cd@db', 'u:hunter2","[email]'), and the rest of the text goes with it, as what it crossed can
+// be a later field or link with a key's value in it, on its line or after ('{"url":"http://h:3000",
 // "password":"p@ss word2"}'). A link's user can't be told from a host, nor a host from an address's
 // domain, so the host after that @ goes with it, an IPv6 address in square brackets too, its port
 // too, the accepted over-filter, up to a / ?
@@ -241,8 +242,8 @@ const HOST = String.raw`(?:\[[\dA-Fa-f:.]*\](?::\d+)?|${HOST_CHARACTER}*)`;
 // What starts a link's password: its scheme and user, and its ":", but for a password filtered,
 // unless its @ is next
 const LINK_USER = String.raw`(${SCHEME}[^\s:@/]*:)(?!\[Filtered\](?!@))`;
-// A password to the last @ of its run, and one past where its run ends, which takes the rest of its
-// line
+// A password to the last @ of its run, and one past where its run ends, which takes the rest of the
+// text
 const PASSWORD_TO_AN_AT = String.raw`(?:${TOKEN_MARKER}|${PASSWORD_CHARACTER}){0,${LINK_PASSWORD_REACH}}`;
 const PASSWORD_ACROSS = String.raw`\S{1,${LINK_FALLBACK_REACH}}`;
 const LINK_PASSWORD_FIRST = new RegExp(String.raw`${LINK_USER}(${PASSWORD_TO_AN_AT})@`, 'g');
@@ -266,7 +267,7 @@ function scrubLinkPasswords(text) {
   }
   return out + text.slice(copied);
 }
-const LINK_PASSWORD = new RegExp(String.raw`${LINK_USER}(?:${PASSWORD_TO_AN_AT}(?:(@)|\[email\])(${HOST})|${PASSWORD_ACROSS}@[^\r\n]*)`, 'g');
+const LINK_PASSWORD = new RegExp(String.raw`${LINK_USER}(?:${PASSWORD_TO_AN_AT}(?:(@)|\[email\])(${HOST})|${PASSWORD_ACROSS}(?:@|\[email\])[^]*)`, 'g');
 // A host that is a sensitive key's word, as a key is written, numbered or not ("u:p@name Jane",
 // "u:p@password1=hunter2", "u:p@secret_key is"), with its port, is no host, but not one with a "." in
 // it, or a digit and letters, as a host's name has ("passwordZq9valueQ"), nor one with a "-" before

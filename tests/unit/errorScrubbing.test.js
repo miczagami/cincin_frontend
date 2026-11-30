@@ -1156,7 +1156,7 @@ for (const [text, expected] of [
   ['postgres://u:hun"ter2@db/app', 'postgres://u:[Filtered]/app'],
   ['DATABASE_URL=postgresql://cincin:"s3cret"@db:5432/cincin', 'DATABASE_URL=postgresql://cincin:[Filtered]/cincin'],
   ['{"dsn":"postgres://u:pa\\"ss@db"}', '{"dsn":"postgres://u:[Filtered]"}'],
-  ['{"url":"http://localhost:4100/api/users","email":"jane.citizen@example.com"}', '{"url":"http://localhost:4100/api/users","email":"[Filtered]'],
+  ['{"url":"http://localhost:4100/api/users","email":"jane.citizen@example.com"}', '{"url":"http://localhost:[Filtered]'],
   // with a , : } or ] after it, written as in JSON, a URL, HTML or a JavaScript string
   ['{"a":["postgres://u:s3cret@db","ops@example.com"]}', '{"a":["postgres://u:[Filtered]","[email]"]}'],
   ['{"postgres://u:s3cret@db":"ops@example.com"}', '{"postgres://u:[Filtered]":"[Filtered]'],
@@ -1169,8 +1169,8 @@ for (const [text, expected] of [
   // and an @ before a quote that closes no string is no password's end
   ['postgres://u:p@ss"w0rd@db/x', 'postgres://u:[Filtered]/x'],
   // A password with no @ before the quote that closes its string, or before another link's ://, runs
-  // on past it to an @ up to 256 characters on, and the rest of its line goes with it, as what it
-  // crossed can be a later field or link with a key's value in it
+  // on past it to an @ or an address up to 256 characters on, and the rest of the text goes with it,
+  // as what it crossed can be a later field or link with a key's value in it
   ['DATABASE_URL=postgresql://cincin:^4IZW"rGF0eIp<f",1<t@db:5432/cincin', 'DATABASE_URL=postgresql://cincin:[Filtered]'],
   ['postgres://u:hun",ter2@db/app', 'postgres://u:[Filtered]'],
   ['postgres://u:s3cret"]@db/x', 'postgres://u:[Filtered]'],
@@ -1180,7 +1180,11 @@ for (const [text, expected] of [
   ['{"url":"http://localhost:3000","password":"p@ss word2"}', '{"url":"http://localhost:[Filtered]'],
   ['{"url":"https://api.example.com:443/v1","user":{"name":"@jc Jane Citizen"}}', '{"url":"https://api.example.com:[Filtered]'],
   ['GET http://h:8080/cb?r=https://x.com/?password=p@ss hunter2 failed', 'GET http://h:[Filtered]'],
-  ['{"url":"http://localhost:3000","password":"p@ss word2"}\nnext', '{"url":"http://localhost:[Filtered]\nnext'],
+  ['{"url":"http://localhost:3000","password":"p@ss word2"}\nnext', '{"url":"http://localhost:[Filtered]'],
+  ['GET http://h:8080/cb?r=https://x.com/@jc password:\nhunter2', 'GET http://h:[Filtered]'],
+  ['{"url":"http://localhost:3000","to":"@jc","password":\n"hunter2"}', '{"url":"http://localhost:[Filtered]'],
+  ['postgres://u:hunter2","x@db.example.com/app', 'postgres://u:[Filtered]'],
+  ['postgres://u:ab://cd,"x@db.example.com/app', 'postgres://u:[Filtered]'],
   // and so does one that holds a sensitive key of a query, whose value can run past the @
   ['http://localhost:3000/x?password=ab@cd hunter2', 'http://localhost:[Filtered]'],
   ['GET http://localhost:3000/x?a=1&token=a@b c123def456 failed\nnext', 'GET http://localhost:[Filtered]\nnext'],
@@ -1262,6 +1266,11 @@ for (const [text, expected] of [
   ['postgres://u:s3cret@password.example.com/app', 'postgres://u:[Filtered]/app'],
   ['postgres://u:p4ss@passwordZq9valueQ', 'postgres://u:[Filtered]'],
   ['https://u:p@password":"Zq9valueQ', 'https://u:[Filtered]":"[Filtered]'],
+  // and before any other quote, its value filtered as a key's
+  ['https://u:p@password\\":\\"Zq9valueQ', 'https://u:[Filtered]@password\\":\\"[Filtered]'],
+  ["https://u:p@password':'Zq9valueQ", "https://u:[Filtered]@password':'[Filtered]"],
+  ['https://u:p@password&quot;:&quot;Zq9valueQ', 'https://u:[Filtered]@password&quot;:&quot;[Filtered]'],
+  ['https://u:p@password%22:%22Zq9valueQ', 'https://u:[Filtered]@password%22:%22[Filtered]'],
   ['postgres://u:s3cret@db Jane Citizen', 'postgres://u:[Filtered] Jane Citizen'],
 ]) {
   test(`${JSON.stringify(text)} is scrubbed with a key's word after a link's @ read as a key, and the same again`, () => {

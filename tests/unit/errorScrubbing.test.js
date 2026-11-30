@@ -798,6 +798,12 @@ for (const [text, expected] of [
   // with a phone number's shape in it, which is no shape of its own before its separator
   ['clxusername0123456789abcd: hunter2xyz', 'clxusername0123456789abcd: [Filtered]'],
   ['clxpassphrase0123456789ab=hunter2xyz', 'clxpassphrase0123456789ab=[Filtered]'],
+  // each long spelling of a key's word makes one
+  ...['password', 'passwd', 'passcode', 'passphrase', 'username', 'nickname', 'surname', 'firstname', 'lastname', 'fullname', 'displayname', 'email']
+    .map((word) => `cl${word}xabcdefghijklmnopqrstuvwxyz`.slice(0, 25))
+    .map((cuidShaped) => [`${cuidShaped}: hunter2xyz`, `${cuidShaped}: [Filtered]`]),
+  ['cpasscodevaluexabcdefghij: hunter2xyz', 'cpasscodevaluexabcdefghij: [Filtered]'],
+  ['cnicknamevaluexabcdefghij=Jane Citizen', 'cnicknamevaluexabcdefghij=[Filtered]'],
   // A key's word with a number glued on to it, read as its shape, before its value
   ['passwordvalue12345678901 hunter2xyz', 'passwordvalue[phone] [Filtered]'],
   ['cookietokenvalue12345678901 hunter2xyz', 'cookietokenvalue[phone] [Filtered]'],
@@ -1106,6 +1112,10 @@ for (const [text, expected] of [
   ['GET http://u:pw@db>name: Jane failed', 'GET http://u:[Filtered]>[Filtered]'],
   // A host ends at a sign no host holds: a link after one is read on its own
   ...[',', ';', '|', '&'].map((sign) => [`postgres://u:pw1secret@db${sign}redis://:pw2secret@r`, `postgres://u:[Filtered]${sign}redis://:[Filtered]`]),
+  // Each sign a host ends at, and what follows it kept
+  ...['/', '?', '#', ',', ';', '&', '|', '\\', '<', '(', ')', '[', ']', '{', '}', '"', "'", '%22', '%27', '&quot;', '&#39;', '\\u0022']
+    .map((sign) => [`GET http://u:pw@db${sign}x`, `GET http://u:[Filtered]${sign}x`]),
+  ['GET http://u:pw@db>x', 'GET http://u:[Filtered]>[Filtered]'],
   // or after a scheme glued on to it, which the scheme takes
   ['postgres://u:pw1secret@dbredis://:pw2secret@r', 'postgres://u:[Filtered]dbredis://:[Filtered]'],
   // A double quote in a password is read past, but for one that closes a string (a , : } or ] or

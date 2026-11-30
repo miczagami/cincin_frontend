@@ -1926,6 +1926,17 @@ for (const [text, expected] of [
   ['0412345678.-.pin=hunter2xyz', '[phone].-.pin=[Filtered]'],
   ['"0412345678"-.pin=hunter2xyz', '"[phone]"-.pin=[Filtered]'],
   ['(jane@x.com).-.name: Jane Citizen', '([email]).-.name: [Filtered]'],
+  // a shape glued on after a word, or none, the run as long as it is
+  ['abc0412345678-.-pin=hunter2xyz', 'abc[phone]-.-pin=[Filtered]'],
+  ['abc0412345678-.pin=hunter2xyz', 'abc[phone]-.pin=[Filtered]'],
+  ['x -.-pin=hunter2xyz', 'x -.-pin=[Filtered]'],
+  ['-.-pin=hunter2xyz', '-.-pin=[Filtered]'],
+  ['0412345678.-.-.-.-.-.-.-.-.-.pin=hunter2xyz', '[phone].-.-.-.-.-.-.-.-.-.pin=[Filtered]'],
+  [`0412345678${'.-'.repeat(200)}pin=hunter2xyz`, `[phone]${'.-'.repeat(200)}pin=[Filtered]`],
+  // in up to three quotes, backticks or brackets
+  ['["0412345678"].-pin=hunter2xyz', '["[phone]"].-pin=[Filtered]'],
+  ['`0412345678`-.pin=hunter2xyz', '`[phone]`-.pin=[Filtered]'],
+  ['0412345678.-.-.pin=hunter2xyz', '[phone].-.-.pin=[Filtered]'],
   ['password.[Filtered]=hunter2', 'password.[Filtered]=[Filtered]'],
   ['password_[Filtered] is hunter2', 'password_[Filtered] is [Filtered]'],
   // or in brackets, or after a marker of any kind, or before a Stripe ID's or after a phone's word

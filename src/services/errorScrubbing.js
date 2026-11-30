@@ -332,16 +332,20 @@ const SEPARATOR = [
   ...SEPARATOR_NOT_BEFORE_NUMBER,
   String.raw`(\.?${SPACE}+)(?=[#(]?\+?\d|${SHAPE})(?!#?\d{1,2}${SPACE}*[:=])`,
 ].join('|');
-// A key starts after no word, or after a quote written as in a URL, or an
-// opening square bracket written as in a URL, or at a letter glued on after a closing square bracket
-// ("[object Object]password=", "users[0]email="), or at an A/C glued on after a number ("678A/C"),
-// or after what scrubbing put in place of a shape (in quotes or brackets or not) and a dot, a dash or
-// a run of up to 16 of both ("[phone].password=", "[phone]-pin=", "[phone].-.pin=", '"[phone]"-.pin='):
-// after a dot, only where it starts its run, as one glued on after a word, a dot or a bracket is read
-// as an index of a key that starts before it, so a run of them ("[Filtered].[Filtered].") is read
-// once. Its words are read up to the first separator, so a second scrub reads the key the first read
-// ("Phone on record [Filtered]" is read as "Phone on").
-const keyBefore = (separator) => String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A-Za-z_])|\d(?=[Aa]\/[Cc](?![\w/]))|${ANY_MARKER}\]?(?=-))|[\w\]-]\.(?<!(?<![\w\].]|\w-)${ANY_MARKER}[\]"'\`>)]{0,3}[-.]{0,16}\.)|%(?=5[BbDd]|2[27]))((?:${KEY_WORD}|${MARKER_WORD})(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${separator})`;
+// A key starts after no word, or after a quote written as in a URL, or an opening square bracket
+// written as in a URL, or at a letter glued on after a closing square bracket ("[object Object]
+// password=", "users[0]email="), or at an A/C glued on after a number ("678A/C"), or at a word after a
+// run of dots and dashes (AFTER_JOINERS: "[phone].password=", "[phone]-pin=", "abc[phone]-.-pin=",
+// '"[phone]"-.pin=', "x -.-pin="): after a dot, only where it starts its run, as one glued on after a
+// word, a dot or a bracket is read as an index of a key that starts before it, so a run of them
+// ("[Filtered].[Filtered].") is read once. Its words are read up to the first separator, so a second
+// scrub reads the key the first read ("Phone on record [Filtered]" is read as "Phone on").
+// The run of dots and dashes a key starts after follows no word, a "]" before a dash, or what
+// scrubbing put in place of a shape, in up to three quotes, backticks or brackets, that no word is
+// glued on to before it (whose key reads on through it). It is read back from the word after it
+// only, so each run is read once, however long.
+const AFTER_JOINERS = String.raw`(?=\w)(?<=(?:^|[^\w\].-]|\](?=-)|(?<![\w\].]|\w-)${ANY_MARKER}[\]"'\`>)]{0,3})[-.]+)`;
+const keyBefore = (separator) => String.raw`(?:(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A-Za-z_])|\d(?=[Aa]\/[Cc](?![\w/])))|[\w\]-]\.|%(?=5[BbDd]|2[27]))|${AFTER_JOINERS})((?:${KEY_WORD}|${MARKER_WORD})(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${separator})`;
 const KEY = new RegExp(keyBefore(SEPARATOR), 'g');
 // A separator of a key's at `at` in `text` (separatorAt)
 const SEPARATOR_AT = new RegExp(SEPARATOR_NOT_BEFORE_NUMBER.join('|'), 'y');

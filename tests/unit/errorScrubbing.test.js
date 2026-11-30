@@ -753,6 +753,14 @@ for (const [text, expected] of [
   ['"0412 345 678" is Jane Citizen', '"[phone]" is [Filtered]'],
   ['`12/04/1990` is Jane Citizen', '`[date]` is [Filtered]'],
   [`${JWT} is Jane Citizen`, '[Filtered] is [Filtered]'],
+  // in up to three brackets or quotes, each spaced from the next or not
+  ['["jane@example.com"] is hunter2', '["[email]"] is [Filtered]'],
+  ['("jane@example.com"): Jane Citizen', '("[email]"): [Filtered]'],
+  ['[ 0412 345 678 ] = hunter2', '[ [phone] ] = [Filtered]'],
+  ['((jane@example.com)): hunter2', '(([email])): [Filtered]'],
+  ['(`jane@example.com`) is hunter2', '(`[email]`) is [Filtered]'],
+  ['(  1990-05-14  ): hunter2', '(  [date]  ): [Filtered]'],
+  ['" [date] ": Jane Citizen', '" [date] ": [Filtered]'],
   // After a name's word, a word that starts with a capital, as the backend reads it
   ['Name Jane', 'Name [Filtered]'],
   ['--name Jane', '--name [Filtered]'],
@@ -2122,6 +2130,11 @@ test('scrubbing takes time in proportion to the text: four times as much text th
       'many Stripe secret keys joined by dots': long('sk_live_abcdef1234567890.'),
       'many Anthropic keys joined by dots': long('sk-ant-abc123.'),
       'many Slack tokens joined by dots': long('xoxb-1234-abcd.'),
+      // Markers in brackets and quotes spaced from them
+      'many markers, each in brackets spaced from it': long('( [email] ) '),
+      'many brackets spaced from each other': long('( '),
+      'a marker in brackets before a long run of spaces': `( [email]${long(' ')})`,
+      'many markers, each in three brackets': long('((([date]'),
     };
   };
   // Read whole, with no cut, as in an event a text is read up to the length it is cut to

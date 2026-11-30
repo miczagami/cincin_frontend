@@ -247,12 +247,17 @@ const SEPARATOR_WORDS = ['is', 'was', 'on', 'are', 'were'];
 // and the words that do so before a "to"
 const SEPARATOR_WORDS_BEFORE_TO = ['set', 'changed', 'updated'];
 const WORD_SEPARATOR = String.raw`(?:${SEPARATOR_WORDS.map(anyCase).join('|')}|(?:${SEPARATOR_WORDS_BEFORE_TO.map(anyCase).join('|')})${SPACE}+${anyCase('to')})`;
+// Up to three quotes, backticks or brackets a marker is in, each spaced from the next or not
+// ("["[email]"]", "[ [phone] ]", "( "[date]" )")
+const MARKER_OPENERS = String.raw`(?:["'\`<(\[]${SPACE}*){0,3}`;
+const MARKER_CLOSERS = String.raw`(?:${SPACE}*[\]"'\`>)]){0,3}`;
 // What scrubbing put in place of a shape, a Stripe ID or key or a token, in quotes, backticks or
-// brackets or not, is a word of a key, its first too ("Password for [date] is", "Password for
-// "[email]" is", ""[email]" is", "[Filtered] is"); but not a "[Filtered]" that ends its line, as a
-// value filtered does, so a separator on the next line is read again as it was the first time, nor
-// a code's before the words that name it ("[Filtered] is your verification code", NAMED_CODE)
-const MARKER_WORD = String.raw`["'\`<(\[]?(?:${SHAPE}|\[stripe (?:key|id)\]|\[Filtered\](?![\r\n]|${NAMED_CODE_AFTER}))[\]"'\`>)]?`;
+// brackets (MARKER_OPENERS) or not, is a word of a key, its first too ("Password for [date] is",
+// "Password for "[email]" is", ""[email]" is", "["[email]"] is", "[Filtered] is"); but not a
+// "[Filtered]" that ends its line, as a value filtered does, so a separator on the next line is read
+// again as it was the first time, nor a code's before the words that name it ("[Filtered] is your
+// verification code", NAMED_CODE)
+const MARKER_WORD = String.raw`${MARKER_OPENERS}(?:${SHAPE}|\[stripe (?:key|id)\]|\[Filtered\](?![\r\n]|${NAMED_CODE_AFTER}))${MARKER_CLOSERS}`;
 // After the first, a word of a key can be one in round brackets with no separator or digit in it
 // ("Password (old)"), a number or a version ("Guest name 2", "Name #2", "app 2.0"), or a marker
 const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)|#?\d+(?:\.\d+)*|${MARKER_WORD}`;
@@ -322,7 +327,7 @@ const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'word',
 const NOT_A_KEY = classifyReadings([]);
 // What scrubbing put in place of a shape, a Stripe ID or key or a token: a key with one as a word is
 // sensitive
-const MARKER_KEY_WORD = new RegExp(String.raw`(?<!\S)["'\`<(\[]?(?:${SHAPE}|\[stripe (?:key|id)\]|\[Filtered\])[\]"'\`>)]?(?!\S)`);
+const MARKER_KEY_WORD = new RegExp(String.raw`(?<!\S)${MARKER_OPENERS}(?:${SHAPE}|\[stripe (?:key|id)\]|\[Filtered\])${MARKER_CLOSERS}(?!\S)`);
 const TEXT_KEY = { sensitive: true, token: false, numberKey: false, address: false };
 
 /**

@@ -974,6 +974,9 @@ for (const [text, expected] of [
   ['Failing row contains (a,\nJane Citizen', 'Failing row contains [Filtered]'],
   // A secret glued on to its word
   ['Login failed: password1232026-11-29T10:00:00Z', 'Login failed: password[Filtered]'],
+  // after any word of a secret's key
+  ...['jwt123abc456', 'apikey123abc456', 'session1abc234', 'cookie1abc234', 'signature1abc234', 'credential1abc23', 'auth1abc234', 'fcm1abc234', 'otp1abc234', 'xaccess1abc234', 'passcode1abc234']
+    .map((glued) => [`Login failed: ${glued}`, `Login failed: ${glued.replace(/\d.*/, '')}[Filtered]`]),
   ['-----BEGIN RSA PRIVATE KEY-----\nMIIEvQIBADANBgkq\n-----END RSA PRIVATE KEY-----\nnext', '[Filtered]\nnext'],
   ['Key: -----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkq\nhkiG9w0BAQEFAASC', 'Key: [Filtered]'],
   // A password in a link, after its user, with the @ after it: it can hold an @, a /, a ? or a #,
@@ -1023,6 +1026,10 @@ for (const [text, expected] of [
 for (const text of [
   'GET /api/games/abcdefghijklmnopqrstuvwxyz failed',
   'Took 0.412345678s',
+  // A protocol's or a service's name glued on to a digit, though it holds a word of a secret's key
+  'Sign-in failed: oauth2 popup closed',
+  'OAuth2 popup closed',
+  'Auth0 login failed',
   'Order 1234567890 shipped',
   'Retry 2 of game=g-42 at 1732870000001 (status: 503)',
   'Build 1.2.3.4 failed',

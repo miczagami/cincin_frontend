@@ -528,8 +528,13 @@ const PHONE = new RegExp(String.raw`(?:${[
 // ("cvc123"), or to "acc" that starts its word ("Acc#12345678"), and the rest of its line, letters
 // glued on to it too ("pin1234abc"), but for an ID's ("cmxb7cvc308..." is a cuid). Words that only
 // end with one are read so too ("hotel2024").
-// A secret glued on to its word with a digit first ("password123"), and the rest of its line
-const GLUED_SECRET = /(?<=(?:password|passwd|passcode|pwd|secret|token)[-_#]?)\d[^\r\n]*/gi;
+// A secret glued on to a word of a secret's key, with a digit first ("password123", "jwt123abc"),
+// and the rest of its line, but for the names of a protocol and a service that hold one (OAuth2,
+// Auth0)
+const GLUED_SECRET = new RegExp(
+  String.raw`(?<=(?:${wordsOf(SENSITIVE_WORDS, 'secret').join('|')})(?:word|wd|code|s)?[-_#]?)(?<!oauth|(?<![a-z])auth(?=0(?!\w)))\d[^\r\n]*`,
+  'gi',
+);
 const GLUED_NUMBER = new RegExp(
   String.raw`(?:(?<=(?:${NUMBER_WORDS.join('|')})(?:no|num|number|nr)?[-_#]?)\+?\d(?:[ -]?\d){3}|(?<=(?<![A-Za-z-])acc(?:no|num|number|nr)?[-_#]?)\d{4}|(?<=cv[cv][-_#]?)\d{3})[^\r\n]*`,
   'gi',

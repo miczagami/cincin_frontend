@@ -753,11 +753,6 @@ for (const text of [
   'Login failed: password 3 times',
   'Join failed: name taken',
   'Upload failed: fileName "report.pdf"',
-  // or a word that says what happened to a secret
-  '[Push] Token registered (android)',
-  'Refresh failed: auth required',
-  'Session expired',
-  'Login failed: password mismatch',
   'Request failed with status code 503',
   'Unknown country code 61',
 ]) {
@@ -766,17 +761,28 @@ for (const text of [
   });
 }
 
-// After a word that says what happened to a secret, the next word is the secret when it holds a
-// digit, and is filtered to the end of its line
+// A word that says what happened to a secret is read as its value too, as what follows it can be
+// the secret ("token rotated to abc123def456"), to the end of its line
 for (const [text, expected] of [
-  ['Login: password expired hunter2xyz', 'Login: password expired [Filtered]'],
-  ['CSRF token mismatch abc123def456', 'CSRF token mismatch [Filtered]'],
+  ['Login: password expired hunter2xyz', 'Login: password [Filtered]'],
+  ['CSRF token mismatch abc123def456', 'CSRF token [Filtered]'],
   ...['invalid', 'missing', 'incorrect', 'rejected', 'refresh', 'provided', 'rotated', 'stored', 'registered', 'failed', 'generated'].flatMap((word) => [
-    [`Login: password ${word} hunter2xyz`, `Login: password ${word} [Filtered]`],
-    [`CSRF token ${word} abc123def456 (retry)`, `CSRF token ${word} [Filtered]`],
+    [`Login: password ${word} hunter2xyz`, 'Login: password [Filtered]'],
+    [`CSRF token ${word} abc123def456 (retry)`, 'CSRF token [Filtered]'],
   ]),
+  ['Token refresh failed abc123def456', 'Token [Filtered]'],
+  ['Push failed: token rotated to abc123def456', 'Push failed: token [Filtered]'],
+  ['Login failed: password stored as hunter2', 'Login failed: password [Filtered]'],
+  ['Push failed: token failed with abc123def456', 'Push failed: token [Filtered]'],
+  ['Login failed: password failed check hunter2', 'Login failed: password [Filtered]'],
+  ['Push failed: token stored in cache abc123def456', 'Push failed: token [Filtered]'],
+  ['Deploy failed: secret rotated by ops abc123def456', 'Deploy failed: secret [Filtered]'],
+  ['[Push] Token registered (android)', '[Push] Token [Filtered]'],
+  ['Refresh failed: auth required', 'Refresh failed: auth [Filtered]'],
+  ['Session expired', 'Session [Filtered]'],
+  ['Login failed: password mismatch', 'Login failed: password [Filtered]'],
 ]) {
-  test(`"${text}" is filtered from the word after what happened to its secret`, () => {
+  test(`"${text}" is filtered from the word after its key, whatever the word says`, () => {
     assert.equal(scrubbed(text), expected);
   });
 }

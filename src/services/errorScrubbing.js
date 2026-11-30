@@ -179,7 +179,9 @@ const PATH_TOKEN = /\/([\w-]{20,})(?=[/?#\s]|$)/g;
 const PATH_TOKEN_PART = new RegExp(['reset', 'verif', 'invite', 'magic', 'shared', ...wordsOf(SENSITIVE_WORDS, 'secret')].join('|'), 'i');
 // A one-time code before the words that name it ("482913 is your verification code")
 const NAMED_CODE_WORDS = ['code', 'pin', ...wordsOf(SENSITIVE_WORDS, 'secret')];
-const NAMED_CODE = new RegExp(String.raw`(?<![\w-])\d{4,8}(?=[^\S\r\n]+is[^\S\r\n]+your[^\S\r\n]+(?:[\w-]+[^\S\r\n]+){0,3}(?=[\w-]*(?:${NAMED_CODE_WORDS.join('|')}))[\w-]+(?![\w-]))`, 'gi');
+// The words after it
+const NAMED_CODE_AFTER = String.raw`[^\S\r\n]+is[^\S\r\n]+your[^\S\r\n]+(?:[\w-]+[^\S\r\n]+){0,3}(?=[\w-]*(?:${NAMED_CODE_WORDS.join('|')}))[\w-]+(?![\w-])`;
+const NAMED_CODE = new RegExp(String.raw`(?<![\w-])\d{4,8}(?=${NAMED_CODE_AFTER})`, 'gi');
 // Who is signed in, to the end of the line, glued on after a number too ("9signed in as")
 const SIGNED_IN = /(?<![A-Za-z])((?:signed|logged)[^\S\r\n]+in[^\S\r\n]+as[^\S\r\n]+)[^\r\n]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
@@ -220,11 +222,15 @@ const SEPARATOR_WORDS = ['is', 'was', 'on', 'are', 'were'];
 // and the words that do so before a "to"
 const SEPARATOR_WORDS_BEFORE_TO = ['set', 'changed', 'updated'];
 const WORD_SEPARATOR = String.raw`(?:${SEPARATOR_WORDS.map(anyCase).join('|')}|(?:${SEPARATOR_WORDS_BEFORE_TO.map(anyCase).join('|')})${SPACE}+${anyCase('to')})`;
+// What scrubbing put in place of a shape or a token, in quotes, backticks or brackets or not, is a
+// word of a key, its first too ("Password for [date] is", "Password for "[email]" is", ""[email]"
+// is", "[Filtered] is"); but not a "[Filtered]" that ends its line, as a value filtered does, so a
+// separator on the next line is read again as it was the first time, nor a code's before the words
+// that name it ("[Filtered] is your verification code", NAMED_CODE)
+const MARKER_WORD = String.raw`["'\`<(\[]?(?:${SHAPE}|\[Filtered\](?![\r\n]|${NAMED_CODE_AFTER}))[\]"'\`>)]?`;
 // After the first, a word of a key can be one in round brackets with no separator or digit in it
-// ("Password (old)"), a number ("Guest name 2", "Name #2"), or what scrubbing put in place of a
-// shape, in quotes or brackets or not ("Password for [date] is", "Password for "[email]" is")
-const SHAPE_MARKER = String.raw`["'<(\[]?${SHAPE}[\]"'>)]?`;
-const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)|#?\d+|${SHAPE_MARKER}`;
+// ("Password (old)"), a number or a version ("Guest name 2", "Name #2", "app 2.0"), or a marker
+const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)|#?\d+(?:\.\d+)*|${MARKER_WORD}`;
 // What separates a key from its value: =, :, =>, ->, a fullwidth colon, a dash, the end of an XML
 // element's tag, %3D or %3A (written as in a URL once or twice), with any quotes; a -, | or ~ with
 // spaces around it; or a separator word (SEPARATOR_NOT_BEFORE_NUMBER); or, after a key of a number,
@@ -244,7 +250,7 @@ const SEPARATOR = [
 // or after what scrubbing put in place of a shape and a dot or a dash ("[phone].password=", "[phone]-pin=").
 // Its words are read up to the first separator, so a
 // second scrub reads the key the first read ("Phone on record [Filtered]" is read as "Phone on").
-const keyBefore = (separator) => String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A-Za-z_])|\d(?=[Aa]\/[Cc](?![\w/]))|${SHAPE}(?=-))|[\w\]-]\.(?<!${SHAPE}\.)|%(?=5[BbDd]|2[27]))(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${separator})`;
+const keyBefore = (separator) => String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A-Za-z_])|\d(?=[Aa]\/[Cc](?![\w/]))|${SHAPE}(?=-))|[\w\]-]\.(?<!${SHAPE}\.)|%(?=5[BbDd]|2[27]))((?:${KEY_WORD}|${MARKER_WORD})(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${separator})`;
 const KEY = new RegExp(keyBefore(SEPARATOR), 'g');
 // A key read on past a number in its words, which no number's key is: "password for user 42 is"
 const KEY_PAST_NUMBER = new RegExp(keyBefore(SEPARATOR_NOT_BEFORE_NUMBER.join('|')), 'y');
@@ -287,6 +293,8 @@ const MARKER = new RegExp(String.raw`^(?:(?:Bearer|Basic)\s+)?\[(?:${['Filtered'
 const WORDS_APART = new RegExp(`${SPACE}+`);
 const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'word', 'date', 'day', 'id']);
 const NOT_A_KEY = classifyReadings([]);
+// What scrubbing put in place of a shape or a token: a key with one as a word is sensitive
+const MARKER_KEY_WORD = new RegExp(String.raw`(?<!\S)["'\`<(\[]?(?:${SHAPE}|\[Filtered\])[\]"'\`>)]?(?!\S)`);
 const TEXT_KEY = { sensitive: true, token: false, numberKey: false, address: false };
 
 /**
@@ -295,9 +303,15 @@ const TEXT_KEY = { sensitive: true, token: false, numberKey: false, address: fal
  * holder", "Your password is"), or any two side by side joined (Pass word, Sort code), but for a
  * pair of which either word is a key that is no one's data ("with errorCode"). Words that join
  * into a key that is no one's data are no key (Account type, Status code), unless the last is a
- * sensitive key alone ("bottle names" is read as "names", though bottleNames is no key).
+ * sensitive key alone ("bottle names" is read as "names", though bottleNames is no key). A key with
+ * what scrubbing put in place of a shape or a token as a word is sensitive (""[email]" is").
  */
 function classifyWrittenKey(written) {
+  const kind = classifyWords(written);
+  return kind.sensitive || !MARKER_KEY_WORD.test(written) ? kind : TEXT_KEY;
+}
+/** Whether the words of a key written in text are sensitive, as classifyWrittenKey says. */
+function classifyWords(written) {
   // Spaces in an index part no words
   const words = withBrackets(written).replace(/\[[^\][]*\]/g, (index) => index.replace(/\s+/g, '')).split(WORDS_APART);
   if (words.length === 1) return TEXT_KEYS.has(normaliseKey(written)) ? TEXT_KEY : classifyKey(written);

@@ -739,6 +739,15 @@ for (const [text, expected] of [
   ['Reset failed: password for <jane@example.com> is hunter2', 'Reset failed: password for <[email]> is [Filtered]'],
   ['Reset failed: password for (jane@example.com) is hunter2', 'Reset failed: password for ([email]) is [Filtered]'],
   ['Reset failed: password for [jane@example.com] is hunter2', 'Reset failed: password for [[email]] is [Filtered]'],
+  ['password for `jane@example.com` is hunter2', 'password for `[email]` is [Filtered]'],
+  ['password for app 2.0 is hunter2', 'password for app 2.0 is [Filtered]'],
+  // A shape in quotes, backticks or brackets, or a token, is a key of its own before a separator word
+  ['"jane@example.com" is hunter2', '"[email]" is [Filtered]'],
+  ["'jane@example.com' is hunter2", "'[email]' is [Filtered]"],
+  ['[jane@example.com] is hunter2', '[[email]] is [Filtered]'],
+  ['"0412 345 678" is Jane Citizen', '"[phone]" is [Filtered]'],
+  ['`12/04/1990` is Jane Citizen', '`[date]` is [Filtered]'],
+  [`${JWT} is Jane Citizen`, '[Filtered] is [Filtered]'],
   // After a name's word, a word that starts with a capital, as the backend reads it
   ['Name Jane', 'Name [Filtered]'],
   ['--name Jane', '--name [Filtered]'],

@@ -113,7 +113,8 @@ const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+(?:@|%40|&#64;|&#x40;)[A-Z0-9.-]+
 // where a run starts: the lookahead finds that first "eyJ", and what comes before it in the run is
 // kept. A run with no token in it is read once, not once from each "eyJ" in it.
 const JWT = new RegExp(String.raw`(?<![\w-])(?=([\w-]*?)(?<![A-Za-z_])eyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?${GROUPS_AFTER}`, 'g');
-const BEARER = new RegExp(String.raw`(?<![A-Z])(Bearer|Basic)\s+[\w.~+/=-]+${GROUPS_AFTER}`, 'gi');
+// A token after its scheme, glued on after letters too ("xBearer abc")
+const BEARER = new RegExp(String.raw`(Bearer|Basic)\s+[\w.~+/=-]+${GROUPS_AFTER}`, 'gi');
 // A private key (or any block in PEM), from its BEGIN line to its END line, or to the end of the
 // text when it has none
 const PEM = /-----BEGIN [A-Z0-9 ]*-----(?:(?!-----END )[\s\S])*(?:-----END [A-Z0-9 ]*-----)?/g;
@@ -172,8 +173,8 @@ const PATH_TOKEN_PART = new RegExp(['reset', 'verif', 'invite', 'magic', 'shared
 // A one-time code before the words that name it ("482913 is your verification code")
 const NAMED_CODE_WORDS = ['code', 'pin', ...wordsOf(SENSITIVE_WORDS, 'secret')];
 const NAMED_CODE = new RegExp(String.raw`(?<![\w-])\d{4,8}(?=[^\S\r\n]+is[^\S\r\n]+your[^\S\r\n]+(?:[\w-]+[^\S\r\n]+){0,3}(?=[\w-]*(?:${NAMED_CODE_WORDS.join('|')}))[\w-]+(?![\w-]))`, 'gi');
-// Who is signed in, to the end of the line
-const SIGNED_IN = /\b((?:signed|logged)[^\S\r\n]+in[^\S\r\n]+as[^\S\r\n]+)[^\r\n]+/gi;
+// Who is signed in, to the end of the line, glued on after a number too ("9signed in as")
+const SIGNED_IN = /(?<![A-Za-z])((?:signed|logged)[^\S\r\n]+in[^\S\r\n]+as[^\S\r\n]+)[^\r\n]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
 // one word or as up to five apart ("Phone number", "Password (old)", "Name of guest"), and what
 // separates it from its value (=, :, =>, ->, %3D, %3A, or the word is, was or on), with any
@@ -226,9 +227,9 @@ const SEPARATOR = [
 ].join('|');
 // A key starts after no word, or after a quote written as in a URL, or an
 // opening square bracket written as in a URL, or at a letter glued on after a closing square bracket
-// ("[object Object]password=", "users[0]email="). Its words are read up to the first separator, so a
+// ("[object Object]password=", "users[0]email="), or at an A/C glued on after a number ("678A/C"). Its words are read up to the first separator, so a
 // second scrub reads the key the first read ("Phone on record [Filtered]" is read as "Phone on").
-const keyBefore = (separator) => String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A-Za-z_]))|[\w\]-]\.|%(?=5[BbDd]|2[27]))(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${separator})`;
+const keyBefore = (separator) => String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A-Za-z_])|\d(?=[Aa]\/[Cc](?![\w/])))|[\w\]-]\.|%(?=5[BbDd]|2[27]))(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${separator})`;
 const KEY = new RegExp(keyBefore(SEPARATOR), 'g');
 // A key read on past a number in its words, which no number's key is: "password for user 42 is"
 const KEY_PAST_NUMBER = new RegExp(keyBefore(SEPARATOR_NOT_BEFORE_NUMBER.join('|')), 'y');

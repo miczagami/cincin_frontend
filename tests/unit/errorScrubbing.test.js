@@ -1630,6 +1630,11 @@ for (const [text, expected] of [
   ['2026-11-29T10:00:00Zcus_N1234567890/x', '[date][stripe id]/x'],
   ['Paid 4242424242424242 062-000: x', 'Paid [card] [Filtered]'],
   ['GET https://u:p@h/x?q=@ops/x', 'GET https://u:[Filtered]h/x?q=@ops/x'],
+  // A token's scheme, A/C or "signed in as" glued on after letters or digits
+  ['Request failed: xBearer abc12345', 'Request failed: xBearer [Filtered]'],
+  ['Request failed: xBasic dXNlcjpwYXNz', 'Request failed: xBasic [Filtered]'],
+  ['Payout to 678A/C 12345678 failed', 'Payout to 678A/C [Filtered]'],
+  ['Retry 9signed in as Jane Citizen', 'Retry 9signed in as [Filtered]'],
   // Phone numbers glued on to a run of hex digits by letters, one of them in groups that run out of
   // it or into it: the run is no ID
   ['Call 0412345678abc202-555-0123', 'Call [phone]abc[phone]'],

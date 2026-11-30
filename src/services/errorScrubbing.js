@@ -212,20 +212,20 @@ const ANY_MARKER = String.raw`\[(?:${MARKER_NAMES.join('|')})\]`;
 // shape. A password can hold an @, a /, a ?, a # or an address ("p@ss/w0rd", "1234#hunter2/x@db.
 // example.com"), so it runs to the last @ or [email] of its run, at most LINK_PASSWORD_REACH on, as
 // a password can be long. Its run ends at a space, at another link's :// and at a double quote that
-// closes a string (a , : } or ] or the end of the line after it: '{"dsn":"postgres://u:s3cret@db",
-// "b":"ops@example.com"}' keeps its next key). A password with no @ before that quote or that link
+// closes a string (a , : } or ] after it: '{"dsn":"postgres://u:s3cret@db","b":"ops@example.com"}'
+// keeps its next key). A password with no @ before that quote or that link
 // runs on past them to its last @ before a space, at most LINK_FALLBACK_REACH on ('u:hun",ter2@db',
 // 'u:ab://cd@db'). A link's user can't be told from a host, nor a host from an address's domain, so
 // the host after that @ goes with it, its port too, the accepted over-filter, up to a / ? # , ; & |
-// \ < > or bracket, a quote, a space or another link's scheme. What follows it, a path, a query or
-// another link, is left to the shape and key rules. A scheme, of up to 32 characters, can be glued on
-// to a word or a number ("12/04/1990https://", "DatabaseUrlpostgresql://"). One filtered is not read
-// again.
+// \ < > or bracket, a quote (written as in HTML or a JavaScript string, it starts with one of those),
+// a space or another link's scheme. What follows it, a path, a query or another link, is left to the
+// shape and key rules. A scheme, of up to 32 characters, can be glued on to a word or a number
+// ("12/04/1990https://", "DatabaseUrlpostgresql://"). One filtered is not read again.
 const LINK_PASSWORD_REACH = 1024;
 const LINK_FALLBACK_REACH = 256;
 const SCHEME = String.raw`[A-Za-z][\w+.-]{0,31}:\/\/`;
-const QUOTE_MARK = String.raw`["']|%2[27]|&(?:quot|apos|#3[49]);|\\u002[27]`;
-const CLOSING_QUOTE = String.raw`(?:"|%22|&(?:quot|#34);|\\u0022)(?=[ \t]*(?:[,:}\]\r\n]|$))`;
+const QUOTE_MARK = String.raw`["']|%2[27]`;
+const CLOSING_QUOTE = String.raw`(?:"|%22|&(?:quot|#34);|\\u0022)(?=[,:}\]])`;
 const PASSWORD_CHARACTER = String.raw`(?:(?!:\/\/|\s|${CLOSING_QUOTE})[^])`;
 const HOST_CHARACTER = String.raw`(?:(?!${SCHEME}|\s|${QUOTE_MARK})[^/?#,;&|\\<>()[\]{}])`;
 const LINK_PASSWORD = new RegExp(String.raw`(${SCHEME}[^\s:@/]*:)(?!\[Filtered\])(?:(?:${TOKEN_MARKER}|${PASSWORD_CHARACTER}){0,${LINK_PASSWORD_REACH}}(?:@|\[email\])|\S{1,${LINK_FALLBACK_REACH}}@)${HOST_CHARACTER}*`, 'g');

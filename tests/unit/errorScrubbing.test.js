@@ -774,6 +774,14 @@ for (const [text, expected] of [
   ['SMS 61412345678Jane61412345678', 'SMS [phone]Jane[phone]'],
   ['Event 0123456789abcdef0412345678abcdef', 'Event 0123456789abcdef0412345678abcdef'],
   ['Game cmxzml7471078134rbx7f2k9', 'Game cmxzml7471078134rbx7f2k9'],
+  // A card number or a number glued on to its word, glued on to letters too, as no ID is
+  ['Pay 4242424242424242exp4242424242424242', 'Pay [card]exp[card]'],
+  ['SMS 0412345678x5555555555554444', 'SMS [phone]x[card]'],
+  ['Paid x4242424242424242y', 'Paid x[card]y'],
+  ['Declined: pin1234abc', 'Declined: pin[Filtered]'],
+  ['Game cmxb7cvc3081a2b3c4d5e6f7g8', 'Game cmxb7cvc3081a2b3c4d5e6f7g8'],
+  ['Event 0123456789abcdef4242424242424242', 'Event 0123456789abcdef4242424242424242'],
+  ['Pay DE89 3704 0044 0532 0130 004242424242424242DE89370400440532013000', 'Pay [iban][card][iban]'],
   ['GET /api/games/3af51700-0412-4123-8337-964824792307/opt-out', 'GET /api/games/3af51700-0412-4123-8337-964824792307/opt-out'],
   // Or a country code with no +: Australia's, New Zealand's, the UK's and North America's
   ['SMS to 61412345678 failed', 'SMS to [phone] failed'],
@@ -1346,7 +1354,8 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
   assert.equal(scrubbed('Payout failed: DE89370400440532013000GB33BUKB20201555555555DE89370400440532013000'), 'Payout failed: [iban]');
   for (const glued of ['0412 345 678DE89370400440532013000', '4242424242424242eyJa.b', 'x 0412345678GB33BUKB20201555555555 y',
     '1990-04-12DE89370400440532013000', '4242424242424242DE89370400440532013000', '0412 345 678Bearer abc', '0412 345 678+61412345678',
-    '0412 345 678-4242424242424242', 'GB33BUKB20201555555555-4242 4242 4242 4242']) {
+    '0412 345 678-4242424242424242', 'GB33BUKB20201555555555-4242 4242 4242 4242',
+    'DE89 3704 0044 0532 0130 004242424242424242DE89370400440532013000']) {
     assert.equal(scrubbed(scrubbed(glued)), scrubbed(glued), glued);
   }
   // A value in quotes over lines, as Prisma writes an object, is filtered to the quote's close, which

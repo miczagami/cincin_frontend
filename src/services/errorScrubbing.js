@@ -365,13 +365,49 @@ const DATE = new RegExp(
   String.raw`(?<!\d)(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|\d{4}[/.]\d{1,2}[/.]\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|${DAY}[ -]${MONTH}[ -]\d{4})(?!\d)|${MONTH} ${DAY},? \d{4}(?!\d)`,
   'gi',
 );
+// Record IDs, which no shape is read inside: a UUID, a run of 16 or more lower-case hex digits, a
+// letter among them (Sentry's event, trace and span IDs), or a cuid, whole: "c" and 20 to 31
+// lower-case letters and digits. A shape glued on to any other run of letters is read
+// ("x0412345678", "0412345678abc").
+const UUID = /[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}/g;
+const UUID_LENGTH = 36;
+const ID_RUN = /^(?:(?=\d*[a-f])[0-9a-f]{16,}|c[a-z0-9]{20,31})$/;
+// Further than the run of an ID reaches, so each shape reads a few characters around it
+const ID_REACH = 64;
+const LETTER_OR_DIGIT = /[A-Za-z0-9]/;
+/**
+ * Whether the `length` characters of `text` at `at` are part of a record ID: a UUID, or, with
+ * `runs`, a run of hex digits or a cuid.
+ */
+function inId(text, at, length, runs) {
+  const from = Math.max(0, at - UUID_LENGTH);
+  for (const uuid of text.slice(from, at + length + UUID_LENGTH).matchAll(UUID)) {
+    if (from + uuid.index < at + length && at < from + uuid.index + uuid[0].length) return true;
+  }
+  if (!runs) return false;
+  let start = at;
+  while (start > Math.max(0, at - ID_REACH) && LETTER_OR_DIGIT.test(text[start - 1])) start -= 1;
+  let end = at;
+  while (end < Math.min(text.length, at + ID_REACH) && LETTER_OR_DIGIT.test(text[end])) end += 1;
+  return ID_RUN.test(text.slice(start, end));
+}
+/**
+ * A replacer: `marker` (or what it makes of the match) for a match that is no part of an ID. An
+ * IBAN is told from a run of hex digits by its check digits (ibanFiltered), so `runs` is false for
+ * one, and only a UUID keeps it.
+ */
+const outsideIds = (marker, { runs = true } = {}) => (match, ...rest) => {
+  const [at, text] = rest.slice(-2);
+  if (inId(text, at, match.length, runs)) return match;
+  return typeof marker === 'function' ? marker(match) : marker;
+};
 // What can be written between the groups of a card or phone number: a space, a no-break space or a
 // dash of any kind
 const GROUP = String.raw`[ \u00a0\u2009\u202f\u2010-\u2013-]`;
-// 13 to 19 digits, in groups or not (of spaces, dashes or dots), that are no part of a longer run of
-// letters and digits; replaced only when it is in a card number's groups and the Luhn check says
-// it's a card number
-const CARD = new RegExp(String.raw`(?<![\dA-Za-z])\d(?:(?:${GROUP}|\.)?\d){12,18}(?![\dA-Za-z])`, 'g');
+// 13 to 19 digits, in groups or not (of spaces, dashes or dots), that are no part of a longer
+// number, glued on to letters or not, but for an ID's; replaced only when it is in a card number's
+// groups and the Luhn check says it's a card number
+const CARD = new RegExp(String.raw`(?<!\d)\d(?:(?:${GROUP}|\.)?\d){12,18}(?!\d)`, 'g');
 // Two letters, two digits and 11 to 31 letters or digits, in groups of four or not, of spaces or
 // dashes, all in capitals or all in lower case. It takes the rest of its run of letters and digits,
 // so IBANs glued together go as one. It is replaced only when it starts with an IBAN of a country
@@ -380,33 +416,6 @@ const CARD = new RegExp(String.raw`(?<![\dA-Za-z])\d(?:(?:${GROUP}|\.)?\d){12,18
 // part is digits after up to four letters, so IDs of letters and digits (UUIDs, cuids, Sentry's) are
 // kept.
 const IBAN = /(?<![A-Za-z])(?:[A-Z]{2}\d{2}(?:[ -]?[A-Z0-9]{4}){2,7}(?:[ -]?[A-Z0-9]{1,3})?|[a-z]{2}\d{2}(?:[ -]?[a-z0-9]{4}){2,7}(?:[ -]?[a-z0-9]{1,3})?)[A-Za-z0-9]*/g;
-// Record IDs, which no shape is read inside: a UUID, a run of 16 or more hex digits (Sentry's
-// event, trace and span IDs) or a cuid, whole: "c" and 20 to 31 lower-case letters and digits. A
-// shape glued on to any other run of letters is read ("x0412345678", "0412345678abc").
-const UUID = /[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}/g;
-const UUID_LENGTH = 36;
-const ID_RUN = /^(?:[0-9a-f]{16,}|[0-9A-F]{16,}|c[a-z0-9]{20,31})$/;
-// Further than the run of an ID reaches, so each shape reads a few characters around it
-const ID_REACH = 64;
-const LETTER_OR_DIGIT = /[A-Za-z0-9]/;
-/** Whether the `length` characters of `text` at `at` are part of a record ID. */
-function inId(text, at, length) {
-  const from = Math.max(0, at - UUID_LENGTH);
-  for (const uuid of text.slice(from, at + length + UUID_LENGTH).matchAll(UUID)) {
-    if (from + uuid.index < at + length && at < from + uuid.index + uuid[0].length) return true;
-  }
-  let start = at;
-  while (start > Math.max(0, at - ID_REACH) && LETTER_OR_DIGIT.test(text[start - 1])) start -= 1;
-  let end = at;
-  while (end < Math.min(text.length, at + ID_REACH) && LETTER_OR_DIGIT.test(text[end])) end += 1;
-  return ID_RUN.test(text.slice(start, end));
-}
-/** A replacer: `marker` (or what it makes of the match) for a match that is no part of an ID. */
-const outsideIds = (marker) => (match, ...rest) => {
-  const [at, text] = rest.slice(-2);
-  if (inId(text, at, match.length)) return match;
-  return typeof marker === 'function' ? marker(match) : marker;
-};
 // What can be between a phone number's digits: one or two of a GROUP
 const PHONE_GAP = `${GROUP}{0,2}`;
 // A + and 8 to 12 more digits, or a 0 and 8 to 12 more, or an area code in brackets and 7 to 12
@@ -426,10 +435,11 @@ const PHONE = new RegExp(String.raw`(?:${[
 ].join('|')})(?!\d)`, 'g');
 // A number of four digits or more glued to a word a number can follow ("phone0412345678",
 // "pin1234", "account_12 3456", "code482913"), or of three to a card's security code word
-// ("cvc123"), or to "acc" that starts its word ("Acc#12345678"), and the rest of its line. Words that only end with one are read so too ("hotel2024").
-// A number that goes on into letters, or a dash and more, is part of an ID ("cvc170ygq8...").
+// ("cvc123"), or to "acc" that starts its word ("Acc#12345678"), and the rest of its line, letters
+// glued on to it too ("pin1234abc"), but for an ID's ("cmxb7cvc308..." is a cuid). Words that only
+// end with one are read so too ("hotel2024").
 const GLUED_NUMBER = new RegExp(
-  String.raw`(?:(?<=(?:${NUMBER_WORDS.join('|')})(?:no|num|number|nr)?[-_#]?)\+?\d(?:[ -]?\d){3}|(?<=(?<![A-Za-z\d-])acc(?:no|num|number|nr)?[-_#]?)\d{4}|(?<=cv[cv][-_#]?)\d{3})(?!\d*(?:[A-Za-z]|-[\dA-Za-z]))[^\r\n]*`,
+  String.raw`(?:(?<=(?:${NUMBER_WORDS.join('|')})(?:no|num|number|nr)?[-_#]?)\+?\d(?:[ -]?\d){3}|(?<=(?<![A-Za-z\d-])acc(?:no|num|number|nr)?[-_#]?)\d{4}|(?<=cv[cv][-_#]?)\d{3})[^\r\n]*`,
   'gi',
 );
 
@@ -464,12 +474,27 @@ function passesMod97(iban) {
   }
   return rest === 1;
 }
+/** The start of `match` that holds `length` letters and digits. */
+function ibanHead(match, length) {
+  let held = 0;
+  let at = 0;
+  while (held < length) {
+    if (match[at] !== ' ' && match[at] !== '-') held += 1;
+    at += 1;
+  }
+  return match.slice(0, at);
+}
 const ibanFiltered = (match) => {
   const compact = match.replace(/[ -]/g, '').toUpperCase();
   const length = IBAN_LENGTHS[compact.slice(0, 2)];
   if (!length || compact.length < length || (compact.slice(0, length).match(/\d/g) ?? []).length < 4) return match;
   const grouped = /[ -]/.test(match);
-  if (grouped && !GROUPED_IBAN.test(match)) return match;
+  if (grouped && !GROUPED_IBAN.test(match)) {
+    // One printed in groups with more glued on to its last ("...0130 004242..."): the IBAN goes, and
+    // what is glued on stays, for the shapes after
+    const head = ibanHead(match, length);
+    return GROUPED_IBAN.test(head) ? `[iban]${match.slice(head.length)}` : match;
+  }
   // As IBANs are printed: in groups of four, of its country's length
   const printed = grouped && compact.length === length;
   // Else its check digits must be right, and its account part be digits, but for up to four letters
@@ -499,13 +524,14 @@ export function scrubWholeText(text) {
     .replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`)
     .replace(JWT, (_, before) => `${before}${FILTERED}`)
     .replace(EMAIL, '[email]')
-    .replace(IBAN, ibanFiltered)
+    .replace(IBAN, outsideIds(ibanFiltered, { runs: false }))
     .replace(DATE, '[date]')
-    .replace(CARD, cardFiltered)
-    .replace(GLUED_NUMBER, FILTERED)
+    .replace(CARD, outsideIds(cardFiltered))
+    .replace(GLUED_NUMBER, outsideIds(FILTERED))
     .replace(PHONE, outsideIds('[phone]'))
-    // A card number a phone number was glued to, now apart from it
-    .replace(CARD, cardFiltered)
+    // A card number a phone number was glued to, and an IBAN a card number was, now apart from it
+    .replace(CARD, outsideIds(cardFiltered))
+    .replace(IBAN, outsideIds(ibanFiltered, { runs: false }))
     .replace(NAMED_CODE, FILTERED)
     .replace(SIGNED_IN, `$1${FILTERED}`);
   return scrubBareValues(scrubKeyValues(withShapesFiltered));

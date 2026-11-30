@@ -1528,6 +1528,13 @@ for (const [text, expected] of [
   ['0412 345 678(02) 9876 5432', '[phone][phone]'],
   ['61412345678(02) 9876 5432', '[phone][phone]'],
   ['Call (02) 9876 5432(02) 9876 5433', 'Call [phone][phone]'],
+  ['(02) 9876 5432Acc#12345678 address', '[phone]Acc#[Filtered]'],
+  ['de89370400440532013000nameholder Phone', '[iban]nameholder [Filtered]'],
+  ['#2:https://u:p@h/x.Error:.https://u:p@h/x Jane.', '#2:https://u:[Filtered]h/x.Error:.https://u:[Filtered]h/x Jane.'],
+  ['2026-11-29T10:00:00Zsk_live_abc123 ok', '[date][stripe key] ok'],
+  ['2026-11-29T10:00:00Zcus_N1234567890/x', '[date][stripe id]/x'],
+  ['Paid 4242424242424242 062-000: x', 'Paid [card] [Filtered]'],
+  ['Paid (02) 9876 5432.4242424242424242 1. x', 'Paid [phone].[card] [Filtered]'],
 ]) {
   test(`"${text}" is filtered in one scrub, glued shapes and all`, () => {
     assert.equal(scrubbed(text), expected);

@@ -140,8 +140,9 @@ function scrubFailingRows(text) {
 // first @ a host follows, one that ends at a space, a /, a ? a # or the end, as a password can hold
 // an @, a /, a ? or a # ("p@ss/w0rd", "pa?ss"), and at most so far; a host holds none of them, so an
 // address in a link's query ("?owner=ops@example.com") is no host. Its scheme, of up to 32
-// characters, can be glued on to a number or a date ("12/04/1990https://").
-const LINK_PASSWORD = /(?<![A-Za-z_+.-])([A-Za-z][\w+.-]{0,31}:\/\/[^\s:@/]*:)\S{0,256}?@(?=[^\s/@?#]*(?:[\s/?#]|$))/g;
+// characters, can be glued on to a number or a date ("12/04/1990https://"). One filtered (and
+// its @ with it) is not read again, on to the @ of a link after it.
+const LINK_PASSWORD = /(?<![A-Za-z_+-])([A-Za-z][\w+.-]{0,31}:\/\/[^\s:@/]*:)(?!\[Filtered\])\S{0,256}?@(?=[^\s/@?#]*(?:[\s/?#]|$))/g;
 // A part of a path of 20 or more word characters or dashes, after a part that names a reset, a
 // verification, an invite, a token, a magic link or a shared one: the token the link carries
 const PATH_TOKEN = /\/([\w-]{20,})(?=[/?#\s]|$)/g;
@@ -495,7 +496,7 @@ const PHONE = new RegExp(String.raw`(?:${[
 // A secret glued on to its word with a digit first ("password123"), and the rest of its line
 const GLUED_SECRET = /(?<=(?:password|passwd|passcode|pwd|secret|token)[-_#]?)\d[^\r\n]*/gi;
 const GLUED_NUMBER = new RegExp(
-  String.raw`(?:(?<=(?:${NUMBER_WORDS.join('|')})(?:no|num|number|nr)?[-_#]?)\+?\d(?:[ -]?\d){3}|(?<=(?<![A-Za-z\d-])acc(?:no|num|number|nr)?[-_#]?)\d{4}|(?<=cv[cv][-_#]?)\d{3})[^\r\n]*`,
+  String.raw`(?:(?<=(?:${NUMBER_WORDS.join('|')})(?:no|num|number|nr)?[-_#]?)\+?\d(?:[ -]?\d){3}|(?<=(?<![A-Za-z-])acc(?:no|num|number|nr)?[-_#]?)\d{4}|(?<=cv[cv][-_#]?)\d{3})[^\r\n]*`,
   'gi',
 );
 
@@ -554,6 +555,8 @@ const ibanFiltered = (match) => {
   if (compact.length === match.length) return ACCOUNT_PART.test(compact.slice(4, length)) && checks ? '[iban]' : match;
   const head = ibanHead(match, length);
   if (GROUPED_IBAN.test(head) && (/^[A-Z]{2}/.test(match) || checks)) return `[iban]${match.slice(head.length)}`;
+  // One in no groups with groups after it, a space and a word glued on ("...013000nameholder Phone")
+  if (!new RegExp(IBAN_GAP).test(head) && ACCOUNT_PART.test(compact.slice(4, length)) && checks) return `[iban]${match.slice(head.length)}`;
   return compact.length === length && checks ? '[iban]' : match;
 };
 // An Australian bank account: a BSB of 3 and 3 digits, and an account number of 5 to 10
@@ -561,7 +564,18 @@ const BANK_ACCOUNT = /(?<![\d-])\d{3}[- ]\d{3} \d{5,10}(?![\d-])/g;
 // A card number's groups: of four but for the last, an Amex's 4, 6 and 5, a Diners card's 4, 6 and 4,
 // or of eight
 const CARD_GROUPS = /^\d+$|^(?:\d{4}\D{1,2})+\d{1,4}$|^\d{4}\D{1,2}\d{6}\D{1,2}\d{4,5}$|^\d{8}\D{1,2}\d{8}$/;
-const cardFiltered = (match) => (CARD_GROUPS.test(match) && passesLuhn(match.replace(/\D/g, '')) ? '[card]' : match);
+const isCard = (run) => CARD_GROUPS.test(run) && run.replace(/\D/g, '').length >= 13 && passesLuhn(run.replace(/\D/g, ''));
+/**
+ * '[card]' for a card number: the run tried whole, then up to each gap in it from the last, so the
+ * digits of another number written after it ("4242424242424242 062-000") are kept apart from it.
+ */
+function cardFiltered(match) {
+  if (isCard(match)) return '[card]';
+  for (const gap of [...match.matchAll(/\D+/g)].reverse()) {
+    if (isCard(match.slice(0, gap.index))) return `[card]${match.slice(gap.index)}`;
+  }
+  return match;
+}
 
 /**
  * `text` with every email, token, date, card number, phone number and sensitive key=value
@@ -584,7 +598,10 @@ export function scrubWholeText(text) {
     .replace(EMAIL, '[email]')
     .replace(IBAN, outsideIds(ibanFiltered, { runs: false }))
     .replace(DATE, '[date]')
-    // A token after a time ("...10:00:00ZBearer abc"), now apart from it
+    // A key or a token after a time ("...10:00:00ZBearer abc", "...00Zsk_live_..."), now apart from it
+    .replace(STRIPE_KEY, '[stripe key]')
+    .replace(STRIPE_ID, '[stripe id]')
+    .replace(SERVICE_TOKEN, FILTERED)
     .replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`)
     .replace(CARD, outsideIds(cardFiltered))
     .replace(BANK_ACCOUNT, FILTERED)

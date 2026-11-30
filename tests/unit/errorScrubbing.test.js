@@ -554,6 +554,10 @@ for (const [text, expected] of [
   // An address whose domain ends with a country's code that an IBAN's digits run on from: both go
   ['Mail jane@x.DE89 3704 0044 0532 0130 00 bounced', 'Mail [email] bounced'],
   ['Mail jane@x.de89370400440532013000 bounced', 'Mail [email] bounced'],
+  // the shortest IBAN, of two groups and three digits after the country's
+  ['Mail jane@x.NO93 8601 1117 947 bounced', 'Mail [email] bounced'],
+  // but a domain that ends with a longer name ends there, and the number after it is read on its own
+  ['jane@example.com04 1234 5678', '[email][phone]'],
 ]) {
   test(`${JSON.stringify(text)} is scrubbed of the phone numbers and IBANs in it`, () => {
     assert.equal(scrubbed(text), expected);
@@ -1093,9 +1097,22 @@ for (const [text, expected] of [
   // Addresses are read first, so an address in a password, or one that the last @ is in, goes with it
   ['postgres://u:jane@x.com@db/x', 'postgres://u:[Filtered]/x'],
   ['GET https://u:x@example.com/a?cc=ops@example.com failed', 'GET https://u:[Filtered] failed'],
-  ['GET https://u:p@h.DE89 3704 0044 0532 0130 00 ok', 'GET https://u:[Filtered] ok'],
+  ['GET https://u:p@h.DE89 3704 0044 0532 0130 00 ok', 'GET https://u:[Filtered][iban] ok'],
   // and a token in it
   ['postgres://u:sk_live_abc123@db/x', 'postgres://u:[Filtered]/x'],
+  ['postgres://u:eyJabc.def!s3cretXYZ@db/app', 'postgres://u:[Filtered]/app'],
+  ['postgres://u:xoxb-123-abc.s3cretXYZ@db/app', 'postgres://u:[Filtered]/app'],
+  ['postgres://u:ghp_abcdefghijklmnopqrstuvwxyz0123.s3cretXYZ@db/app', 'postgres://u:[Filtered]/app'],
+  // and a secret or a number glued on to a word of a key in it, which is read with the password, as
+  // it is read before them
+  ['postgres://app:hunter2token9x@db/app', 'postgres://app:[Filtered]/app'],
+  ['postgres://app:Pass1234word@db/app', 'postgres://app:[Filtered]/app'],
+  ['postgres://u:Xk9secret7Qz@db/app', 'postgres://u:[Filtered]/app'],
+  ['mysql://root:token1@localhost/x', 'mysql://root:[Filtered]/x'],
+  ['DATABASE_URL=postgresql://cincin:SuperSecret2024@db:5432/cincin', 'DATABASE_URL=postgresql://cincin:[Filtered]/cincin'],
+  ['postgres://u:hunter2#cvc123@db', 'postgres://u:[Filtered]'],
+  ['postgres://u:hunter2pin1234@db/app', 'postgres://u:[Filtered]/app'],
+  ['{"dsn":"mysql://root:Zq8xsecret9@localhost/x","game":"g-42"}', '{"dsn":"mysql://root:[Filtered]/x","game":"g-42"}'],
   // What follows the host is read by the shape and key rules
   ['postgres://u:pw@db/x?password= hunter2', 'postgres://u:[Filtered]/x?password= [Filtered]'],
   ['postgres://u:pw@db/x?password="hunter2"', 'postgres://u:[Filtered]/x?password="[Filtered]'],
@@ -1118,14 +1135,33 @@ for (const [text, expected] of [
   ...['/', '?', '#', ',', ';', '&', '|', '\\', '<', '(', ')', '[', ']', '{', '}', '"', "'", '%22', '%27', '&quot;', '&#39;', '\\u0022']
     .map((sign) => [`GET http://u:pw@db${sign}x`, `GET http://u:[Filtered]${sign}x`]),
   ['GET http://u:pw@db>x', 'GET http://u:[Filtered]>[Filtered]'],
+  // and at a : that no port's digits follow, an = or either written as in a URL, or a fullwidth colon,
+  // so a key's word read as the host keeps its sign, and its value is filtered as a key's
+  ['GET https://u:p@db: hunter2 failed', 'GET https://u:[Filtered]: [Filtered]'],
+  ['http://u:p@db=Jane Citizen', 'http://u:[Filtered]=[Filtered]'],
+  ['http://u:p@db: 1234', 'http://u:[Filtered]: [Filtered]'],
+  ['http://u:p@db%3A1234', 'http://u:[Filtered]%3A[Filtered]'],
+  ['http://u:p@db%253A1234', 'http://u:[Filtered]%253A[Filtered]'],
+  ['http://u:p@db%3DJane Citizen', 'http://u:[Filtered]%3D[Filtered]'],
+  ['http://u:p@db\uff1aJane Citizen', 'http://u:[Filtered]\uff1a[Filtered]'],
+  ['GET postgres://u:p4ss@db:Jane Citizen', 'GET postgres://u:[Filtered]:[Filtered]'],
+  ['GET postgres://u:p4ss@db::5432/x', 'GET postgres://u:[Filtered]:[Filtered]'],
+  // A host can be an IPv6 address, in square brackets
+  ['postgres://u:pw@[::1]:5432/x', 'postgres://u:[Filtered]/x'],
+  ['GET postgres://u:p4ss@[::1]:Zq9valueQ failed', 'GET postgres://u:[Filtered]:[Filtered]'],
+  ['GET postgres://u:p4ss@[fe80::1%25eth0]/x', 'GET postgres://u:[Filtered][fe80::1%25eth0]/x'],
+  ['http://u:pw@[::1]password hunter2', 'http://u:[Filtered]password [Filtered]'],
   // or after a scheme glued on to it, which the scheme takes
   ['postgres://u:pw1secret@dbredis://:pw2secret@r', 'postgres://u:[Filtered]dbredis://:[Filtered]'],
+  // or after its domain, which no address takes
+  ['postgres://u:pw@db.example.comhttp://v:s3cret@h', 'postgres://u:[Filtered]db.example.comhttp://v:[Filtered]'],
+  ['dsn=postgresql://u:pa?ss@db.example.comredis://:hunter2@r:6379', 'dsn=postgresql://u:[Filtered]db.example.comredis://:[Filtered]'],
   // A double quote in a password is read past, but for one that closes a string (a , : } or ] or
   // the end after it), which ends the link in JSON, so the keys after it stay
   ['postgres://u:hun"ter2@db/app', 'postgres://u:[Filtered]/app'],
   ['DATABASE_URL=postgresql://cincin:"s3cret"@db:5432/cincin', 'DATABASE_URL=postgresql://cincin:[Filtered]/cincin'],
   ['{"dsn":"postgres://u:pa\\"ss@db"}', '{"dsn":"postgres://u:[Filtered]"}'],
-  ['{"url":"http://localhost:4100/api/users","email":"jane.citizen@example.com"}', '{"url":"http://localhost:4100/api/users","email":"[Filtered]'],
+  ['{"url":"http://localhost:4100/api/users","email":"jane.citizen@example.com"}', '{"url":"http://localhost:[Filtered]'],
   // with a , : } or ] after it, written as in JSON, a URL, HTML or a JavaScript string
   ['{"a":["postgres://u:s3cret@db","ops@example.com"]}', '{"a":["postgres://u:[Filtered]","[email]"]}'],
   ['{"postgres://u:s3cret@db":"ops@example.com"}', '{"postgres://u:[Filtered]":"[Filtered]'],
@@ -1138,13 +1174,29 @@ for (const [text, expected] of [
   // and an @ before a quote that closes no string is no password's end
   ['postgres://u:p@ss"w0rd@db/x', 'postgres://u:[Filtered]/x'],
   // A password with no @ before the quote that closes its string, or before another link's ://, runs
-  // on past it to an @ up to 256 characters on
-  ['DATABASE_URL=postgresql://cincin:^4IZW"rGF0eIp<f",1<t@db:5432/cincin', 'DATABASE_URL=postgresql://cincin:[Filtered]/cincin'],
-  ['postgres://u:hun",ter2@db/app', 'postgres://u:[Filtered]/app'],
-  ['postgres://u:s3cret"]@db/x', 'postgres://u:[Filtered]/x'],
-  ['postgres://u:s3cret"}@db/x', 'postgres://u:[Filtered]/x'],
-  ['postgres://u:ab://cd@db/x', 'postgres://u:[Filtered]/x'],
+  // on past it to an @ or an address up to 256 characters on, and the rest of the text goes with it,
+  // as what it crossed can be a later field or link with a key's value in it
+  ['DATABASE_URL=postgresql://cincin:^4IZW"rGF0eIp<f",1<t@db:5432/cincin', 'DATABASE_URL=postgresql://cincin:[Filtered]'],
+  ['postgres://u:hun",ter2@db/app', 'postgres://u:[Filtered]'],
+  ['postgres://u:s3cret"]@db/x', 'postgres://u:[Filtered]'],
+  ['postgres://u:s3cret"}@db/x', 'postgres://u:[Filtered]'],
+  ['postgres://u:ab://cd@db/x', 'postgres://u:[Filtered]'],
   ['redis://:s3cret://@cache', 'redis://:[Filtered]'],
+  ['{"url":"http://localhost:3000","password":"p@ss word2"}', '{"url":"http://localhost:[Filtered]'],
+  ['{"url":"https://api.example.com:443/v1","user":{"name":"@jc Jane Citizen"}}', '{"url":"https://api.example.com:[Filtered]'],
+  ['GET http://h:8080/cb?r=https://x.com/?password=p@ss hunter2 failed', 'GET http://h:[Filtered]'],
+  ['{"url":"http://localhost:3000","password":"p@ss word2"}\nnext', '{"url":"http://localhost:[Filtered]'],
+  ['GET http://h:8080/cb?r=https://x.com/@jc password:\nhunter2', 'GET http://h:[Filtered]'],
+  ['{"url":"http://localhost:3000","to":"@jc","password":\n"hunter2"}', '{"url":"http://localhost:[Filtered]'],
+  ['postgres://u:hunter2","x@db.example.com/app', 'postgres://u:[Filtered]'],
+  ['postgres://u:ab://cd,"x@db.example.com/app', 'postgres://u:[Filtered]'],
+  // up to 256 characters, but no further, as no password is so long
+  [`postgres://u:a",${'x'.repeat(253)}@db`, 'postgres://u:[Filtered]'],
+  [`postgres://u:a",${'x'.repeat(254)}@db`, `postgres://u:a",${'x'.repeat(254)}@db`],
+  // and so does one that holds a sensitive key of a query, whose value can run past the @
+  ['http://localhost:3000/x?password=ab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['GET http://localhost:3000/x?a=1&token=a@b c123def456 failed\nnext', 'GET http://localhost:[Filtered]\nnext'],
+  ['http://localhost:3000/x#access_token=a@b c123def456', 'http://localhost:[Filtered]'],
   // A user can hold brackets and quotes
   ['http://admin[1]:hunter2@db/x', 'http://admin[1]:[Filtered]/x'],
   ['postgres://"admin":hunter2@db', 'postgres://"admin":[Filtered]'],
@@ -1194,6 +1246,49 @@ for (const [text, expected] of [
 ]) {
   test(`${JSON.stringify(text)} is scrubbed of the shapes in it`, () => {
     assert.equal(scrubbed(text), expected);
+  });
+}
+
+// A link's host that is a sensitive key's word, written as a key is, numbered or not, is no host: it
+// is left with its @ for the key rules, which filter its value. A host with a ".", or a "-" before
+// more of it, or a digit and letters, as a host's name has, is a host, and goes with the password,
+// as does one before a double quote
+for (const [text, expected] of [
+  ['GET https://u:p@password: hunter2 failed', 'GET https://u:[Filtered]@password: [Filtered]'],
+  ['http://u:p@name=Jane Citizen', 'http://u:[Filtered]@name=[Filtered]'],
+  ['http://u:p@pin: 1234', 'http://u:[Filtered]@pin: [Filtered]'],
+  ['http://u:p@name Jane Citizen', 'http://u:[Filtered]@name [Filtered]'],
+  ['http://u:p@pin 1234', 'http://u:[Filtered]@pin [Filtered]'],
+  ['GET https://u:p@token abc123def456 failed', 'GET https://u:[Filtered]@token [Filtered]'],
+  ['http://u:p@password hunter2', 'http://u:[Filtered]@password [Filtered]'],
+  ['http://u:p@ss@name Jane Citizen', 'http://u:[Filtered]@name [Filtered]'],
+  ['http://u:p@name2 Jane Citizen', 'http://u:[Filtered]@name2 [Filtered]'],
+  // and after an address written as in a URL, which the password ended at
+  ['postgres://u:jane%40x.com_name Jane Citizen', 'postgres://u:[Filtered]_name [Filtered]'],
+  ['postgres://u:jane%40x.com_pin 1234', 'postgres://u:[Filtered]_pin [Filtered]'],
+  ['http://u:p@password1=hunter2', 'http://u:[Filtered]@password[Filtered]'],
+  ['http://u:p@secret_key is hunter2', 'http://u:[Filtered]@secret_key is [Filtered]'],
+  ['http://u:p@pin--:1234', 'http://u:[Filtered]@pin--:[Filtered]'],
+  ['GET postgres://u:p4ss@passwordJane Citizen', 'GET postgres://u:[Filtered]@passwordJane [Filtered]'],
+  ['http://u:p@api-key abcdef1234', 'http://u:[Filtered]@api-key [Filtered]'],
+  ['http://u:p@first-name: Jane Citizen', 'http://u:[Filtered]@first-name: [Filtered]'],
+  ['http://u:p@pass-code 482913', 'http://u:[Filtered]@pass-code [Filtered]'],
+  ['http://u:p@secret-key abc123def456', 'http://u:[Filtered]@secret-key [Filtered]'],
+  ['postgres://u:s3cret@auth-db:5432/app', 'postgres://u:[Filtered]/app'],
+  ['postgres://u:s3cret@token-service/app', 'postgres://u:[Filtered]/app'],
+  ['postgres://u:s3cret@password.example.com/app', 'postgres://u:[Filtered]/app'],
+  ['postgres://u:p4ss@passwordZq9valueQ', 'postgres://u:[Filtered]'],
+  ['https://u:p@password":"Zq9valueQ', 'https://u:[Filtered]":"[Filtered]'],
+  // and before any other quote, its value filtered as a key's
+  ['https://u:p@password\\":\\"Zq9valueQ', 'https://u:[Filtered]@password\\":\\"[Filtered]'],
+  ["https://u:p@password':'Zq9valueQ", "https://u:[Filtered]@password':'[Filtered]"],
+  ['https://u:p@password&quot;:&quot;Zq9valueQ', 'https://u:[Filtered]@password&quot;:&quot;[Filtered]'],
+  ['https://u:p@password%22:%22Zq9valueQ', 'https://u:[Filtered]@password%22:%22[Filtered]'],
+  ['postgres://u:s3cret@db Jane Citizen', 'postgres://u:[Filtered] Jane Citizen'],
+]) {
+  test(`${JSON.stringify(text)} is scrubbed with a key's word after a link's @ read as a key, and the same again`, () => {
+    assert.equal(scrubbed(text), expected);
+    assert.equal(scrubbed(expected), expected);
   });
 }
 
@@ -1720,6 +1815,9 @@ test('a card number in free text is filtered in groups of any spacing, from 13 t
   assert.equal(scrubbed('Paid with 4242-4242-4242-4242 today'), 'Paid with [card] today');
   assert.equal(scrubbed('Paid with 6222 0000 0000 0000 004 today'), 'Paid with [card] today');
   assert.equal(scrubbed('Paid with 3782 822463 10005 today'), 'Paid with [card] today');
+  assert.equal(scrubbed('Paid with 4222222222222 today'), 'Paid with [card] today');
+  // but not digits in groups no card is printed in, though they pass the Luhn check
+  assert.equal(scrubbed('Ref 424 2424 2424 24242 today'), 'Ref 424 2424 2424 24242 today');
 });
 
 test('an object written under a personal key is filtered, with the rest of its line', () => {
@@ -1853,6 +1951,17 @@ for (const [text, expected] of [
   ['0412345678.-.pin=hunter2xyz', '[phone].-.pin=[Filtered]'],
   ['"0412345678"-.pin=hunter2xyz', '"[phone]"-.pin=[Filtered]'],
   ['(jane@x.com).-.name: Jane Citizen', '([email]).-.name: [Filtered]'],
+  // a shape glued on after a word, or none, the run as long as it is
+  ['abc0412345678-.-pin=hunter2xyz', 'abc[phone]-.-pin=[Filtered]'],
+  ['abc0412345678-.pin=hunter2xyz', 'abc[phone]-.pin=[Filtered]'],
+  ['x -.-pin=hunter2xyz', 'x -.-pin=[Filtered]'],
+  ['-.-pin=hunter2xyz', '-.-pin=[Filtered]'],
+  ['0412345678.-.-.-.-.-.-.-.-.-.pin=hunter2xyz', '[phone].-.-.-.-.-.-.-.-.-.pin=[Filtered]'],
+  [`0412345678${'.-'.repeat(200)}pin=hunter2xyz`, `[phone]${'.-'.repeat(200)}pin=[Filtered]`],
+  // in up to three quotes, backticks or brackets
+  ['["0412345678"].-pin=hunter2xyz', '["[phone]"].-pin=[Filtered]'],
+  ['`0412345678`-.pin=hunter2xyz', '`[phone]`-.pin=[Filtered]'],
+  ['0412345678.-.-.pin=hunter2xyz', '[phone].-.-.pin=[Filtered]'],
   ['password.[Filtered]=hunter2', 'password.[Filtered]=[Filtered]'],
   ['password_[Filtered] is hunter2', 'password_[Filtered] is [Filtered]'],
   // or in brackets, or after a marker of any kind, or before a Stripe ID's or after a phone's word
@@ -1932,6 +2041,11 @@ for (const [text, expected] of [
   // on into a UUID are filtered up to the UUID, which stays whole
   ['SMS to 0491 570 156 22833d28-2383-4823-8bcd-ab23cd38ef28', 'SMS to [phone] [Filtered]'],
   ['+1 202 915 701522833d28-2383-4823-8bcd-ab23cd38ef28', '+1 [Filtered]22833d28-2383-4823-8bcd-ab23cd38ef28'],
+  // An IBAN after groups that hold none is read from the group after them
+  ['Paid to GB33 BUKB de89370400440532013000 ok', 'Paid to GB33 BUKB [iban] ok'],
+  ['postgresql://u:p@ss@db_on.GB33 BUKB de89370400440532013000_#2', 'postgresql://u:[Filtered] BUKB [iban]_#2'],
+  // A token after a link's host and signs
+  ['postgresql://u:p@ss@db::-ghp_abcdefghijklmnopqrstu_redis://:p#w@r', 'postgresql://u:[Filtered]:[Filtered]'],
 ]) {
   test(`"${text}" is filtered in one scrub, glued shapes and all`, () => {
     assert.equal(scrubbed(text), expected);

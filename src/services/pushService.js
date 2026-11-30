@@ -25,6 +25,7 @@ import { initializeApp } from "firebase/app";
 import { getMessaging, getToken, onMessage, isSupported } from "firebase/messaging";
 import { notifications } from "./api";
 import { firebaseConfig, firebaseConfigured } from "./firebaseConfig";
+import { registerPushToken, readForegroundMessage } from "./pushMessages";
 
 // VAPID key for web push (from Firebase Console → Cloud Messaging → Web Push certificates)
 const VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY;
@@ -236,8 +237,7 @@ async function acquireToken(swRegistration) {
       const platform = detectPlatform();
 
       // Register with backend
-      await notifications.registerPushToken({ token, platform });
-      console.log(`[Push] Token registered (${platform})`);
+      await registerPushToken(token, platform, notifications.registerPushToken);
     }
 
     return token;
@@ -287,18 +287,7 @@ function setupForegroundListener() {
   if (!_messaging) return;
 
   onMessage(_messaging, (payload) => {
-    const data = payload.data || {};
-    // Its title and body can name players, so only its type is logged
-    console.log("[Push] Foreground message:", data.type || "general");
-
-    const notification = payload.notification || {};
-
-    const parsed = {
-      title: notification.title || data.title || "CinCin",
-      body: notification.body || data.body || "",
-      type: data.type || "general",
-      data,
-    };
+    const parsed = readForegroundMessage(payload);
 
     // Dispatch to the registered callback (usually shows a toast)
     if (_onForegroundMessage) {

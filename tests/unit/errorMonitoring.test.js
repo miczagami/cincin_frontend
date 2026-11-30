@@ -56,3 +56,15 @@ test("an event carries the browser's User-Agent, so Sentry can name the browser 
   assert.equal(userAgent, navigator.userAgent);
   assert.deepEqual(Object.values(others).filter((value) => value !== '[Filtered]'), []);
 });
+
+test('a long error message is sent cut short, after it is scrubbed, so no shape the cut would split is sent', async () => {
+  // The SDK cuts values at its own length before scrubbing sees them, in two where it cuts, so it
+  // must cut only past what is sent
+  for (const at of [1000, 4096, 8000, 8192, 16384]) {
+    reportError(new Error(`${' '.repeat(at - 6)}+61 412 345 678 and more`), { source: 'app' });
+    await Sentry.flush(2000);
+    const value = sent.at(-1)?.exception.values[0].value;
+    assert.ok(value.length <= 8192, `${value.length} characters`);
+    assert.deepEqual(['+61 4', '412', '345', '678'].filter((part) => value.includes(part)), [], `cut at ${at}`);
+  }
+});

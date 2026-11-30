@@ -1059,56 +1059,83 @@ for (const [text, expected] of [
     .map((glued) => [`Login failed: ${glued}`, `Login failed: ${glued.replace(/\d.*/, '')}[Filtered]`]),
   ['-----BEGIN RSA PRIVATE KEY-----\nMIIEvQIBADANBgkq\n-----END RSA PRIVATE KEY-----\nnext', '[Filtered]\nnext'],
   ['Key: -----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkq\nhkiG9w0BAQEFAASC', 'Key: [Filtered]'],
-  // A password in a link, after its user, with the @ after it and the rest of its run (a link's user
-  // can't be told from a host, so its host, port and path go too): it can hold an @, a /, a ? or a #
-  ['Connect failed: postgresql://cincin:s3cret@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]'],
+  // A password in a link, after its user, up to the last @ of its run, and the host after it (a
+  // link's user can't be told from a host), its port too; the path after it stays: it can hold an
+  // @, a /, a ? or a #
+  ['Connect failed: postgresql://cincin:s3cret@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]/x'],
   ['Connect failed: redis://:s3cret@redis:6379', 'Connect failed: redis://:[Filtered]'],
-  ['Connect failed: postgresql://user:p@ss@db/x', 'Connect failed: postgresql://user:[Filtered]'],
-  ['Connect failed: postgresql://u:s3/cret@db/x', 'Connect failed: postgresql://u:[Filtered]'],
-  ['Connect failed: postgresql://cincin:pa?ss@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]'],
-  ['Connect failed: postgresql://cincin:pa#ss@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]'],
+  ['Connect failed: postgresql://user:p@ss@db/x', 'Connect failed: postgresql://user:[Filtered]/x'],
+  ['Connect failed: postgresql://u:s3/cret@db/x', 'Connect failed: postgresql://u:[Filtered]/x'],
+  ['Connect failed: postgresql://cincin:pa?ss@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]/x'],
+  ['Connect failed: postgresql://cincin:pa#ss@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]/x'],
   ['Connect failed: redis://:hunter2?x@redis', 'Connect failed: redis://:[Filtered]'],
-  [`{"url":"postgres://u:s3cret@db?ssl=1","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, `{"url":"postgres://u:[Filtered]","a":"${'x'.repeat(300)}","b":"[email]"}`],
-  ['GET https://u:x@example.com/a?cc=ops@example.com failed', 'GET https://u:[Filtered] failed'],
+  [`{"url":"postgres://u:s3cret@db?ssl=1","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, `{"url":"postgres://u:[Filtered]?ssl=1","a":"${'x'.repeat(300)}","b":"[email]"}`],
   ['GET https://example.com/a?u=x:y@z.com failed', 'GET https://example.com/a?u=x:[email] failed'],
-  // A password that holds an @ and then a ?, a # or a /, up to the @ of the host
-  ['Connect failed: postgresql://cincin:p@ss?w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]'],
-  ['Connect failed: postgresql://cincin:p@ss#w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]'],
+  ['Connect failed: postgresql://cincin:p@ss?w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]/x'],
+  ['Connect failed: postgresql://cincin:p@ss#w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]/x'],
   ['Connect failed: redis://:p@ss?x@redis', 'Connect failed: redis://:[Filtered]'],
-  ['Connect failed: postgresql://cincin:p@ss/w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]'],
-  // and in JSON, up to the double quote that ends the link, so the keys after it stay
+  ['Connect failed: postgresql://cincin:p@ss/w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]/x'],
+  // Addresses are read first, so an address in a password, or one that the last @ is in, goes with it
+  ['postgres://u:jane@x.com@db/x', 'postgres://u:[Filtered]/x'],
+  ['GET https://u:x@example.com/a?cc=ops@example.com failed', 'GET https://u:[Filtered] failed'],
+  ['GET https://u:p@h.DE89 3704 0044 0532 0130 00 ok', 'GET https://u:[Filtered] ok'],
+  // and a token in it
+  ['postgres://u:sk_live_abc123@db/x', 'postgres://u:[Filtered]/x'],
+  // What follows the host is read by the shape and key rules
+  ['postgres://u:pw@db/x?password= hunter2', 'postgres://u:[Filtered]/x?password= [Filtered]'],
+  ['postgres://u:pw@db/x?password="hunter2"', 'postgres://u:[Filtered]/x?password="[Filtered]'],
+  ['GET https://u:p@h/x?pin 1234 failed', 'GET https://u:[Filtered]/x?pin [Filtered]'],
+  ['GET postgres://u:pw@db/x?name=Jane Citizen failed', 'GET postgres://u:[Filtered]/x?name=[Filtered]'],
+  ['GET postgres://u:pw@db/x,name: Jane Citizen', 'GET postgres://u:[Filtered]/x,name: [Filtered]'],
+  ['postgresql://u:pw@db/0412 345 678', 'postgresql://u:[Filtered]/[phone]'],
+  ['https://u:p@h/12 April 1990', 'https://u:[Filtered]/[date]'],
+  ['https://u:p@h/x.4242 4242 4242 4242 ok', 'https://u:[Filtered]/x.[card] ok'],
+  ['GET redis://:s3cret@cache:6379/5555 5555 5555 4444 ok', 'GET redis://:[Filtered]/[card] ok'],
+  ['https://u:p@h/x_=> a/c 1234', 'https://u:[Filtered]/x_=> a/c [Filtered]'],
+  // and a shape glued on to the host, or after a bracket
+  ['GET https://u:p@h.0412 345 678', 'GET https://u:[Filtered][phone]'],
+  ['http://u:pw@h,(+61)412345678', 'http://u:[Filtered],[phone]'],
+  ['postgres://u:pw@db(02)9876 5432', 'postgres://u:[Filtered][phone]'],
+  ['GET http://u:pw@db>name: Jane failed', 'GET http://u:[Filtered]>[Filtered]'],
+  // A host ends at a sign no host holds: a link after one is read on its own
+  ...[',', ';', '|', '&'].map((sign) => [`postgres://u:pw1secret@db${sign}redis://:pw2secret@r`, `postgres://u:[Filtered]${sign}redis://:[Filtered]`]),
+  // or after a scheme glued on to it, which the scheme takes
+  ['postgres://u:pw1secret@dbredis://:pw2secret@r', 'postgres://u:[Filtered]dbredis://:[Filtered]'],
+  // A double quote in a password is read past, but for one that closes a string (a , : } or ] or
+  // the end after it), which ends the link in JSON, so the keys after it stay
+  ['postgres://u:hun"ter2@db/app', 'postgres://u:[Filtered]/app'],
+  ['DATABASE_URL=postgresql://cincin:"s3cret"@db:5432/cincin', 'DATABASE_URL=postgresql://cincin:[Filtered]/cincin'],
+  ['{"dsn":"postgres://u:pa\\"ss@db"}', '{"dsn":"postgres://u:[Filtered]"}'],
+  ['{"url":"http://localhost:4100/api/users","email":"jane.citizen@example.com"}', '{"url":"http://localhost:4100/api/users","email":"[Filtered]'],
   [`{"url":"postgres://u:s3cret@db","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, `{"url":"postgres://u:[Filtered]","a":"${'x'.repeat(300)}","b":"[email]"}`],
   [`{"url":"postgres://u:s3cret@db:5432","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, `{"url":"postgres://u:[Filtered]","a":"${'x'.repeat(300)}","b":"[email]"}`],
   ['Connect failed: redis://:s3cret@redis?client=jane.citizen@citizenfamily.net', 'Connect failed: redis://:[Filtered]'],
-  // An address that a password is read to, or that is glued on after it by any sign, goes whole with
-  // it, its domain too, whatever follows: a host can't be told from an address's domain
+  // An address after the host, glued on after any sign, is an address
   ['{"dsn":"postgres://u:s3cret@db","to":"jane.citizen@citizenfamily.net"}', '{"dsn":"postgres://u:[Filtered]","to":"[Filtered]'],
   ['{"url":"postgres://u:s3cret@db","b":"ops@example.com"}', '{"url":"postgres://u:[Filtered]","b":"[email]"}'],
-  // up to its last @ before the quote that a host follows, not to the first, though an @ is after it
+  // The password runs to its last @ before the quote that ends its string, not to the first
   ['{"u":"postgresql://u:a@b/c)d@db","b":"ops@x.org"}', '{"u":"postgresql://u:[Filtered]","b":"[email]"}'],
-  ...['.', ':1', '/x', '-retry'].map((end) => [`Connect failed: redis://:s3cret@redis?client=jane.citizen@citizen-family.net${end}`, 'Connect failed: redis://:[Filtered]']),
-  ['GET http://127.0.0.1:4194/a/b/jane@example.com/tail failed', 'GET http://127.0.0.1:[Filtered] failed'],
-  [`GET http://127.0.0.1:4194/${'a/'.repeat(150)}jane@example.com/tail failed`, 'GET http://127.0.0.1:[Filtered] failed'],
-  ['Connect failed: postgresql://cincin:p@ss?w0rd@db.example.com/x', 'Connect failed: postgresql://cincin:[Filtered]'],
+  ...['.', ':1', '-retry'].map((end) => [`Connect failed: redis://:s3cret@redis?client=jane.citizen@citizen-family.net${end}`, 'Connect failed: redis://:[Filtered]']),
+  ['Connect failed: redis://:s3cret@redis?client=jane.citizen@citizen-family.net/x', 'Connect failed: redis://:[Filtered]/x'],
+  ['GET http://127.0.0.1:4194/a/b/jane@example.com/tail failed', 'GET http://127.0.0.1:[Filtered]/tail failed'],
+  [`GET http://127.0.0.1:4194/${'a/'.repeat(150)}jane@example.com/tail failed`, 'GET http://127.0.0.1:[Filtered]/tail failed'],
+  ['Connect failed: postgresql://cincin:p@ss?w0rd@db.example.com/x', 'Connect failed: postgresql://cincin:[Filtered]/x'],
   ['GET http://u:pw@127.0.0.1:4194,jane@mail-x.org failed', 'GET http://u:[Filtered] failed'],
   ...['(', ';', ':', '!', '*', "'", '~', '$', '|', '+', '%3F', '?a=1;'].map((sign) => [`GET http://u:pw@db${sign}jane@mail-x.org failed`, 'GET http://u:[Filtered] failed']),
-  // up to a space, a quote, a > or a closing bracket
-  ['GET "http://u:pw@db/x" failed', 'GET "http://u:[Filtered]" failed'],
-  ['(see http://u:pw@db/x) ok', '(see http://u:[Filtered]) ok'],
+  ['GET "http://u:pw@db/x" failed', 'GET "http://u:[Filtered]/x" failed'],
+  ['(see http://u:pw@db/x) ok', '(see http://u:[Filtered]/x) ok'],
   // a dotted user's too, whose password starts with digits
-  ['postgresql://postgres.abcdefgh:1234#hunter2/x@db.example.com/postgres', 'postgresql://postgres.abcdefgh:[Filtered]'],
+  ['postgresql://postgres.abcdefgh:1234#hunter2/x@db.example.com/postgres', 'postgresql://postgres.abcdefgh:[Filtered]/postgres'],
   ['postgresql://app.user:2024/pw/s3cret@db.example.com', 'postgresql://app.user:[Filtered]'],
-  // a host after a password with none of them before its @ too
-  ['Connect failed: postgresql://cincin:s3cret@db.example.com/x', 'Connect failed: postgresql://cincin:[Filtered]'],
-  [`Connect failed: postgresql://u:${'p'.repeat(300)}@db.example.com:5432/x`, 'Connect failed: postgresql://u:[Filtered]'],
-  [`Connect failed: postgresql://u:${'p'.repeat(300)}@db/x`, 'Connect failed: postgresql://u:[Filtered]'],
-  // and another link glued on after it
-  [`Connect failed: postgresql://u:${'p'.repeat(300)}@db?x,redis://u2:pw@cache?y`, 'Connect failed: postgresql://u:[Filtered]'],
+  ['Connect failed: postgresql://cincin:s3cret@db.example.com/x', 'Connect failed: postgresql://cincin:[Filtered]/x'],
+  [`Connect failed: postgresql://u:${'p'.repeat(300)}@db.example.com:5432/x`, 'Connect failed: postgresql://u:[Filtered]/x'],
+  [`Connect failed: postgresql://u:${'p'.repeat(300)}@db/x`, 'Connect failed: postgresql://u:[Filtered]/x'],
+  [`Connect failed: postgresql://u:${'p'.repeat(300)}@db?x,redis://u2:pw@cache?y`, 'Connect failed: postgresql://u:[Filtered]?x,redis://u2:[Filtered]?y'],
   [`{"dsn":"redis://u:s3cr/et@cache","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, `{"dsn":"redis://u:[Filtered]","a":"${'x'.repeat(260)}","to":"[Filtered]`],
   [`{"dsn":"postgres://u:Abc#123@db","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, `{"dsn":"postgres://u:[Filtered]","a":"${'x'.repeat(260)}","to":"[Filtered]`],
   [`{"dsn":"postgres://u:Abc?123@db","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, `{"dsn":"postgres://u:[Filtered]","a":"${'x'.repeat(260)}","to":"[Filtered]`],
   // A scheme glued on to a long word
-  ['ConnectionFailedForDatabaseUrlpostgresql://u:s3cret@db/x', 'ConnectionFailedForDatabaseUrlpostgresql://u:[Filtered]'],
+  ['ConnectionFailedForDatabaseUrlpostgresql://u:s3cret@db/x', 'ConnectionFailedForDatabaseUrlpostgresql://u:[Filtered]/x'],
   // A token-like part of a path after a reset, verify, invite, token or magic part
   ['pathname=/auth/reset-password/abcdefghij0123456789xyz', 'pathname=/auth/reset-password/[Filtered]'],
   ['GET /verify/abcdefghij0123456789xyz failed', 'GET /verify/[Filtered] failed'],
@@ -1738,18 +1765,21 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
 for (const [text, expected] of [
   ['1990-04-12sk_live_abc123', '[date][stripe key]'],
   ['Paid 12/04/1990sk_live_abc123 ok', 'Paid [date][stripe key] ok'],
-  ['12/04/1990https://u:p@h/x', '[date]https://u:[Filtered]'],
+  ['12/04/1990https://u:p@h/x', '[date]https://u:[Filtered]/x'],
   ['2026-11-29T10:00:00ZBearer abc12345', '[date]Bearer [Filtered]'],
   ['0412 345 678(02) 9876 5432', '[phone][phone]'],
   ['61412345678(02) 9876 5432', '[phone][phone]'],
   ['Call (02) 9876 5432(02) 9876 5433', 'Call [phone][phone]'],
   ['(02) 9876 5432Acc#12345678 address', '[phone]Acc#[Filtered]'],
   ['de89370400440532013000nameholder Phone', '[iban]nameholder [Filtered]'],
-  ['#2:https://u:p@h/x.Error:.https://u:p@h/x Jane.', '#2:https://u:[Filtered] Jane.'],
+  ['#2:https://u:p@h/x.Error:.https://u:p@h/x Jane.', '#2:https://u:[Filtered]/x.Error:.https://u:[Filtered]/x Jane.'],
   ['2026-11-29T10:00:00Zsk_live_abc123 ok', '[date][stripe key] ok'],
   ['2026-11-29T10:00:00Zcus_N1234567890/x', '[date][stripe id]/x'],
   ['Paid 4242424242424242 062-000: x', 'Paid [card] [Filtered]'],
-  ['GET https://u:p@h/x?q=@ops/x', 'GET https://u:[Filtered]'],
+  ['GET https://u:p@h/x?q=@ops/x', 'GET https://u:[Filtered]/x'],
+  // and are read the same the second time
+  ['postgres://u:pw@db1 2345x:hunter2@h', 'postgres://u:[Filtered] 2345x:[Filtered]'],
+  ['GET postgres://u:pw@db:5432 1234abc:hunter2@db failed', 'GET postgres://u:[Filtered] 1234abc:[Filtered]'],
   // A token's scheme, A/C or "signed in as" glued on after letters or digits
   ['Request failed: xBearer abc12345', 'Request failed: xBearer [Filtered]'],
   ['Request failed: xBasic dXNlcjpwYXNz', 'Request failed: xBasic [Filtered]'],

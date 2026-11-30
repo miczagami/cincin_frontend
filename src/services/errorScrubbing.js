@@ -167,38 +167,6 @@ function scrubFailingRows(text) {
   }
   return out + text.slice(copied);
 }
-// The password of a link's user and the @ after it: scheme://user:password@host. A password can
-// hold an @, a /, a ? or a # ("p@ss/w0rd", "p@ss?w0rd", "pa#ss"), and a host none of them, so an
-// address in a link's query ("?owner=ops@example.com") is no host. The password runs to the last
-// @ before a space, a ?, a # or another link that a host follows, one that ends at a space, a /
-// or the end; or else to the first @ whose host a space, a / or the end ends ("p@ss?w0rd@db/x");
-// or else to the first whose host a ? or a # ends too, holding no ? or # ("s3cret@db?ssl=1"),
-// each at most LINK_REACH characters on; none of these crosses a double quote, which ends a link in
-// JSON ('"s3cret@db","b":"ops@x"' keeps its next key). When no host follows any of them
-// ("Abc#123@x.y/z?a@b", "p\\"w@db"), it runs to the last @ before a space or another link, at most
-// LINK_PASSWORD_REACH on, as a password can be long. Its scheme, of up to 32 characters, can be
-// glued on to a word or a number ("12/04/1990https://", "DatabaseUrlpostgresql://"). One filtered
-// (and its @ with it) is not read again, on to the @ of a link after it. The rest of its run goes with
-// it (REST_OF_RUN).
-const LINK_REACH = 256;
-const LINK_PASSWORD_REACH = 1024;
-const HOST = String.raw`[^\s/@?#]*`;
-// The rest of the run after the @ a password is read to, up to a space, a quote, a backslash, a > or a
-// closing bracket: a link's user can't be told from a host, nor a host from an address's domain, so
-// the host, its port and path and an address glued on to them in any way ("?client=jane@x.net",
-// "u:pw@127.0.0.1:4194,jane@mail-x.org") go with the password, the accepted over-filter; a JSON
-// string's closing quote and the key after it stay ('"postgres://u:s3cret@db","b":1')
-const REST_OF_RUN = String.raw`[^\s"'\\>)\]]*`;
-// A character of a link that is no start of another link, and of a password read to its last @ near
-// it, which is no space, ?, # or double quote either
-const LINK_CHARACTER = String.raw`(?:(?!:\/\/)\S)`;
-const PASSWORD_CHARACTER = String.raw`(?:(?!:\/\/)[^\s?#"])`;
-const LINK_PASSWORD = new RegExp(String.raw`([A-Za-z][\w+.-]{0,31}:\/\/[^\s:@/]*:)(?!\[Filtered\])(?:${[
-  String.raw`${PASSWORD_CHARACTER}{0,${LINK_REACH}}@(?=${HOST}(?:[\s/"]|$))`,
-  String.raw`[^\s"]{0,${LINK_REACH}}?@(?=[^\s/@"]*(?:[\s/"]|$))`,
-  String.raw`[^\s?#"]{0,${LINK_REACH}}?@(?=${HOST}(?:[\s/?#"]|$))`,
-  String.raw`${LINK_CHARACTER}{0,${LINK_PASSWORD_REACH}}@`,
-].join('|')})${REST_OF_RUN}`, 'g');
 // A part of a path of 20 or more word characters or dashes, after a part that names a reset, a
 // verification, an invite, a token, a magic link or a shared one: the token the link carries
 const PATH_TOKEN = /\/([\w-]{20,})(?=[/?#\s]|$)/g;
@@ -237,6 +205,26 @@ const TOKEN_MARKER = String.raw`\[${TOKEN_MARKER_NAME}\]`;
 // and of every marker it puts in place of a value or a token
 const MARKER_NAMES = ['Filtered', ...SHAPE_NAMES, ...TOKEN_MARKER_NAMES, 'cut'];
 const ANY_MARKER = String.raw`\[(?:${MARKER_NAMES.join('|')})\]`;
+// The password of a link's user, scheme://user:password@host, and the host after it. The link is
+// read after the shapes, so an address in it is [email] by then, and a shape glued on to it is a
+// shape. A password can hold an @, a /, a ?, a # or an address ("p@ss/w0rd", "1234#hunter2/x@db.
+// example.com"), so it runs to the last @ or [email] of its run, at most LINK_PASSWORD_REACH on, as
+// a password can be long. Its run ends at a space, at another link's :// and at a double quote that
+// closes a string (a , : } or ] or the end of the line after it: '{"dsn":"postgres://u:s3cret@db",
+// "b":"ops@example.com"}' keeps its next key), but for a password with no @ before that quote, which
+// runs on past it to its last @ before a space or another link ('"p\\"w@db"' is a password's quote).
+// A link's user can't be told from a host, nor a host from an address's domain, so the host after
+// that @ goes with it, its port too, the accepted over-filter, up to a / ? # , ; & | \\ < > or
+// bracket, a quote, a space or another link's scheme. What follows it, a path, a query or another
+// link, is left to the shape and key rules. A scheme, of up to 32 characters, can be glued on to a
+// word or a number ("12/04/1990https://", "DatabaseUrlpostgresql://"). One filtered is not read again.
+const LINK_PASSWORD_REACH = 1024;
+const SCHEME = String.raw`[A-Za-z][\w+.-]{0,31}:\/\/`;
+const QUOTE_MARK = String.raw`["']|%2[27]|&(?:quot|apos|#3[49]);|\\u002[27]`;
+const CLOSING_QUOTE = String.raw`(?:"|%22|&(?:quot|#34);|\\u0022)(?=[ \t]*(?:[,:}\]\r\n]|$))`;
+const PASSWORD_CHARACTER = String.raw`(?:(?!:\/\/|\s|${CLOSING_QUOTE})[^])`;
+const HOST_CHARACTER = String.raw`(?:(?!${SCHEME}|\s|${QUOTE_MARK})[^/?#,;&|\\<>()[\]{}])`;
+const LINK_PASSWORD = new RegExp(String.raw`(${SCHEME}[^\s:@/]*:)(?!\[Filtered\])(?:(?:${TOKEN_MARKER}|${PASSWORD_CHARACTER}){0,${LINK_PASSWORD_REACH}}(?:@|\[email\])|(?:(?!:\/\/)\S){0,${LINK_PASSWORD_REACH}}@)${HOST_CHARACTER}*`, 'g');
 // An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D or %5B%27name%27%5D,
 // as in a URL, or what scrubbing put in place of a Stripe ID or key; but not what scrubbing put in
 // place of a key's value, which ends its line, so a word it is glued on to is read again as it was the
@@ -862,8 +850,7 @@ function scrubCards(text) {
 export function scrubWholeText(text) {
   const withTokensFiltered = scrubBearerTokens(scrubServiceTokens(scrubFailingRows(text)
     .replace(PEM, FILTERED)
-    .replace(SLACK_WEBHOOK, `$1${FILTERED}`)
-    .replace(LINK_PASSWORD, `$1${FILTERED}`))
+    .replace(SLACK_WEBHOOK, `$1${FILTERED}`))
     .replace(PATH_TOKEN, pathTokenFiltered))
     .replace(JWT, (_, before) => `${before}${FILTERED}`)
     .replace(EMAIL, '[email]');
@@ -877,7 +864,8 @@ export function scrubWholeText(text) {
   // A card number a phone number was glued to, and an IBAN a card number was, now apart from it
   const withShapesFiltered = scrubIbans(scrubCards(withNumbersFiltered))
     .replace(NAMED_CODE, FILTERED)
-    .replace(SIGNED_IN, `$1${FILTERED}`);
+    .replace(SIGNED_IN, `$1${FILTERED}`)
+    .replace(LINK_PASSWORD, `$1${FILTERED}`);
   return scrubBareValues(scrubKeyValues(withShapesFiltered));
 }
 

@@ -285,6 +285,13 @@ const SEPARATOR = [
 // ("Phone on record [Filtered]" is read as "Phone on").
 const keyBefore = (separator) => String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A-Za-z_])|\d(?=[Aa]\/[Cc](?![\w/]))|${ANY_MARKER}\]?(?=-))|[\w\]-]\.(?<!(?<![\w\].]|\w-)${ANY_MARKER}[\]"'\`>)]{0,3}[-.]{0,16}\.)|%(?=5[BbDd]|2[27]))((?:${KEY_WORD}|${MARKER_WORD})(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${separator})`;
 const KEY = new RegExp(keyBefore(SEPARATOR), 'g');
+// A separator of a key's at `at` in `text` (separatorAt)
+const SEPARATOR_AT = new RegExp(SEPARATOR_NOT_BEFORE_NUMBER.join('|'), 'y');
+/** Whether a key's separator is at `at` in `text`. */
+function separatorAt(text, at) {
+  SEPARATOR_AT.lastIndex = at;
+  return SEPARATOR_AT.test(text);
+}
 // A key read on past a number in its words, which no number's key is: "password for user 42 is"
 const KEY_PAST_NUMBER = new RegExp(keyBefore(SEPARATOR_NOT_BEFORE_NUMBER.join('|')), 'y');
 // The spaces before each word of a key after its first
@@ -571,6 +578,9 @@ function inId(text, at, length, idRuns) {
   if (!idRuns) return false;
   const [start, end] = runAround(text, at);
   const run = text.slice(start, end);
+  // A word shaped as a cuid that holds a long word of a key is a key before its separator, read whole
+  // ("clxusername0123456789abcd: x")
+  if (CUID.test(run) && LONG_KEY_WORD.test(run) && separatorAt(text, end)) return true;
   // In a cuid, a shape starts in its time, or after a digit; in a word of letters, after more letters
   // than a cuid's c and time ("contactnumber447911123456")
   const before = text.slice(start, at);

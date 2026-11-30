@@ -791,6 +791,9 @@ for (const [text, expected] of [
   ['cltokenvaluexyz1234567890: hunter2xyz', 'cltokenvaluexyz1234567890: [Filtered]'],
   ['cpasswordvaluexabcdefghij: hunter2xyz', 'cpasswordvaluexabcdefghij: [Filtered]'],
   ['cmusernamefieldabcdefghij=Jane Citizen', 'cmusernamefieldabcdefghij=[Filtered]'],
+  // with a phone number's shape in it, which is no shape of its own before its separator
+  ['clxusername0123456789abcd: hunter2xyz', 'clxusername0123456789abcd: [Filtered]'],
+  ['clxpassphrase0123456789ab=hunter2xyz', 'clxpassphrase0123456789ab=[Filtered]'],
   // A key's word with a number glued on to it, read as its shape, before its value
   ['passwordvalue12345678901 hunter2xyz', 'passwordvalue[phone] [Filtered]'],
   ['cookietokenvalue12345678901 hunter2xyz', 'cookietokenvalue[phone] [Filtered]'],

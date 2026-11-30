@@ -1141,6 +1141,11 @@ for (const [text, expected] of [
   ['http://u:p@db\uff1aJane Citizen', 'http://u:[Filtered]\uff1a[Filtered]'],
   ['GET postgres://u:p4ss@db:Jane Citizen', 'GET postgres://u:[Filtered]:[Filtered]'],
   ['GET postgres://u:p4ss@db::5432/x', 'GET postgres://u:[Filtered]:[Filtered]'],
+  // A host can be an IPv6 address, in square brackets
+  ['postgres://u:pw@[::1]:5432/x', 'postgres://u:[Filtered]/x'],
+  ['GET postgres://u:p4ss@[::1]:Zq9valueQ failed', 'GET postgres://u:[Filtered]:[Filtered]'],
+  ['GET postgres://u:p4ss@[fe80::1%25eth0]/x', 'GET postgres://u:[Filtered][fe80::1%25eth0]/x'],
+  ['http://u:pw@[::1]password hunter2', 'http://u:[Filtered]password [Filtered]'],
   // or after a scheme glued on to it, which the scheme takes
   ['postgres://u:pw1secret@dbredis://:pw2secret@r', 'postgres://u:[Filtered]dbredis://:[Filtered]'],
   // or after its domain, which no address takes

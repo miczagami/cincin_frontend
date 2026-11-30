@@ -220,7 +220,8 @@ const ANY_MARKER = String.raw`\[(?:${MARKER_NAMES.join('|')})\]`;
 // LINK_FALLBACK_REACH on ('u:hun",ter2@db', 'u:ab://cd@db'), and the rest of its line goes with it, as
 // what it crossed can be a later field or link with a key's value in it ('{"url":"http://h:3000",
 // "password":"p@ss word2"}'). A link's user can't be told from a host, nor a host from an address's
-// domain, so the host after that @ goes with it, its port too, the accepted over-filter, up to a / ?
+// domain, so the host after that @ goes with it, an IPv6 address in square brackets too, its port
+// too, the accepted over-filter, up to a / ?
 // # , ; & | \ < > or bracket, a quote (written as in HTML or a JavaScript string, it starts with one
 // of those), a space, another link's scheme, or a sign a key's value can follow (a : that no port's
 // digits do, an =, either written as in a URL, or a fullwidth colon: "u:p@db: hunter2"). What follows
@@ -235,6 +236,8 @@ const QUOTE_MARK = String.raw`["']|%2[27]`;
 const CLOSING_QUOTE = String.raw`(?:"|%22|&(?:quot|#34);|\\u0022)(?=[,:}\]])`;
 const PASSWORD_CHARACTER = String.raw`(?:(?!:\/\/|\s|${CLOSING_QUOTE})[^])`;
 const HOST_CHARACTER = String.raw`(?:(?!${SCHEME}|\s|${QUOTE_MARK}|:(?!\d)|%(?:25)?3[AaDd])[^/?#,;&|\\<>()[\]{}=\uff1a])`;
+// A host: its name and its port, or an IPv6 address in square brackets and its port
+const HOST = String.raw`(?:\[[\dA-Fa-f:.]*\](?::\d+)?|${HOST_CHARACTER}*)`;
 // What starts a link's password: its scheme and user, and its ":", but for a password filtered,
 // unless its @ is next
 const LINK_USER = String.raw`(${SCHEME}[^\s:@/]*:)(?!\[Filtered\](?!@))`;
@@ -263,7 +266,7 @@ function scrubLinkPasswords(text) {
   }
   return out + text.slice(copied);
 }
-const LINK_PASSWORD = new RegExp(String.raw`${LINK_USER}(?:${PASSWORD_TO_AN_AT}(?:(@)|\[email\])(${HOST_CHARACTER}*)|${PASSWORD_ACROSS}@[^\r\n]*)`, 'g');
+const LINK_PASSWORD = new RegExp(String.raw`${LINK_USER}(?:${PASSWORD_TO_AN_AT}(?:(@)|\[email\])(${HOST})|${PASSWORD_ACROSS}@[^\r\n]*)`, 'g');
 // A host that is a sensitive key's word, as a key is written, numbered or not ("u:p@name Jane",
 // "u:p@password1=hunter2", "u:p@secret_key is"), with its port, is no host, but not one with a "." in
 // it, a "-" before more of it, or a digit and letters, as a host's name has ("auth-db", "token-service",

@@ -1188,6 +1188,16 @@ test("random IDs are kept, alone and in a link: Sentry's event, trace and span I
   assert.deepEqual(changed.slice(0, 5).map((text) => [text, scrubbed(text)]), []);
 });
 
+test('lists of hex IDs and UUIDs are kept, though a phone number can be read across the space between two', () => {
+  const ids = randomIds(4000).filter((id) => !/^c[l-p][a-z0-9]{23}$/.test(id));
+  const lines = ids.slice(1).map((id, i) => `Merged ${ids[i]} ${id} into one`);
+  const changed = lines.filter((text) => scrubbed(text) !== text);
+  assert.deepEqual(changed.slice(0, 5).map((text) => [text, scrubbed(text)]), []);
+  assert.equal(scrubbed('Merged 9c1d2e3f4a5b6c7df0412 34567890-abcd-4bcd-8bcd-0123456789ab'), 'Merged 9c1d2e3f4a5b6c7df0412 34567890-abcd-4bcd-8bcd-0123456789ab');
+  // A phone number glued on to an ID's run is still read, and the run is no ID
+  assert.equal(scrubbed('Merged 9c1d2e3f4a5b6c7df0412 345 678 into one'), 'Merged 9c1d2e3f4a5b6c7df[phone] into one');
+});
+
 test('cuids made over the coming months are kept, though their time part soon starts with letters', () => {
   // A cuid: "c", the time in base 36, a counter, a fingerprint and random letters and digits
   let seed = 7;

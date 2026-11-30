@@ -526,26 +526,33 @@ function runAround(text, at) {
   while (end < Math.min(text.length, at + ID_REACH) && LETTER_OR_DIGIT.test(text[end])) end += 1;
   return [start, end];
 }
+/**
+ * Whether the character of `text` at `at` is in a run of hex digits shaped as an ID's. (A number
+ * that runs on into a UUID is read in one already, and a cuid starts with letters.)
+ */
+const inHexRun = (text, at) => HEX_ID.test(text.slice(...runAround(text, at)));
 // Further back than a phone number reaches, or the digits of a card number glued on in a run
 const NUMBER_REACH = 24;
 /**
  * Whether a phone or a card number runs into the run of `text` from `start` to `end`, or out of it:
  * the digits at that end are one of its groups ("0412345678abc202-555-0123", "0412345678abc4242 4242
  * 4242 4242"), so the run is no ID. A number is read from each place up to NUMBER_REACH before each
- * end.
+ * end. One whose far end is in another run of hex digits shaped as an ID's is no number, but two IDs side by side
+ * ("...f0286561 73944a...").
  */
 function numberAcross(text, start, end) {
-  const crossing = (from, to, edge) => {
+  const crossing = (from, to, edge, farEnd) => {
     for (let at = from; at < to; at += 1) {
       for (const [pattern, isNumber] of NUMBERS_AT) {
         pattern.lastIndex = at;
         const number = pattern.exec(text);
-        if (number && pattern.lastIndex > edge && isNumber(number[0])) return true;
+        if (number && pattern.lastIndex > edge && isNumber(number[0]) && !inHexRun(text, farEnd(at, pattern.lastIndex))) return true;
       }
     }
     return false;
   };
-  return crossing(Math.max(0, start - NUMBER_REACH), start, start) || crossing(Math.max(start, end - NUMBER_REACH), end, end);
+  return crossing(Math.max(0, start - NUMBER_REACH), start, start, (at) => at)
+    || crossing(Math.max(start, end - NUMBER_REACH), end, end, (_, numberEnd) => numberEnd - 1);
 }
 /**
  * A replacer: `marker` (or what it makes of the match) for a match that is no part of an ID. An

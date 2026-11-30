@@ -1006,6 +1006,24 @@ test("Sentry's own fields are sent as they are", () => {
   assert.deepEqual(scrubEvent(structuredClone(own)), own);
 });
 
+test("only the event's own fields are Sentry's: the same names deeper in, and what else its contexts hold, are scrubbed", () => {
+  const event = scrubEvent({
+    extra: { contexts: { password: 'hunter2', email: 'jane@example.com' }, environment: 'jane@example.com', release: '0412 345 678' },
+    breadcrumbs: [{ data: { environment: '0412345678' } }],
+    contexts: {
+      runtime: { name: 'browser', version: 'password hunter2' },
+      os: { name: 'jane@example.com', version: '15' },
+      device: { model: 'Pixel 7', owner: 'Jane Citizen' },
+      app: { note: 'jane@example.com' },
+      trace: { trace_id: 'ac56152824ed41adb16f96b2ed78b8c2', op: 'token=abc123' },
+    },
+  });
+  const sent = JSON.stringify(event);
+  assert.deepEqual(['hunter2', 'jane@example.com', '0412', 'Jane', 'abc123'].filter((value) => sent.includes(value)), []);
+  assert.deepEqual(event.contexts.os.version, '15');
+  assert.deepEqual(event.contexts.trace.trace_id, 'ac56152824ed41adb16f96b2ed78b8c2');
+});
+
 test('a part of an event that cannot be read is filtered, and the rest of the event is sent', () => {
   const extra = { score: 42 };
   Object.defineProperty(extra, 'player', { enumerable: true, get() { throw new Error('detached'); } });

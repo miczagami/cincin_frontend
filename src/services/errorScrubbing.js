@@ -622,8 +622,29 @@ function scrubObject(value, depth) {
   ]));
 }
 
-// Contexts the SDK fills itself, with keys such as `name` that are not personal
-const SDK_CONTEXTS = new Set(['app', 'browser', 'os', 'device', 'runtime', 'culture', 'trace']);
+// The fields of the contexts the SDK fills itself that are kept as they are, when they hold a number
+// or one word of letters, digits, dots, dashes and colons (a version, a model, a time), as no
+// sentence or address is: a trace's IDs, and the names, versions and numbers of the browser, OS,
+// device, runtime and app. Anything else in a context is scrubbed as any value is.
+const SDK_CONTEXT_FIELDS = {
+  trace: ['trace_id', 'span_id', 'parent_span_id'],
+  browser: ['name', 'version'],
+  os: ['name', 'version', 'build', 'kernel_version'],
+  runtime: ['name', 'version'],
+  device: ['family', 'model', 'model_id', 'brand', 'arch', 'memory_size', 'free_memory', 'processor_count', 'screen_width_pixels',
+    'screen_height_pixels', 'screen_density', 'screen_dpi', 'boot_time'],
+  app: ['app_start_time', 'app_version', 'app_build', 'app_memory', 'build_type'],
+  culture: ['locale', 'timezone', 'calendar'],
+};
+const SDK_VALUE = /^[\w.:+-]+$/;
+const isSdkValue = (value) => typeof value === 'number' || (typeof value === 'string' && SDK_VALUE.test(value));
+function scrubContext(name, context) {
+  const fields = SDK_CONTEXT_FIELDS[name];
+  if (!fields || context === null || typeof context !== 'object' || Array.isArray(context)) return scrubValue(context);
+  return filteredIfUnread(() => Object.fromEntries(Object.entries(context).map(([key, value]) => (
+    fields.includes(key) && isSdkValue(value) ? [key, value] : [scrubText(key), classifyKey(key).sensitive ? FILTERED : scrubValue(value, 1)]
+  ))));
+}
 const URL_KEYS = new Set(['url', 'from', 'to']);
 
 function scrubBreadcrumb(crumb) {
@@ -660,8 +681,7 @@ export function scrubEvent(event) {
   if (event.extra) scrubbed.extra = scrubValue(event.extra);
   if (event.tags) scrubbed.tags = scrubValue(event.tags);
   if (event.contexts) {
-    scrubbed.contexts = Object.fromEntries(Object.entries(event.contexts)
-      .map(([name, context]) => [name, SDK_CONTEXTS.has(name) ? context : scrubValue(context)]));
+    scrubbed.contexts = Object.fromEntries(Object.entries(event.contexts).map(([name, context]) => [name, scrubContext(name, context)]));
   }
   return scrubbed;
 }

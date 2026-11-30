@@ -280,20 +280,30 @@ const LINK_PASSWORD = new RegExp(String.raw`${LINK_USER}(?:${PASSWORD_TO_AN_AT}(
 // "u:p@password1=hunter2", "u:p@secret_key is"), with its port, is no host, but not one with a "." in
 // it, or a digit and letters, as a host's name has ("passwordZq9valueQ"), nor one with a "-" before
 // more of it ("auth-db", "token-service"), but for one whose words joined are a key's word whole
-// ("api-key", "first-name", WHOLE_KEY_WORD)
+// ("api-key", "first-name", WHOLE_KEY_WORD). Its last word is a key's word whole ("accessToken",
+// "secret_key"): one that only starts with a key's word has a value glued on to it ("passwordhunter2",
+// "nameJane"), which goes, its key's word left for the key rules ("password[Filtered]")
 const KEY_WORD_HOST = /^([A-Za-z_]+(?:-+[A-Za-z_]+)*\d*-*)(?::\d+)?$/;
 const DASH_BETWEEN = /[A-Za-z_]-+[A-Za-z_]/;
+// A key's words: apart by "_", or a capital after a small letter ("access_token", "accessToken")
+const KEY_WORD_BREAK = /_|(?<=[a-z])(?=[A-Z])/;
+/** Whether a key's word, lower-case, is a key's word whole, one or more of it ("names"). */
+const isWholeKeyWord = (word) => WHOLE_KEY_WORD.test(word) || WHOLE_KEY_WORD.test(word.replace(/s$/, ''));
+/** The last word of a key's name, with no number after it ("Token" of "accessToken1"). */
+const lastWordOf = (name) => name.match(/^[A-Za-z_]+/)[0].split(KEY_WORD_BREAK).filter(Boolean).at(-1) ?? '';
 /**
  * A link's user and its password filtered (LINK_PASSWORD), and its host with them, but for a host that
  * is a key's word (KEY_WORD_HOST) not before a double quote, which no key rule reads after it: that one
  * is left with its @, or after the address its password ended at, for the key rules, which filter its
- * value.
+ * value; or, when it only starts with one, that word.
  */
 function linkFiltered(match, user, at, host, offset, text) {
   const name = host === undefined ? undefined : KEY_WORD_HOST.exec(host)?.[1];
-  const keyWord = name && (!DASH_BETWEEN.test(name) || WHOLE_KEY_WORD.test(normaliseKey(name)));
-  const left = keyWord && text[offset + match.length] !== '"' && classifyKey(name).sensitive;
-  return `${user}${FILTERED}${left ? `${at ?? ''}${host}` : ''}`;
+  const dashed = name && DASH_BETWEEN.test(name);
+  const keyWord = name && isWholeKeyWord(normaliseKey(dashed ? name : lastWordOf(name)));
+  const leading = name && !dashed && !keyWord ? LEADING_KEY_WORD.exec(name)?.[0] : undefined;
+  if (!(keyWord || leading) || text[offset + match.length] === '"' || !classifyKey(name).sensitive) return `${user}${FILTERED}`;
+  return `${user}${FILTERED}${at ?? ''}${leading ? `${leading}${FILTERED}` : host}`;
 }
 // An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D or %5B%27name%27%5D,
 // as in a URL, or what scrubbing put in place of a Stripe ID or key; but not what scrubbing put in
@@ -646,6 +656,10 @@ const LONG_KEY_WORD = new RegExp([...Object.keys(SENSITIVE_WORDS).filter((word) 
 // A key's word whole: a sensitive word, a key sensitive only whole, a long spelling, or one that ends
 // with code or key, with a number after it or not
 const WHOLE_KEY_WORD = new RegExp(`^(?:${[...Object.keys(SENSITIVE_WORDS), ...Object.keys(WHOLE_KEYS), ...LONG_SPELLINGS].join('|')}|\\w*(?:code|key))\\d*$`);
+// The longest key's word a name starts with: a sensitive word, a key sensitive only whole or a long
+// spelling ("password" of "passwordJane")
+const LEADING_KEY_WORD = new RegExp(`^(?:${[...Object.keys(SENSITIVE_WORDS), ...Object.keys(WHOLE_KEYS), ...LONG_SPELLINGS]
+  .sort((a, b) => b.length - a.length).join('|')})`, 'i');
 /** Whether a word is a record ID's, no key's: a cuid that holds no long word of a key. */
 const isRecordId = (word) => CUID.test(word) && !LONG_KEY_WORD.test(word);
 // Where a cuid's time ends: its c and 8 characters

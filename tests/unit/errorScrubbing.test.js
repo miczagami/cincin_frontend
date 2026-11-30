@@ -1291,7 +1291,6 @@ for (const [text, expected] of [
   ['http://u:p@password1=hunter2', 'http://u:[Filtered]@password[Filtered]'],
   ['http://u:p@secret_key is hunter2', 'http://u:[Filtered]@secret_key is [Filtered]'],
   ['http://u:p@pin--:1234', 'http://u:[Filtered]@pin--:[Filtered]'],
-  ['GET postgres://u:p4ss@passwordJane Citizen', 'GET postgres://u:[Filtered]@passwordJane [Filtered]'],
   ['http://u:p@api-key abcdef1234', 'http://u:[Filtered]@api-key [Filtered]'],
   ['http://u:p@first-name: Jane Citizen', 'http://u:[Filtered]@first-name: [Filtered]'],
   ['http://u:p@pass-code 482913', 'http://u:[Filtered]@pass-code [Filtered]'],
@@ -1300,6 +1299,15 @@ for (const [text, expected] of [
   ['postgres://u:s3cret@token-service/app', 'postgres://u:[Filtered]/app'],
   ['postgres://u:s3cret@password.example.com/app', 'postgres://u:[Filtered]/app'],
   ['postgres://u:p4ss@passwordZq9valueQ', 'postgres://u:[Filtered]'],
+  // A host that only starts with a key's word has a value glued on to it, which goes: its key's word
+  // is left for the key rules
+  ['GET postgres://u:p4ss@passwordhunter2', 'GET postgres://u:[Filtered]@password[Filtered]'],
+  ['GET postgres://u:p4ss@passwordJane Citizen', 'GET postgres://u:[Filtered]@password[Filtered] [Filtered]'],
+  ['GET postgres://u:p4ss@secret_keyJane Citizen', 'GET postgres://u:[Filtered]@secret[Filtered] [Filtered]'],
+  ['GET postgres://u:p4ss@sessionId abc123def failed', 'GET postgres://u:[Filtered]@session[Filtered] [Filtered]'],
+  // but one whose last word is a key's word whole is a key ("accessToken")
+  ['GET postgres://u:p4ss@accessToken abc123def', 'GET postgres://u:[Filtered]@accessToken [Filtered]'],
+  ['GET postgres://u:p4ss@guestNames Jane Citizen', 'GET postgres://u:[Filtered]@guestNames [Filtered]'],
   ['https://u:p@password":"Zq9valueQ', 'https://u:[Filtered]":"[Filtered]'],
   // and before any other quote, its value filtered as a key's
   ['https://u:p@password\\":\\"Zq9valueQ', 'https://u:[Filtered]@password\\":\\"[Filtered]'],

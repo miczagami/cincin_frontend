@@ -527,18 +527,18 @@ function runAround(text, at) {
   return [start, end];
 }
 /**
- * Whether the character of `text` at `at` is in a run of hex digits shaped as an ID's. (A number
- * that runs on into a UUID is read in one already, and a cuid starts with letters.)
+ * Whether the character of `text` at `at` is in a UUID or a run of hex digits shaped as an ID's (a
+ * cuid starts with letters, so no number runs on into one).
  */
-const inHexRun = (text, at) => HEX_ID.test(text.slice(...runAround(text, at)));
+const inIdRun = (text, at) => inUuid(text, at, 1) || HEX_ID.test(text.slice(...runAround(text, at)));
 // Further back than a phone number reaches, or the digits of a card number glued on in a run
 const NUMBER_REACH = 24;
 /**
  * Whether a phone or a card number runs into the run of `text` from `start` to `end`, or out of it:
  * the digits at that end are one of its groups ("0412345678abc202-555-0123", "0412345678abc4242 4242
  * 4242 4242"), so the run is no ID. A number is read from each place up to NUMBER_REACH before each
- * end. One whose far end is in another run of hex digits shaped as an ID's is no number, but two IDs side by side
- * ("...f0286561 73944a...").
+ * end. One whose far end is in a UUID or in another run of hex digits shaped as an ID's is no
+ * number, but two IDs side by side ("...f0286561 73944a...").
  */
 function numberAcross(text, start, end) {
   const crossing = (from, to, edge, farEnd) => {
@@ -546,7 +546,7 @@ function numberAcross(text, start, end) {
       for (const [pattern, isNumber] of NUMBERS_AT) {
         pattern.lastIndex = at;
         const number = pattern.exec(text);
-        if (number && pattern.lastIndex > edge && isNumber(number[0]) && !inHexRun(text, farEnd(at, pattern.lastIndex))) return true;
+        if (number && pattern.lastIndex > edge && isNumber(number[0]) && !inIdRun(text, farEnd(at, pattern.lastIndex))) return true;
       }
     }
     return false;
@@ -555,13 +555,13 @@ function numberAcross(text, start, end) {
     || crossing(Math.max(start, end - NUMBER_REACH), end, end, (_, numberEnd) => numberEnd - 1);
 }
 /**
- * A replacer: `marker` (or what it makes of the match) for a match that is no part of an ID. An
- * IBAN is told from a run of hex digits by its check digits (ibanFiltered), so `idRuns` is false for
- * one, and only a UUID keeps it.
+ * A replacer: `marker` (or what it makes of the match) for a match whose `part` (all of it, unless
+ * said) is no part of an ID. An IBAN is told from a run of hex digits by its check digits
+ * (ibanFiltered), so `idRuns` is false for one, and only a UUID keeps it.
  */
-const outsideIds = (marker, { idRuns = true } = {}) => (match, ...rest) => {
+const outsideIds = (marker, { idRuns = true, part = /^[^]*/ } = {}) => (match, ...rest) => {
   const [at, text] = rest.slice(-2);
-  if (inId(text, at, match.length, idRuns)) return match;
+  if (inId(text, at, part.exec(match)[0].length, idRuns)) return match;
   return typeof marker === 'function' ? marker(match) : marker;
 };
 // Or what can be between an IBAN's: one of those or a dot
@@ -621,6 +621,10 @@ const GLUED_NUMBER = new RegExp(
   String.raw`(?:(?<=(?:${NUMBER_WORDS.join('|')})(?:no|num|number|nr)?[-_#]?)\+?\d(?:[ -]?\d){3}|(?<=(?<![A-Za-z-])acc(?:no|num|number|nr)?[-_#]?)\d{4}|(?<=cv[cv][-_#]?)\d{3})[^\r\n]*`,
   'gi',
 );
+
+// The digit a glued number or secret starts with, which can be no ID's when the rest of its line is
+// ("otp482913 3af51700-0412-...": the code goes, and the UUID with the rest of its line)
+const GLUED_DIGITS = /^\+?\d/;
 
 function passesLuhn(digits) {
   let sum = 0;
@@ -742,8 +746,8 @@ export function scrubWholeText(text) {
   // A key or a token after a time ("...10:00:00ZBearer abc", "...00Zsk_live_..."), now apart from it
   const withNumbersFiltered = scrubCards(scrubBearerTokens(scrubServiceTokens(withDates)))
     .replace(BANK_ACCOUNT, FILTERED)
-    .replace(GLUED_NUMBER, outsideIds(FILTERED))
-    .replace(GLUED_SECRET, outsideIds(FILTERED))
+    .replace(GLUED_NUMBER, outsideIds(FILTERED, { part: GLUED_DIGITS }))
+    .replace(GLUED_SECRET, outsideIds(FILTERED, { part: GLUED_DIGITS }))
     .replace(PHONE, outsideIds('[phone]'));
   // A card number a phone number was glued to, and an IBAN a card number was, now apart from it
   const withShapesFiltered = scrubIbans(scrubCards(withNumbersFiltered))

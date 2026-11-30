@@ -1699,6 +1699,12 @@ for (const [text, expected] of [
   ['[Filtered]-password=hunter2', '[Filtered]-password=[Filtered]'],
   ['password.[Filtered]=hunter2', 'password.[Filtered]=[Filtered]'],
   ['password_[Filtered] is hunter2', 'password_[Filtered] is [Filtered]'],
+  // A code or a secret glued on to its word, and the rest of its line, though a UUID is on it
+  ['otp482913 3af51700-0412-4123-8123-ab12cd34ef56', 'otp[Filtered]'],
+  ['Login: cvc123 (request 3af51700-0412-4123-8123-ab12cd34ef56)', 'Login: cvc[Filtered]'],
+  ['Acc#12345678 3af51700-0412-4123-8123-ab12cd34ef56', 'Acc#[Filtered]'],
+  ['token1abc234 for 3af51700-0412-4123-8123-ab12cd34ef56', 'token[Filtered]'],
+  ['pin912345678-1234-4123-8123-ab12cd34ef56', 'pin[Filtered]'],
   // A date after a token, apart from it or glued on to it, goes whole
   ['Bearer abc123 12/04/1990', 'Bearer [Filtered] [date]'],
   ['pm_abc12345 12 April 1990', '[stripe id] [date]'],

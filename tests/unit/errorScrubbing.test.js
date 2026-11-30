@@ -708,6 +708,10 @@ for (const [text, expected] of [
   ...['jwt', 'sid', 'session', 'auth', 'fcm', 'cookie', 'signature', 'otp'].map((word) => [`Invalid ${word} abc123def456`, `Invalid ${word} [Filtered]`]),
   ...['holder', 'owner', 'recipient', 'contact', 'author'].map((word) => [`Invalid ${word} Jane Citizen`, `Invalid ${word} [Filtered]`]),
   ['Account holder Jane Citizen', 'Account holder [Filtered]'],
+  // After the key, who it is for and a separator word
+  ['Reset failed: password for jane@example.com is hunter2', 'Reset failed: password for [email] is [Filtered]'],
+  ['Reset failed: token for jane@example.com is abcdef123456', 'Reset failed: token for [email] is [Filtered]'],
+  ['Display name for jane@example.com changed to Jane Citizen', 'Display name for [email] changed to [Filtered]'],
   // After a name's word, a word that starts with a capital, as the backend reads it
   ['Name Jane', 'Name [Filtered]'],
   ['--name Jane', '--name [Filtered]'],
@@ -812,6 +816,12 @@ for (const [text, expected] of [
   ['SMS callbackmobile61412345678', 'SMS callbackmobile[Filtered]'],
   ['Pay cardnumber4242424242424242 declined', 'Pay cardnumber[card] declined'],
   ['Game cx0412345678abcdefghi', 'Game cx[phone]abcdefghi'],
+  // nor a word of 25 that starts so, when no digit comes before the number in it
+  ['SMS to contactnumber447911123456 failed', 'SMS to contactnumber[phone] failed'],
+  ['SMS contactmobile447911123456 unreachable', 'SMS contactmobile[Filtered]'],
+  ['SMS clientmobile0061412345678', 'SMS clientmobile[Filtered]'],
+  ['SMS companyphone0061412345678 bounced', 'SMS companyphone[Filtered]'],
+  ['Pay clientcard378282246310005 declined', 'Pay clientcard[card] declined'],
   // A card number or a number glued on to its word, glued on to letters too, as no ID is
   ['Pay 4242424242424242exp4242424242424242', 'Pay [card]exp[card]'],
   ['SMS 0412345678x5555555555554444', 'SMS [phone]x[card]'],

@@ -417,11 +417,15 @@ const DATE = new RegExp([
 // Record IDs, which no shape is read inside: a UUID, a run of 16 or more lower-case hex digits, a
 // letter among them (Sentry's event, trace and span IDs), or a cuid (Prisma's), whole: "c", then
 // its time in base 36, which starts with l to p until about 2034, and the rest, 25 lower-case
-// letters and digits in all. A shape glued on to any other run of letters is read ("x0412345678",
-// "0412345678abc", "contactphone0412345678").
+// letters and digits in all, with the shape in its time or after a digit. A shape glued on to any other run of
+// letters is read ("x0412345678", "0412345678abc", "contactphone0412345678",
+// "contactnumber447911123456").
 const UUID = /[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}/g;
 const UUID_LENGTH = 36;
-const ID_RUN = /^(?:(?=\d*[a-f])[0-9a-f]{16,}|c[l-p][a-z0-9]{23})$/;
+const HEX_ID = /^(?=\d*[a-f])[0-9a-f]{16,}$/;
+const CUID = /^c[l-p][a-z0-9]{23}$/;
+// Where a cuid's time ends: its c and 8 characters
+const CUID_TIME_END = 9;
 // Further than the run of an ID reaches, so each shape reads a few characters around it
 const ID_REACH = 64;
 const LETTER_OR_DIGIT = /[A-Za-z0-9]/;
@@ -439,7 +443,11 @@ function inId(text, at, length, runs) {
   while (start > Math.max(0, at - ID_REACH) && LETTER_OR_DIGIT.test(text[start - 1])) start -= 1;
   let end = at;
   while (end < Math.min(text.length, at + ID_REACH) && LETTER_OR_DIGIT.test(text[end])) end += 1;
-  return ID_RUN.test(text.slice(start, end));
+  const run = text.slice(start, end);
+  // In a cuid, a shape starts in its time, or after a digit; in a word of letters, after more letters
+  // than a cuid's c and time ("contactnumber447911123456")
+  const before = text.slice(start, at);
+  return HEX_ID.test(run) || (CUID.test(run) && (before.length <= CUID_TIME_END || /\d/.test(before)));
 }
 /**
  * A replacer: `marker` (or what it makes of the match) for a match that is no part of an ID. An

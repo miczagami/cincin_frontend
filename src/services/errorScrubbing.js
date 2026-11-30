@@ -418,10 +418,11 @@ const outsideIds = (marker, { runs = true } = {}) => (match, ...rest) => {
 // What can be written between the groups of a card or phone number: a space, a no-break space or a
 // dash of any kind
 const GROUP = String.raw`[ \u00a0\u2009\u202f\u2010-\u2013-]`;
-// 13 to 19 digits, in groups or not (of spaces, dashes or dots), that are no part of a longer
-// number, glued on to letters or not, but for an ID's; replaced only when it is in a card number's
-// groups and the Luhn check says it's a card number
-const CARD = new RegExp(String.raw`(?<!\d)\d(?:(?:${GROUP}|\.)?\d){12,18}(?!\d)`, 'g');
+// 13 to 19 digits that start with 2 to 6, as cards' do (a time in milliseconds starts with 1), in
+// groups or not (of one or two spaces or dashes, dots, underscores or slashes), that are no part of
+// a longer number, glued on to letters or not, but for an ID's; replaced only when it is in a card
+// number's groups and the Luhn check says it's a card number
+const CARD = new RegExp(String.raw`(?<!\d)[2-6](?:(?:${GROUP}{1,2}|[._/])?\d){12,18}(?!\d)`, 'g');
 // Two letters, two digits and 11 to 31 letters or digits, in groups of four or not, of spaces or
 // dashes, in any case. It takes the rest of its run of letters and digits, so IBANs glued together
 // go as one. It is replaced only when it starts with an IBAN of a country that has them, of that
@@ -519,7 +520,7 @@ const ibanFiltered = (match) => {
 const BANK_ACCOUNT = /(?<![\d-])\d{3}[- ]\d{3} \d{5,10}(?![\d-])/g;
 // A card number's groups: of four but for the last, an Amex's 4, 6 and 5, a Diners card's 4, 6 and 4,
 // or of eight
-const CARD_GROUPS = /^\d+$|^(?:\d{4}\D)+\d{1,4}$|^\d{4}\D\d{6}\D\d{4,5}$|^\d{8}\D\d{8}$/;
+const CARD_GROUPS = /^\d+$|^(?:\d{4}\D{1,2})+\d{1,4}$|^\d{4}\D{1,2}\d{6}\D{1,2}\d{4,5}$|^\d{8}\D{1,2}\d{8}$/;
 const cardFiltered = (match) => (CARD_GROUPS.test(match) && passesLuhn(match.replace(/\D/g, '')) ? '[card]' : match);
 
 /**
@@ -619,16 +620,23 @@ function scrubUrl(url) {
   return typeof url === 'string' ? scrubText(url.replace(/[?#][\s\S]*$/, '')) : url;
 }
 
+// A number in a phone number's shape: one with its country code, as no size or time is written
+const PHONE_NUMBER = /^(?:(?:61|64|44)\d{8,11}|1[2-9]\d{2}[2-9]\d{6})$/;
+/** A number shaped like a card number ('[card]') or a phone number ('[phone]'), or the number. */
+function scrubNumber(number) {
+  const digits = String(number);
+  if (!Number.isSafeInteger(number)) return number;
+  if (/^[2-6]\d{12,18}$/.test(digits) && passesLuhn(digits)) return '[card]';
+  return PHONE_NUMBER.test(digits) ? '[phone]' : number;
+}
+
 /**
  * `value` with sensitive keys filtered and every string scrubbed, at any depth: keys too (one can be
- * an email), and numbers shaped like a card or a phone number, as they would be in text.
+ * an email), and numbers shaped like a card or a phone number (scrubNumber).
  */
 function scrubValue(value, depth = 0) {
   if (typeof value === 'string') return scrubText(value);
-  if (typeof value === 'number') {
-    const scrubbed = scrubText(String(value));
-    return scrubbed === String(value) ? value : scrubbed;
-  }
+  if (typeof value === 'number') return scrubNumber(value);
   if (value === null || typeof value !== 'object' || depth > 10) return value;
   return filteredIfUnread(() => scrubObject(value, depth));
 }

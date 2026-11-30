@@ -841,6 +841,10 @@ for (const [text, expected] of [
   // An Australian bank account: a BSB and its account number
   ['Payout to 062-000 12345678 failed', 'Payout to [Filtered] failed'],
   ['Payout to 062 000 1234567 failed', 'Payout to [Filtered] failed'],
+  // Card numbers in groups of two spaces, underscores or slashes
+  ['Paid with 4242  4242  4242  4242 today', 'Paid with [card] today'],
+  ['Paid with 4242_4242_4242_4242 today', 'Paid with [card] today'],
+  ['Paid with 4242/4242/4242/4242 today', 'Paid with [card] today'],
   // Card numbers in groups of a Diners card's 4, 6 and 4, or of eight
   ['Charge failed for 3056 930902 5904', 'Charge failed for [card]'],
   ['Charge failed for 42424242 42424242', 'Charge failed for [card]'],
@@ -1119,6 +1123,15 @@ test('a number shaped like a card or a phone number is filtered under any key, a
     scrubEvent({ extra: { value: 4242424242424242, to: 61412345678, score: 42, at: 1732870000001 }, breadcrumbs: [{ data: { n: 4242424242424242 } }] }),
     { extra: { value: '[card]', to: '[phone]', score: 42, at: 1732870000001 }, breadcrumbs: [{ message: undefined, data: { n: '[card]' } }] },
   );
+});
+
+test('a time in milliseconds and a size are kept as numbers, under any key and in text', () => {
+  const times = Array.from({ length: 200 }, (_, i) => 1732870000000 + i * 7919);
+  const sizes = [2025550123, 4123456789, 9876543210];
+  const event = scrubEvent({ extra: { times, sizes }, breadcrumbs: [{ data: { request_body_size: 2025550123 } }], message: times.join(' ') });
+  assert.deepEqual(event.extra, { times, sizes });
+  assert.equal(event.breadcrumbs[0].data.request_body_size, 2025550123);
+  assert.equal(event.message, times.join(' '));
 });
 
 test('an object key of words apart is read as the words joined', () => {

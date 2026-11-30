@@ -1053,6 +1053,27 @@ test('a part of an event that cannot be read is filtered, and the rest of the ev
   assert.deepEqual(event.extra, '[Filtered]');
 });
 
+test('a string that scrubbing fails on is filtered whole, and the rest of the event is sent', () => {
+  // A text that makes scrubbing throw, as a bug in a pattern could, stood in for by replace failing
+  // on it
+  const replace = String.prototype.replace;
+  String.prototype.replace = function (...args) {
+    if (String(this).includes('unreadable')) throw new RangeError('Maximum call stack size exceeded');
+    return replace.apply(this, args);
+  };
+  try {
+    let event;
+    assert.doesNotThrow(() => {
+      event = scrubEvent({ message: 'unreadable for jane@x.com', breadcrumbs: [{ message: 'Join failed for jane@x.com' }], extra: { score: 42 } });
+    });
+    assert.equal(event.message, '[Filtered]');
+    assert.equal(event.breadcrumbs[0].message, 'Join failed for [email]');
+    assert.deepEqual(event.extra, { score: 42 });
+  } finally {
+    String.prototype.replace = replace;
+  }
+});
+
 test('an object key that is an email or a phone number is filtered as it would be in text', () => {
   assert.deepEqual(
     scrubEvent({ extra: { invites: { 'jane@example.com': 'pending', '0412 345 678': 'sent', 'g-42': 'open' } } }).extra,

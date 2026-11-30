@@ -249,22 +249,25 @@ const LINK_USER = String.raw`(${SCHEME}[^\s:@/]*:)(?!\[Filtered\](?!@))`;
 // text
 const PASSWORD_TO_AN_AT = String.raw`(?:${TOKEN_MARKER}|${PASSWORD_CHARACTER}){0,${LINK_PASSWORD_REACH}}`;
 const PASSWORD_ACROSS = String.raw`\S{1,${LINK_FALLBACK_REACH}}`;
-const LINK_PASSWORD_FIRST = new RegExp(String.raw`${LINK_USER}(${PASSWORD_TO_AN_AT})@`, 'g');
+const LINK_PASSWORD_FIRST = new RegExp(String.raw`${LINK_USER}(?:(${PASSWORD_TO_AN_AT})@|${PASSWORD_ACROSS}@)`, 'g');
 // The keys of a query in a password read so ("localhost:3000/x?password=ab@")
 const QUERY_KEY = /[?&;#]([^\s=?&;#]+)=/g;
 /**
  * `text` with each link's password filtered up to its @, which is left for its host to be read after
  * the shapes (LINK_PASSWORD); or, when what was read holds a sensitive key of a query, whose value can
- * run on past the @ ("localhost:3000/x?password=ab@cd hunter2"), with the rest of its line.
+ * run on past the @ ("localhost:3000/x?password=ab@cd hunter2"), with the rest of its line; or, for a
+ * password that runs on past where its run ends (as LINK_PASSWORD reads one), with the rest of the
+ * text, so no token, shape or glued rule takes only a part of it.
  */
 function scrubLinkPasswords(text) {
   let out = '';
   let copied = 0;
   LINK_PASSWORD_FIRST.lastIndex = 0;
   for (let match = LINK_PASSWORD_FIRST.exec(text); match; match = LINK_PASSWORD_FIRST.exec(text)) {
+    out += text.slice(copied, match.index) + match[1] + FILTERED;
+    if (match[2] === undefined) return out; // one past where its run ends, with the rest of the text
     const keyInIt = [...match[2].matchAll(QUERY_KEY)].some((key) => classifyKey(key[1]).sensitive);
     const end = keyInIt ? lineEnd(text, LINK_PASSWORD_FIRST.lastIndex) : LINK_PASSWORD_FIRST.lastIndex - 1;
-    out += text.slice(copied, match.index) + match[1] + FILTERED;
     copied = end;
     LINK_PASSWORD_FIRST.lastIndex = Math.max(end, LINK_PASSWORD_FIRST.lastIndex);
   }

@@ -1190,6 +1190,17 @@ for (const [text, expected] of [
   ['{"url":"http://localhost:3000","to":"@jc","password":\n"hunter2"}', '{"url":"http://localhost:[Filtered]'],
   ['postgres://u:hunter2","x@db.example.com/app', 'postgres://u:[Filtered]'],
   ['postgres://u:ab://cd,"x@db.example.com/app', 'postgres://u:[Filtered]'],
+  // with no part of it left to a token, shape or glued rule, which would take only that part
+  ['postgres://u:eyJabc.def!s3cret",XYZ@db/app', 'postgres://u:[Filtered]'],
+  ['postgres://u:eyJabc.def!hun",ter2@db', 'postgres://u:[Filtered]'],
+  ['postgres://u:hunter2token9x",x@db/app', 'postgres://u:[Filtered]'],
+  ['GET postgres://u:hunter2token9x",ab@db/app failed', 'GET postgres://u:[Filtered]'],
+  ['postgres://u:Xk9secret7Qz",ab@db/app', 'postgres://u:[Filtered]'],
+  ['postgres://u:sk_live_abc123",x@db/x', 'postgres://u:[Filtered]'],
+  ['postgres://u:ghp_abcdefghijklmnopqrstuvwxyz0123.s3cretXYZ://x@db/app', 'postgres://u:[Filtered]'],
+  ['postgres://u:xoxb-123-abc.s3cret",XYZ@db/app', 'postgres://u:[Filtered]'],
+  ['postgres://app:Pass1234word",x@db/app', 'postgres://app:[Filtered]'],
+  ['postgres://u:hunter2#cvc123",x@db', 'postgres://u:[Filtered]'],
   // up to 256 characters, but no further, as no password is so long
   [`postgres://u:a",${'x'.repeat(253)}@db`, 'postgres://u:[Filtered]'],
   [`postgres://u:a",${'x'.repeat(254)}@db`, `postgres://u:a",${'x'.repeat(254)}@db`],

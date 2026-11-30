@@ -1133,12 +1133,12 @@ for (const [text, expected] of [
   ['GET http://u:pw@db>x', 'GET http://u:[Filtered]>[Filtered]'],
   // and at a : that no port's digits follow, an = or either written as in a URL, or a fullwidth colon,
   // so a key's word read as the host keeps its sign, and its value is filtered as a key's
-  ['GET https://u:p@password: hunter2 failed', 'GET https://u:[Filtered]: [Filtered]'],
-  ['http://u:p@name=Jane Citizen', 'http://u:[Filtered]=[Filtered]'],
-  ['http://u:p@pin: 1234', 'http://u:[Filtered]: [Filtered]'],
-  ['http://u:p@pin%3A1234', 'http://u:[Filtered]%3A[Filtered]'],
-  ['http://u:p@name%3DJane Citizen', 'http://u:[Filtered]%3D[Filtered]'],
-  ['http://u:p@name\uff1aJane Citizen', 'http://u:[Filtered]\uff1a[Filtered]'],
+  ['GET https://u:p@db: hunter2 failed', 'GET https://u:[Filtered]: [Filtered]'],
+  ['http://u:p@db=Jane Citizen', 'http://u:[Filtered]=[Filtered]'],
+  ['http://u:p@db: 1234', 'http://u:[Filtered]: [Filtered]'],
+  ['http://u:p@db%3A1234', 'http://u:[Filtered]%3A[Filtered]'],
+  ['http://u:p@db%3DJane Citizen', 'http://u:[Filtered]%3D[Filtered]'],
+  ['http://u:p@db\uff1aJane Citizen', 'http://u:[Filtered]\uff1a[Filtered]'],
   ['GET postgres://u:p4ss@db:Jane Citizen', 'GET postgres://u:[Filtered]:[Filtered]'],
   ['GET postgres://u:p4ss@db::5432/x', 'GET postgres://u:[Filtered]:[Filtered]'],
   // or after a scheme glued on to it, which the scheme takes
@@ -1229,6 +1229,36 @@ for (const [text, expected] of [
 ]) {
   test(`${JSON.stringify(text)} is scrubbed of the shapes in it`, () => {
     assert.equal(scrubbed(text), expected);
+  });
+}
+
+// A link's host that is a sensitive key's word, written as a key is, numbered or not, is no host: it
+// is left with its @ for the key rules, which filter its value. A host with a ".", or a "-" before
+// more of it, or a digit and letters, as a host's name has, is a host, and goes with the password,
+// as does one before a double quote
+for (const [text, expected] of [
+  ['GET https://u:p@password: hunter2 failed', 'GET https://u:[Filtered]@password: [Filtered]'],
+  ['http://u:p@name=Jane Citizen', 'http://u:[Filtered]@name=[Filtered]'],
+  ['http://u:p@pin: 1234', 'http://u:[Filtered]@pin: [Filtered]'],
+  ['http://u:p@name Jane Citizen', 'http://u:[Filtered]@name [Filtered]'],
+  ['http://u:p@pin 1234', 'http://u:[Filtered]@pin [Filtered]'],
+  ['GET https://u:p@token abc123def456 failed', 'GET https://u:[Filtered]@token [Filtered]'],
+  ['http://u:p@password hunter2', 'http://u:[Filtered]@password [Filtered]'],
+  ['http://u:p@ss@name Jane Citizen', 'http://u:[Filtered]@name [Filtered]'],
+  ['http://u:p@password1=hunter2', 'http://u:[Filtered]@password[Filtered]'],
+  ['http://u:p@secret_key is hunter2', 'http://u:[Filtered]@secret_key is [Filtered]'],
+  ['http://u:p@pin--:1234', 'http://u:[Filtered]@pin--:[Filtered]'],
+  ['GET postgres://u:p4ss@passwordJane Citizen', 'GET postgres://u:[Filtered]@passwordJane [Filtered]'],
+  ['postgres://u:s3cret@auth-db:5432/app', 'postgres://u:[Filtered]/app'],
+  ['postgres://u:s3cret@token-service/app', 'postgres://u:[Filtered]/app'],
+  ['postgres://u:s3cret@password.example.com/app', 'postgres://u:[Filtered]/app'],
+  ['postgres://u:p4ss@passwordZq9valueQ', 'postgres://u:[Filtered]'],
+  ['https://u:p@password":"Zq9valueQ', 'https://u:[Filtered]":"[Filtered]'],
+  ['postgres://u:s3cret@db Jane Citizen', 'postgres://u:[Filtered] Jane Citizen'],
+]) {
+  test(`${JSON.stringify(text)} is scrubbed with a key's word after a link's @ read as a key, and the same again`, () => {
+    assert.equal(scrubbed(text), expected);
+    assert.equal(scrubbed(expected), expected);
   });
 }
 

@@ -219,15 +219,15 @@ const ANY_MARKER = String.raw`\[(?:${MARKER_NAMES.join('|')})\]`;
 // that quote or that link runs on past them to its last @ before a space, at most
 // LINK_FALLBACK_REACH on ('u:hun",ter2@db', 'u:ab://cd@db'), and the rest of its line goes with it, as
 // what it crossed can be a later field or link with a key's value in it ('{"url":"http://h:3000",
-// "password":"p@ss word2"}'). A link's user can't be told from a host,
-// nor a host from an address's domain, so the host after that @ goes with it, its port too, the
-// accepted over-filter, up to a / ? # , ; & | \ < > or bracket, a quote (written as in HTML or a
-// JavaScript string, it starts with one of those), a space, another link's scheme, or a sign a key's
-// value can follow (a : that no port's digits do, an =, either written as in a URL, or a fullwidth
-// colon: "u:p@password: hunter2"). What follows
-// it, a path, a query or another link, is left to the shape and key rules. A scheme, of up to 32
-// characters, can be glued on to a word or a number ("12/04/1990https://", "DatabaseUrlpostgresql://").
-// A password filtered is not read again, but for its @ and its host after it, when they are left.
+// "password":"p@ss word2"}'). A link's user can't be told from a host, nor a host from an address's
+// domain, so the host after that @ goes with it, its port too, the accepted over-filter, up to a / ?
+// # , ; & | \ < > or bracket, a quote (written as in HTML or a JavaScript string, it starts with one
+// of those), a space, another link's scheme, or a sign a key's value can follow (a : that no port's
+// digits do, an =, either written as in a URL, or a fullwidth colon: "u:p@db: hunter2"). What follows
+// it, a path, a query or another link, is left to the shape and key rules, as is a host that is a
+// key's word (linkFiltered). A scheme, of up to 32 characters, can be glued on to a word or a number
+// ("12/04/1990https://", "DatabaseUrlpostgresql://"). A password filtered is not read again, but for
+// its @ and its host after it, when they are left.
 const LINK_PASSWORD_REACH = 1024;
 const LINK_FALLBACK_REACH = 256;
 const SCHEME = String.raw`[A-Za-z][\w+.-]{0,31}:\/\/`;
@@ -263,7 +263,22 @@ function scrubLinkPasswords(text) {
   }
   return out + text.slice(copied);
 }
-const LINK_PASSWORD = new RegExp(String.raw`${LINK_USER}(?:${PASSWORD_TO_AN_AT}(?:@|\[email\])${HOST_CHARACTER}*|${PASSWORD_ACROSS}@[^\r\n]*)`, 'g');
+const LINK_PASSWORD = new RegExp(String.raw`${LINK_USER}(?:${PASSWORD_TO_AN_AT}(?:(@)|\[email\])(${HOST_CHARACTER}*)|${PASSWORD_ACROSS}@[^\r\n]*)`, 'g');
+// A host that is a sensitive key's word, as a key is written, numbered or not ("u:p@name Jane",
+// "u:p@password1=hunter2", "u:p@secret_key is"), with its port, is no host, but not one with a "." in
+// it, a "-" before more of it, or a digit and letters, as a host's name has ("auth-db", "token-service",
+// "passwordZq9valueQ")
+const KEY_WORD_HOST = /^([A-Za-z_]+\d*-*)(?::\d+)?$/;
+/**
+ * A link's user and its password filtered (LINK_PASSWORD), and its host with them, but for a host that
+ * is a key's word (KEY_WORD_HOST) not before a double quote, which no key rule reads after it: that one
+ * is left with its @ for the key rules, which filter its value.
+ */
+function linkFiltered(match, user, at, host, offset, text) {
+  const keyWord = at && KEY_WORD_HOST.exec(host);
+  const left = keyWord && text[offset + match.length] !== '"' && classifyKey(keyWord[1]).sensitive;
+  return `${user}${FILTERED}${left ? `@${host}` : ''}`;
+}
 // An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D or %5B%27name%27%5D,
 // as in a URL, or what scrubbing put in place of a Stripe ID or key; but not what scrubbing put in
 // place of a key's value, which ends its line, so a word it is glued on to is read again as it was the
@@ -959,7 +974,7 @@ export function scrubWholeText(text) {
   const withShapesFiltered = scrubIbans(scrubCards(withNumbersFiltered))
     .replace(NAMED_CODE, FILTERED)
     .replace(SIGNED_IN, `$1${FILTERED}`)
-    .replace(LINK_PASSWORD, `$1${FILTERED}`);
+    .replace(LINK_PASSWORD, linkFiltered);
   return scrubBareValues(scrubKeyValues(withShapesFiltered));
 }
 

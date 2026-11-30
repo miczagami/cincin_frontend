@@ -2080,6 +2080,16 @@ test('scrubbing takes time in proportion to the text: four times as much text th
       // Tokens with the groups of a number after them
       'a token before many groups of digits': `Bearer 1${long(' 1')}`,
       'many tokens each before a group of digits and a word': long('sk-ant-1 1a '),
+      // What scrubbing puts in place of a token, and tokens, joined by dots, each a place a key could start
+      'many markers of a filtered value joined by dots': long('[Filtered].'),
+      'many markers of a filtered value, each before a dot and a word': long('[Filtered].x'),
+      'many markers of a cut joined by dots': long('[cut].'),
+      'many markers of a Stripe key joined by dots': long('[stripe key].'),
+      'many Stripe customer IDs joined by dots': long('cus_N1234567890.'),
+      'many Stripe payment method IDs joined by dots': long('pm_abc12345678.'),
+      'many Stripe secret keys joined by dots': long('sk_live_abcdef1234567890.'),
+      'many Anthropic keys joined by dots': long('sk-ant-abc123.'),
+      'many Slack tokens joined by dots': long('xoxb-1234-abcd.'),
     };
   };
   // Read whole, with no cut, as in an event a text is read up to the length it is cut to

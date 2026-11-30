@@ -380,24 +380,50 @@ const CARD = new RegExp(String.raw`(?<![\dA-Za-z])\d(?:(?:${GROUP}|\.)?\d){12,18
 // part is digits after up to four letters, so IDs of letters and digits (UUIDs, cuids, Sentry's) are
 // kept.
 const IBAN = /(?<![A-Za-z])(?:[A-Z]{2}\d{2}(?:[ -]?[A-Z0-9]{4}){2,7}(?:[ -]?[A-Z0-9]{1,3})?|[a-z]{2}\d{2}(?:[ -]?[a-z0-9]{4}){2,7}(?:[ -]?[a-z0-9]{1,3})?)[A-Za-z0-9]*/g;
+// Record IDs, which no shape is read inside: a UUID, a run of 16 or more hex digits (Sentry's
+// event, trace and span IDs) or a cuid, whole: "c" and 20 to 31 lower-case letters and digits. A
+// shape glued on to any other run of letters is read ("x0412345678", "0412345678abc").
+const UUID = /[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}/g;
+const UUID_LENGTH = 36;
+const ID_RUN = /^(?:[0-9a-f]{16,}|[0-9A-F]{16,}|c[a-z0-9]{20,31})$/;
+// Further than the run of an ID reaches, so each shape reads a few characters around it
+const ID_REACH = 64;
+const LETTER_OR_DIGIT = /[A-Za-z0-9]/;
+/** Whether the `length` characters of `text` at `at` are part of a record ID. */
+function inId(text, at, length) {
+  const from = Math.max(0, at - UUID_LENGTH);
+  for (const uuid of text.slice(from, at + length + UUID_LENGTH).matchAll(UUID)) {
+    if (from + uuid.index < at + length && at < from + uuid.index + uuid[0].length) return true;
+  }
+  let start = at;
+  while (start > Math.max(0, at - ID_REACH) && LETTER_OR_DIGIT.test(text[start - 1])) start -= 1;
+  let end = at;
+  while (end < Math.min(text.length, at + ID_REACH) && LETTER_OR_DIGIT.test(text[end])) end += 1;
+  return ID_RUN.test(text.slice(start, end));
+}
+/** A replacer: `marker` (or what it makes of the match) for a match that is no part of an ID. */
+const outsideIds = (marker) => (match, ...rest) => {
+  const [at, text] = rest.slice(-2);
+  if (inId(text, at, match.length)) return match;
+  return typeof marker === 'function' ? marker(match) : marker;
+};
+// What can be between a phone number's digits: one or two of a GROUP
+const PHONE_GAP = `${GROUP}{0,2}`;
 // A + and 8 to 12 more digits, or a 0 and 8 to 12 more, or an area code in brackets and 7 to 12
 // more, in groups (of spaces, one or two, or dashes) or not, that is no part of a longer number. A
 // country code can come before an area code in brackets (+1 (202) 555-0123, +61 (0) 412 345 678),
 // or be in brackets itself ((+61) 412 345 678). Or groups of dots (0412.345.678), or no + before
-// the country code of Australia, New Zealand, the UK or North America (61412345678). It can be
-// glued on to a word ("guest_0412 345 678"), or to a word of letters ("x0412345678"),
-// and one that starts with a + to a number before it, but can't go on into letters, or a dash and
-// a run with letters: an ID of letters and digits (a UUID) holds none.
-const G = `${GROUP}{0,2}`;
+// the country code of Australia, New Zealand, the UK or North America (61412345678). It can be glued
+// on to letters before or after it ("guest_0412 345 678", "Call 0412 345 678abc"), but for an ID's.
 const PHONE = new RegExp(String.raw`(?:${[
-  String.raw`(?<!\+)\+\d{1,3}${G}\(\d{1,4}\)(?:${G}\d){6,10}`,
-  String.raw`(?<!\+)\+(?:${G}\d){8,12}`,
-  String.raw`(?<![\d+])\(\+\d{1,3}\)(?:${G}\d){7,11}`,
-  String.raw`(?<![\d+])\(\d{1,4}\)(?:${G}\d){7,12}`,
-  String.raw`(?:(?<![\dA-Za-z+-])|(?<=(?<![\dA-Za-z-])[A-Za-z]{1,20}))0(?:${G}\d){8,12}`,
+  String.raw`(?<!\+)\+\d{1,3}${PHONE_GAP}\(\d{1,4}\)(?:${PHONE_GAP}\d){6,10}`,
+  String.raw`(?<!\+)\+(?:${PHONE_GAP}\d){8,12}`,
+  String.raw`(?<![\d+])\(\+\d{1,3}\)(?:${PHONE_GAP}\d){7,11}`,
+  String.raw`(?<![\d+])\(\d{1,4}\)(?:${PHONE_GAP}\d){7,12}`,
+  String.raw`(?<![\d+])0(?:${PHONE_GAP}\d){8,12}`,
   String.raw`(?<![\d+.])(?:\+\d{1,3}|0\d{1,4})(?:\.\d{2,4}){2,4}`,
-  String.raw`(?<![\dA-Za-z+.-])(?:(?:61|64|44)\d{8,11}|1[2-9]\d{2}[2-9]\d{6})`,
-].join('|')})(?![\dA-Za-z]|-[\dA-Za-z-]{0,40}[A-Za-z])`, 'g');
+  String.raw`(?<![\d+.])(?:(?:61|64|44)\d{8,11}|1[2-9]\d{2}[2-9]\d{6})`,
+].join('|')})(?!\d)`, 'g');
 // A number of four digits or more glued to a word a number can follow ("phone0412345678",
 // "pin1234", "account_12 3456", "code482913"), or of three to a card's security code word
 // ("cvc123"), or to "acc" that starts its word ("Acc#12345678"), and the rest of its line. Words that only end with one are read so too ("hotel2024").
@@ -477,7 +503,7 @@ export function scrubWholeText(text) {
     .replace(DATE, '[date]')
     .replace(CARD, cardFiltered)
     .replace(GLUED_NUMBER, FILTERED)
-    .replace(PHONE, '[phone]')
+    .replace(PHONE, outsideIds('[phone]'))
     // A card number a phone number was glued to, now apart from it
     .replace(CARD, cardFiltered)
     .replace(NAMED_CODE, FILTERED)

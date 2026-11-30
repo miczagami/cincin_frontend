@@ -755,6 +755,26 @@ for (const [text, expected] of [
   ['Call 0412  345  678 now', 'Call [phone] now'],
   ['Call 0412 345 678 now', 'Call [phone] now'],
   ['Call 0412–345–678 now', 'Call [phone] now'],
+  // Glued on to letters before or after it, or to a dash and a word, but for a record ID's: a UUID,
+  // a run of 16 or more hex digits or a cuid
+  ['Call 0412 345 678abc now', 'Call [phone]abc now'],
+  ['SMS +61412345678x', 'SMS [phone]x'],
+  ['Call 0412 345 678-abc now', 'Call [phone]-abc now'],
+  ['0412 345 678Bearer abc', '[phone]Bearer [Filtered]'],
+  ['Call me on 0412 345 678ok', 'Call me on [phone]ok'],
+  ['guest-0412 345 678 joined', 'guest-[phone] joined'],
+  ['Ring Jane-0412345678', 'Ring Jane-[phone]'],
+  ['call 0412-345-678-home', 'call [phone]-home'],
+  ['SMS to 0412-345678-x failed', 'SMS to [phone]-x failed'],
+  ['SMS to 0412345678x failed', 'SMS to [phone]x failed'],
+  ['Ref 0412345678abc', 'Ref [phone]abc'],
+  ['Ref dea0412345678f', 'Ref dea[phone]f'],
+  ['Login B0412345678', 'Login B[phone]'],
+  ['Login add0412345678', 'Login add[phone]'],
+  ['SMS 61412345678Jane61412345678', 'SMS [phone]Jane[phone]'],
+  ['Event 0123456789abcdef0412345678abcdef', 'Event 0123456789abcdef0412345678abcdef'],
+  ['Game cmxzml7471078134rbx7f2k9', 'Game cmxzml7471078134rbx7f2k9'],
+  ['GET /api/games/3af51700-0412-4123-8337-964824792307/opt-out', 'GET /api/games/3af51700-0412-4123-8337-964824792307/opt-out'],
   // Or a country code with no +: Australia's, New Zealand's, the UK's and North America's
   ['SMS to 61412345678 failed', 'SMS to [phone] failed'],
   ['SMS to 6421234567 failed', 'SMS to [phone] failed'],
@@ -941,6 +961,20 @@ function randomIds(count) {
 
 test("random IDs are kept, alone and in a link: Sentry's event, trace and span IDs, UUIDs and cuids", () => {
   const changed = randomIds(5000).flatMap((id) => [id, `GET /api/games/${id}/opt-out failed`]).filter((text) => scrubbed(text) !== text);
+  assert.deepEqual(changed.slice(0, 5).map((text) => [text, scrubbed(text)]), []);
+});
+
+test('cuids made over the coming months are kept, though their time part soon starts with letters', () => {
+  // A cuid: "c", the time in base 36, a counter, a fingerprint and random letters and digits
+  let seed = 7;
+  const next = () => { seed = (seed * 1103515245 + 12345) % 2 ** 31; return seed / 2 ** 31; };
+  const of = (length) => Array.from({ length }, () => '0123456789abcdefghijklmnopqrstuvwxyz'[Math.floor(next() * 36)]).join('');
+  const day = 24 * 60 * 60 * 1000;
+  const cuids = [];
+  for (let at = Date.UTC(2026, 10, 30); at < Date.UTC(2027, 5, 1); at += day / 8) {
+    cuids.push(`c${Math.floor(at + next() * day).toString(36)}${of(4)}${of(4)}${of(8)}`);
+  }
+  const changed = cuids.flatMap((id) => [id, `GET /api/games/${id}/opt-out failed`]).filter((text) => scrubbed(text) !== text);
   assert.deepEqual(changed.slice(0, 5).map((text) => [text, scrubbed(text)]), []);
 });
 
@@ -1604,6 +1638,9 @@ test('scrubbing takes time in proportion to the text: four times as much text th
       'many keys of empty quotes': long('name: ""\n'),
       // Shapes kept out of IDs
       'many phone numbers each before a dash': long('+61412345678-'),
+      'many phone numbers glued together by letters': long('0412345678x'),
+      'many phone numbers in a run of hex digits': long('ab0412345678'),
+      'many phone numbers in UUIDs': long('3af51700-0412-4123-8337-964824792307'),
       'a phone number before a dash and a long run of digits': `x 0412345678-${long('1')}`,
       'a run shaped like many IBANs of hex': long('be12'),
       'many days before what could be a month': long('7-Febc-'),

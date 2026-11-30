@@ -1835,6 +1835,9 @@ for (const [text, expected] of [
   ['Bearer abc123 12/04/199', 'Bearer [Filtered]'],
   ['Bearer abc123 12 05 2018 345', 'Bearer [Filtered]'],
   ['Bearer abc123 12 April', 'Bearer [Filtered] April'],
+  // A whole date with a month's name, a number after it or not, is a date, no group of the token
+  ['Bearer abc123 12 April 1990 0412 345 678', 'Bearer [Filtered] [date] [phone]'],
+  ['Bearer abc123 12th of April 1990 0412 345 678', 'Bearer [Filtered] [date] [phone]'],
   ['pm_abc12345 12th April', '[stripe id] April'],
   // A number apart from a token, glued on to no digit of it, is kept
   ['Sent with Bearer abc 3 times', 'Sent with Bearer [Filtered] 3 times'],

@@ -109,8 +109,9 @@ const MONTH_NUMBER = String.raw`(?:1[0-2]|0?[1-9])`;
 // no part of a longer number; 12 April 1990, 12th April 1990, 12th of April 1990, 12-Apr-1990,
 // 12.Apr.1990, 12/Apr/1990, 12 April, 1990, April 12, 1990, Apr-12-1990; and 12/04/90 or 12-04-90,
 // no part of a longer number or a version (v1.10.20)
+const DAY_MONTH_YEAR = String.raw`${DAY}(?: of)?[ ./-]${MONTH},?[ ./-]\d{4}`;
 const DATE_FORMS = [
-  String.raw`(?<!\d)(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|\d{4}[/.]\d{1,2}[/.]\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|${DAY}(?: of)?[ ./-]${MONTH},?[ ./-]\d{4}|${DAY_NUMBER} ${MONTH_NUMBER} (?:19|20)\d{2})(?!\d)`,
+  String.raw`(?<!\d)(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|\d{4}[/.]\d{1,2}[/.]\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|${DAY_MONTH_YEAR}|${DAY_NUMBER} ${MONTH_NUMBER} (?:19|20)\d{2})(?!\d)`,
   String.raw`${MONTH}[ -]${DAY},?[ -]\d{4}(?!\d)`,
   String.raw`(?<![\w./-])(?:${DAY_NUMBER}\/${DAY_NUMBER}\/|${DAY_NUMBER}-${DAY_NUMBER}-)\d{2}(?![\d/-])`,
 ];
@@ -119,10 +120,11 @@ const DATE_FORMS = [
 // on to the last: the token reads the number's first group, and these the rest, so no group of it
 // is left. A date apart from the token ("Bearer abc123 12/04/1990") is no group of it: it is a date,
 // when it is a whole one with no group after it ("Bearer abc123 12 April" leaves no day,
-// "sk-ant-abc_1.06.12.34" and "Bearer abc 12 05 2018 345" no group).
+// "sk-ant-abc_1.06.12.34" and "Bearer abc 12 05 2018 345" no group); one with a month's name is a
+// date whatever follows it ("Bearer abc123 12 April 1990 0412 345 678").
 const GROUP_GAP = String.raw`(?:${GROUP}{1,2}|[./])`;
 const WHOLE_DATE = String.raw`(?:${DATE_FORMS.map((form) => `(?:${form})`).join('|')})(?!${GROUP_GAP}\d)`;
-const GROUPS_AFTER = String.raw`(?:(?:(?<=\d)${GROUP_GAP}(?!${WHOLE_DATE})\d+)+[\w-]*)?`;
+const GROUPS_AFTER = String.raw`(?:(?:(?<=\d)${GROUP_GAP}(?!${WHOLE_DATE}|${DAY_MONTH_YEAR}(?!\d))\d+)+[\w-]*)?`;
 // An address joined on to the one before ("jane@x.com+bob@y.com") can't start a match of its own,
 // as the lookbehind reads the text as it was, so a match runs on to the end of the run, up to its
 // last ".tld". That tail can't fail, so it reads the run once.

@@ -1689,6 +1689,12 @@ for (const [text, expected] of [
   ['[Filtered]-password=hunter2', '[Filtered]-password=[Filtered]'],
   ['password.[Filtered]=hunter2', 'password.[Filtered]=[Filtered]'],
   ['password_[Filtered] is hunter2', 'password_[Filtered] is [Filtered]'],
+  // A date after a token, apart from it or glued on to it, goes whole
+  ['Bearer abc123 12/04/1990', 'Bearer [Filtered] [date]'],
+  ['pm_abc12345 12 April 1990', '[stripe id] [date]'],
+  ['key sk_live_abc123 1990-04-12', 'key [stripe key] [date]'],
+  ['Bearer abc123 12 04 1990', 'Bearer [Filtered] [date]'],
+  ['sk-ant-abc_04/12/1990', '[Filtered]'],
   // A number apart from a token, glued on to no digit of it, is kept
   ['Sent with Bearer abc 3 times', 'Sent with Bearer [Filtered] 3 times'],
   // A value after a ">" with no "<" before its key, which is no XML element's, goes on no further

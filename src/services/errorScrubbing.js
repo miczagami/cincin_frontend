@@ -99,10 +99,17 @@ const classifyKey = (key) => classifyReadings(keyReadings(key));
 // What can be written between the groups of a card or phone number: a space, a no-break, figure,
 // thin or narrow space, or a dash of any kind
 const GROUP = String.raw`[ \u00a0\u2007\u2009\u202f\u2010-\u2014-]`;
+const MONTH = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?![A-Za-z])\.?`;
+const DAY = String.raw`\d{1,2}(?:st|nd|rd|th)?`;
+const DAY_NUMBER = String.raw`(?:3[01]|[12]\d|0?[1-9])`;
+const MONTH_NUMBER = String.raw`(?:1[0-2]|0?[1-9])`;
+// How a date starts: a day and a month (12/04, 12 April, 12-Apr, 12 04 1990) or a year and a month (1990-04)
+const DATE_START = String.raw`(?:${DAY_NUMBER}[/.-]${MONTH_NUMBER}[/.-]\d{2}|${DAY}(?: of)?[ ./-]${MONTH}|${DAY_NUMBER} ${MONTH_NUMBER} (?:19|20)\d{2}|\d{4}[/.-]\d{1,2}[/.-]\d{1,2})`;
 // The groups of a number glued on after a token that ends with digits ("sk-ant-abc_0412 345 678",
-// ".../services/T0/B0/XyZ/0412 345 678"), and what is glued on to the last: the token reads the
-// number's first group, and these the rest, so no group of it is left
-const GROUPS_AFTER = String.raw`(?:(?:(?<=\d)(?:${GROUP}{1,2}|\.)\d+)+[\w-]*)?`;
+// ".../services/T0/B0/XyZ/0412 345 678"), or of a date's ("sk-ant-abc_04/12/1990"), and what is glued
+// on to the last: the token reads the number's first group, and these the rest, so no group of it
+// is left. A date apart from the token ("Bearer abc123 12/04/1990") is no group of it: it is a date.
+const GROUPS_AFTER = String.raw`(?:(?:(?<=\d)(?:${GROUP}{1,2}|[./])(?!${DATE_START})\d+)+[\w-]*)?`;
 // An address joined on to the one before ("jane@x.com+bob@y.com") can't start a match of its own,
 // as the lookbehind reads the text as it was, so a match runs on to the end of the run, up to its
 // last ".tld". That tail can't fail, so it reads the run once.
@@ -468,10 +475,6 @@ function scrubKeyValues(text) {
 // no part of a longer number; 12 April 1990, 12th April 1990, 12th of April 1990, 12-Apr-1990,
 // 12.Apr.1990, 12/Apr/1990, 12 April, 1990, April 12, 1990, Apr-12-1990; and 12/04/90 or 12-04-90,
 // no part of a longer number or a version (v1.10.20)
-const MONTH = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?![A-Za-z])\.?`;
-const DAY = String.raw`\d{1,2}(?:st|nd|rd|th)?`;
-const DAY_NUMBER = String.raw`(?:3[01]|[12]\d|0?[1-9])`;
-const MONTH_NUMBER = String.raw`(?:1[0-2]|0?[1-9])`;
 const DATE = new RegExp([
   String.raw`(?<!\d)(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|\d{4}[/.]\d{1,2}[/.]\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|${DAY}(?: of)?[ ./-]${MONTH},?[ ./-]\d{4}|${DAY_NUMBER} ${MONTH_NUMBER} (?:19|20)\d{2})(?!\d)`,
   String.raw`${MONTH}[ -]${DAY},?[ -]\d{4}(?!\d)`,

@@ -1642,6 +1642,11 @@ for (const [text, expected] of [
   // next line, or a number after it: a second scrub reads it as the first did
   ['iban 0412 345 678\n: x', 'iban [Filtered]\n: x'],
   ['user.name 3704 [phone] 00:x', 'user.name 3704 [phone] 00:[Filtered]'],
+  // A value on the line after its separator word, then a line that starts with a separator
+  ['name is\nJane\n: x', 'name is[Filtered]\n: x'],
+  ['password was\nhunter2\n=>code', 'password was[Filtered]\n=>code'],
+  ['token is\nabc123\n%3A x', 'token is[Filtered]\n%3A x'],
+  ['phone are\n0412 345 678\n=> text', 'phone are[Filtered]\n=> text'],
   // A card number after a short number in groups of its own
   ['Paid qty 3 4242 4242 4242 4242 ok', 'Paid qty 3 [card] ok'],
   ['Paid 12 4242-4242-4242-4242', 'Paid 12 [card]'],

@@ -1151,13 +1151,18 @@ for (const [text, expected] of [
   // and an @ before a quote that closes no string is no password's end
   ['postgres://u:p@ss"w0rd@db/x', 'postgres://u:[Filtered]/x'],
   // A password with no @ before the quote that closes its string, or before another link's ://, runs
-  // on past it to an @ up to 256 characters on
-  ['DATABASE_URL=postgresql://cincin:^4IZW"rGF0eIp<f",1<t@db:5432/cincin', 'DATABASE_URL=postgresql://cincin:[Filtered]/cincin'],
-  ['postgres://u:hun",ter2@db/app', 'postgres://u:[Filtered]/app'],
-  ['postgres://u:s3cret"]@db/x', 'postgres://u:[Filtered]/x'],
-  ['postgres://u:s3cret"}@db/x', 'postgres://u:[Filtered]/x'],
-  ['postgres://u:ab://cd@db/x', 'postgres://u:[Filtered]/x'],
+  // on past it to an @ up to 256 characters on, and the rest of its line goes with it, as what it
+  // crossed can be a later field or link with a key's value in it
+  ['DATABASE_URL=postgresql://cincin:^4IZW"rGF0eIp<f",1<t@db:5432/cincin', 'DATABASE_URL=postgresql://cincin:[Filtered]'],
+  ['postgres://u:hun",ter2@db/app', 'postgres://u:[Filtered]'],
+  ['postgres://u:s3cret"]@db/x', 'postgres://u:[Filtered]'],
+  ['postgres://u:s3cret"}@db/x', 'postgres://u:[Filtered]'],
+  ['postgres://u:ab://cd@db/x', 'postgres://u:[Filtered]'],
   ['redis://:s3cret://@cache', 'redis://:[Filtered]'],
+  ['{"url":"http://localhost:3000","password":"p@ss word2"}', '{"url":"http://localhost:[Filtered]'],
+  ['{"url":"https://api.example.com:443/v1","user":{"name":"@jc Jane Citizen"}}', '{"url":"https://api.example.com:[Filtered]'],
+  ['GET http://h:8080/cb?r=https://x.com/?password=p@ss hunter2 failed', 'GET http://h:[Filtered]'],
+  ['{"url":"http://localhost:3000","password":"p@ss word2"}\nnext', '{"url":"http://localhost:[Filtered]\nnext'],
   // A user can hold brackets and quotes
   ['http://admin[1]:hunter2@db/x', 'http://admin[1]:[Filtered]/x'],
   ['postgres://"admin":hunter2@db', 'postgres://"admin":[Filtered]'],

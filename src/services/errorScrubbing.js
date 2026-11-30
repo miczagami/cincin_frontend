@@ -217,7 +217,9 @@ const ANY_MARKER = String.raw`\[(?:${MARKER_NAMES.join('|')})\]`;
 // rest is read after the shapes, so an address in it is [email] by then, and a shape glued on to its
 // host is a shape: a password left runs to the last @ or [email] of its run, and one with no @ before
 // that quote or that link runs on past them to its last @ before a space, at most
-// LINK_FALLBACK_REACH on ('u:hun",ter2@db', 'u:ab://cd@db'). A link's user can't be told from a host,
+// LINK_FALLBACK_REACH on ('u:hun",ter2@db', 'u:ab://cd@db'), and the rest of its line goes with it, as
+// what it crossed can be a later field or link with a key's value in it ('{"url":"http://h:3000",
+// "password":"p@ss word2"}'). A link's user can't be told from a host,
 // nor a host from an address's domain, so the host after that @ goes with it, its port too, the
 // accepted over-filter, up to a / ? # , ; & | \ < > or bracket, a quote (written as in HTML or a
 // JavaScript string, it starts with one of those), a space or another link's scheme. What follows
@@ -234,11 +236,12 @@ const HOST_CHARACTER = String.raw`(?:(?!${SCHEME}|\s|${QUOTE_MARK})[^/?#,;&|\\<>
 // What starts a link's password: its scheme and user, and its ":", but for a password filtered,
 // unless its @ is next
 const LINK_USER = String.raw`(${SCHEME}[^\s:@/]*:)(?!\[Filtered\](?!@))`;
-// A password to the last @ of its run, and one past where its run ends
+// A password to the last @ of its run, and one past where its run ends, which takes the rest of its
+// line
 const PASSWORD_TO_AN_AT = String.raw`(?:${TOKEN_MARKER}|${PASSWORD_CHARACTER}){0,${LINK_PASSWORD_REACH}}`;
 const PASSWORD_ACROSS = String.raw`\S{1,${LINK_FALLBACK_REACH}}`;
 const LINK_PASSWORD_FIRST = new RegExp(String.raw`${LINK_USER}${PASSWORD_TO_AN_AT}@`, 'g');
-const LINK_PASSWORD = new RegExp(String.raw`${LINK_USER}(?:${PASSWORD_TO_AN_AT}(?:@|\[email\])|${PASSWORD_ACROSS}@)${HOST_CHARACTER}*`, 'g');
+const LINK_PASSWORD = new RegExp(String.raw`${LINK_USER}(?:${PASSWORD_TO_AN_AT}(?:@|\[email\])${HOST_CHARACTER}*|${PASSWORD_ACROSS}@[^\r\n]*)`, 'g');
 // An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D or %5B%27name%27%5D,
 // as in a URL, or what scrubbing put in place of a Stripe ID or key; but not what scrubbing put in
 // place of a key's value, which ends its line, so a word it is glued on to is read again as it was the

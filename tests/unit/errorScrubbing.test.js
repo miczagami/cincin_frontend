@@ -1093,9 +1093,22 @@ for (const [text, expected] of [
   // Addresses are read first, so an address in a password, or one that the last @ is in, goes with it
   ['postgres://u:jane@x.com@db/x', 'postgres://u:[Filtered]/x'],
   ['GET https://u:x@example.com/a?cc=ops@example.com failed', 'GET https://u:[Filtered] failed'],
-  ['GET https://u:p@h.DE89 3704 0044 0532 0130 00 ok', 'GET https://u:[Filtered] ok'],
+  ['GET https://u:p@h.DE89 3704 0044 0532 0130 00 ok', 'GET https://u:[Filtered][iban] ok'],
   // and a token in it
   ['postgres://u:sk_live_abc123@db/x', 'postgres://u:[Filtered]/x'],
+  ['postgres://u:eyJabc.def!s3cretXYZ@db/app', 'postgres://u:[Filtered]/app'],
+  ['postgres://u:xoxb-123-abc.s3cretXYZ@db/app', 'postgres://u:[Filtered]/app'],
+  ['postgres://u:ghp_abcdefghijklmnopqrstuvwxyz0123.s3cretXYZ@db/app', 'postgres://u:[Filtered]/app'],
+  // and a secret or a number glued on to a word of a key in it, which is read with the password, as
+  // it is read before them
+  ['postgres://app:hunter2token9x@db/app', 'postgres://app:[Filtered]/app'],
+  ['postgres://app:Pass1234word@db/app', 'postgres://app:[Filtered]/app'],
+  ['postgres://u:Xk9secret7Qz@db/app', 'postgres://u:[Filtered]/app'],
+  ['mysql://root:token1@localhost/x', 'mysql://root:[Filtered]/x'],
+  ['DATABASE_URL=postgresql://cincin:SuperSecret2024@db:5432/cincin', 'DATABASE_URL=postgresql://cincin:[Filtered]/cincin'],
+  ['postgres://u:hunter2#cvc123@db', 'postgres://u:[Filtered]'],
+  ['postgres://u:hunter2pin1234@db/app', 'postgres://u:[Filtered]/app'],
+  ['{"dsn":"mysql://root:Zq8xsecret9@localhost/x","game":"g-42"}', '{"dsn":"mysql://root:[Filtered]/x","game":"g-42"}'],
   // What follows the host is read by the shape and key rules
   ['postgres://u:pw@db/x?password= hunter2', 'postgres://u:[Filtered]/x?password= [Filtered]'],
   ['postgres://u:pw@db/x?password="hunter2"', 'postgres://u:[Filtered]/x?password="[Filtered]'],

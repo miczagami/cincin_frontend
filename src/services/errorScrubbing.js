@@ -207,20 +207,23 @@ const TOKEN_MARKER = String.raw`\[${TOKEN_MARKER_NAME}\]`;
 // and of every marker it puts in place of a value or a token
 const MARKER_NAMES = ['Filtered', ...SHAPE_NAMES, ...TOKEN_MARKER_NAMES, 'cut'];
 const ANY_MARKER = String.raw`\[(?:${MARKER_NAMES.join('|')})\]`;
-// The password of a link's user, scheme://user:password@host, and the host after it. The link is
-// read after the shapes, so an address in it is [email] by then, and a shape glued on to it is a
-// shape. A password can hold an @, a /, a ?, a # or an address ("p@ss/w0rd", "1234#hunter2/x@db.
-// example.com"), so it runs to the last @ or [email] of its run, at most LINK_PASSWORD_REACH on, as
-// a password can be long. Its run ends at a space, at another link's :// and at a double quote that
-// closes a string (a , : } or ] after it: '{"dsn":"postgres://u:s3cret@db","b":"ops@example.com"}'
-// keeps its next key). A password with no @ before that quote or that link
-// runs on past them to its last @ before a space, at most LINK_FALLBACK_REACH on ('u:hun",ter2@db',
-// 'u:ab://cd@db'). A link's user can't be told from a host, nor a host from an address's domain, so
-// the host after that @ goes with it, its port too, the accepted over-filter, up to a / ? # , ; & |
-// \ < > or bracket, a quote (written as in HTML or a JavaScript string, it starts with one of those),
-// a space or another link's scheme. What follows it, a path, a query or another link, is left to the
-// shape and key rules. A scheme, of up to 32 characters, can be glued on to a word or a number
-// ("12/04/1990https://", "DatabaseUrlpostgresql://"). One filtered is not read again.
+// The password of a link's user, scheme://user:password@host, and the host after it. A password can
+// hold an @, a /, a ?, a # or an address ("p@ss/w0rd", "1234#hunter2/x@db.example.com"), so it runs
+// to the last @ of its run, at most LINK_PASSWORD_REACH on, as a password can be long. Its run ends at
+// a space, at another link's :// and at a double quote that closes a string (a , : } or ] after it:
+// '{"dsn":"postgres://u:s3cret@db","b":"ops@example.com"}' keeps its next key). It is read first,
+// before the tokens and shapes, so none of them glued on in it cuts it short ("u:hunter2token9x@db",
+// "u:eyJabc.def!s3cretXYZ@db"), and filtered up to its @, which is left (LINK_PASSWORD_FIRST). The
+// rest is read after the shapes, so an address in it is [email] by then, and a shape glued on to its
+// host is a shape: a password left runs to the last @ or [email] of its run, and one with no @ before
+// that quote or that link runs on past them to its last @ before a space, at most
+// LINK_FALLBACK_REACH on ('u:hun",ter2@db', 'u:ab://cd@db'). A link's user can't be told from a host,
+// nor a host from an address's domain, so the host after that @ goes with it, its port too, the
+// accepted over-filter, up to a / ? # , ; & | \ < > or bracket, a quote (written as in HTML or a
+// JavaScript string, it starts with one of those), a space or another link's scheme. What follows
+// it, a path, a query or another link, is left to the shape and key rules. A scheme, of up to 32
+// characters, can be glued on to a word or a number ("12/04/1990https://", "DatabaseUrlpostgresql://").
+// A password filtered is not read again, but for its @ and its host after it, when they are left.
 const LINK_PASSWORD_REACH = 1024;
 const LINK_FALLBACK_REACH = 256;
 const SCHEME = String.raw`[A-Za-z][\w+.-]{0,31}:\/\/`;
@@ -228,7 +231,14 @@ const QUOTE_MARK = String.raw`["']|%2[27]`;
 const CLOSING_QUOTE = String.raw`(?:"|%22|&(?:quot|#34);|\\u0022)(?=[,:}\]])`;
 const PASSWORD_CHARACTER = String.raw`(?:(?!:\/\/|\s|${CLOSING_QUOTE})[^])`;
 const HOST_CHARACTER = String.raw`(?:(?!${SCHEME}|\s|${QUOTE_MARK})[^/?#,;&|\\<>()[\]{}])`;
-const LINK_PASSWORD = new RegExp(String.raw`(${SCHEME}[^\s:@/]*:)(?!\[Filtered\])(?:(?:${TOKEN_MARKER}|${PASSWORD_CHARACTER}){0,${LINK_PASSWORD_REACH}}(?:@|\[email\])|\S{1,${LINK_FALLBACK_REACH}}@)${HOST_CHARACTER}*`, 'g');
+// What starts a link's password: its scheme and user, and its ":", but for a password filtered,
+// unless its @ is next
+const LINK_USER = String.raw`(${SCHEME}[^\s:@/]*:)(?!\[Filtered\](?!@))`;
+// A password to the last @ of its run, and one past where its run ends
+const PASSWORD_TO_AN_AT = String.raw`(?:${TOKEN_MARKER}|${PASSWORD_CHARACTER}){0,${LINK_PASSWORD_REACH}}`;
+const PASSWORD_ACROSS = String.raw`\S{1,${LINK_FALLBACK_REACH}}`;
+const LINK_PASSWORD_FIRST = new RegExp(String.raw`${LINK_USER}${PASSWORD_TO_AN_AT}@`, 'g');
+const LINK_PASSWORD = new RegExp(String.raw`${LINK_USER}(?:${PASSWORD_TO_AN_AT}(?:@|\[email\])|${PASSWORD_ACROSS}@)${HOST_CHARACTER}*`, 'g');
 // An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D or %5B%27name%27%5D,
 // as in a URL, or what scrubbing put in place of a Stripe ID or key; but not what scrubbing put in
 // place of a key's value, which ends its line, so a word it is glued on to is read again as it was the
@@ -909,6 +919,7 @@ function scrubCards(text) {
 export function scrubWholeText(text) {
   const withTokensFiltered = scrubBearerTokens(scrubServiceTokens(scrubFailingRows(text)
     .replace(PEM, FILTERED)
+    .replace(LINK_PASSWORD_FIRST, `$1${FILTERED}@`)
     .replace(SLACK_WEBHOOK, `$1${FILTERED}`))
     .replace(PATH_TOKEN, pathTokenFiltered))
     .replace(JWT, (_, before) => `${before}${FILTERED}`)

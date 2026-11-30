@@ -1163,6 +1163,10 @@ for (const [text, expected] of [
   ['{"url":"https://api.example.com:443/v1","user":{"name":"@jc Jane Citizen"}}', '{"url":"https://api.example.com:[Filtered]'],
   ['GET http://h:8080/cb?r=https://x.com/?password=p@ss hunter2 failed', 'GET http://h:[Filtered]'],
   ['{"url":"http://localhost:3000","password":"p@ss word2"}\nnext', '{"url":"http://localhost:[Filtered]\nnext'],
+  // and so does one that holds a sensitive key of a query, whose value can run past the @
+  ['http://localhost:3000/x?password=ab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['GET http://localhost:3000/x?a=1&token=a@b c123def456 failed\nnext', 'GET http://localhost:[Filtered]\nnext'],
+  ['http://localhost:3000/x#access_token=a@b c123def456', 'http://localhost:[Filtered]'],
   // A user can hold brackets and quotes
   ['http://admin[1]:hunter2@db/x', 'http://admin[1]:[Filtered]/x'],
   ['postgres://"admin":hunter2@db', 'postgres://"admin":[Filtered]'],

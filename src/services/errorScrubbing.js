@@ -213,7 +213,7 @@ const ANY_MARKER = String.raw`\[(?:${MARKER_NAMES.join('|')})\]`;
 // a space, at another link's :// and at a double quote that closes a string (a , : } or ] after it:
 // '{"dsn":"postgres://u:s3cret@db","b":"ops@example.com"}' keeps its next key). It is read first,
 // before the tokens and shapes, so none of them glued on in it cuts it short ("u:hunter2token9x@db",
-// "u:eyJabc.def!s3cretXYZ@db"), and filtered up to its @, which is left (LINK_PASSWORD_FIRST). The
+// "u:eyJabc.def!s3cretXYZ@db"), and filtered up to its @, which is left (scrubLinkPasswords). The
 // rest is read after the shapes, so an address in it is [email] by then, and a shape glued on to its
 // host is a shape: a password left runs to the last @ or [email] of its run, and one with no @ before
 // that quote or that link runs on past them to its last @ before a space, at most
@@ -240,7 +240,27 @@ const LINK_USER = String.raw`(${SCHEME}[^\s:@/]*:)(?!\[Filtered\](?!@))`;
 // line
 const PASSWORD_TO_AN_AT = String.raw`(?:${TOKEN_MARKER}|${PASSWORD_CHARACTER}){0,${LINK_PASSWORD_REACH}}`;
 const PASSWORD_ACROSS = String.raw`\S{1,${LINK_FALLBACK_REACH}}`;
-const LINK_PASSWORD_FIRST = new RegExp(String.raw`${LINK_USER}${PASSWORD_TO_AN_AT}@`, 'g');
+const LINK_PASSWORD_FIRST = new RegExp(String.raw`${LINK_USER}(${PASSWORD_TO_AN_AT})@`, 'g');
+// The keys of a query in a password read so ("localhost:3000/x?password=ab@")
+const QUERY_KEY = /[?&;#]([^\s=?&;#]+)=/g;
+/**
+ * `text` with each link's password filtered up to its @, which is left for its host to be read after
+ * the shapes (LINK_PASSWORD); or, when what was read holds a sensitive key of a query, whose value can
+ * run on past the @ ("localhost:3000/x?password=ab@cd hunter2"), with the rest of its line.
+ */
+function scrubLinkPasswords(text) {
+  let out = '';
+  let copied = 0;
+  LINK_PASSWORD_FIRST.lastIndex = 0;
+  for (let match = LINK_PASSWORD_FIRST.exec(text); match; match = LINK_PASSWORD_FIRST.exec(text)) {
+    const keyInIt = [...match[2].matchAll(QUERY_KEY)].some((key) => classifyKey(key[1]).sensitive);
+    const end = keyInIt ? lineEnd(text, LINK_PASSWORD_FIRST.lastIndex) : LINK_PASSWORD_FIRST.lastIndex - 1;
+    out += text.slice(copied, match.index) + match[1] + FILTERED;
+    copied = end;
+    LINK_PASSWORD_FIRST.lastIndex = Math.max(end, LINK_PASSWORD_FIRST.lastIndex);
+  }
+  return out + text.slice(copied);
+}
 const LINK_PASSWORD = new RegExp(String.raw`${LINK_USER}(?:${PASSWORD_TO_AN_AT}(?:@|\[email\])${HOST_CHARACTER}*|${PASSWORD_ACROSS}@[^\r\n]*)`, 'g');
 // An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D or %5B%27name%27%5D,
 // as in a URL, or what scrubbing put in place of a Stripe ID or key; but not what scrubbing put in
@@ -920,9 +940,8 @@ function scrubCards(text) {
  * between them.
  */
 export function scrubWholeText(text) {
-  const withTokensFiltered = scrubBearerTokens(scrubServiceTokens(scrubFailingRows(text)
-    .replace(PEM, FILTERED)
-    .replace(LINK_PASSWORD_FIRST, `$1${FILTERED}@`)
+  const withTokensFiltered = scrubBearerTokens(scrubServiceTokens(scrubLinkPasswords(scrubFailingRows(text)
+    .replace(PEM, FILTERED))
     .replace(SLACK_WEBHOOK, `$1${FILTERED}`))
     .replace(PATH_TOKEN, pathTokenFiltered))
     .replace(JWT, (_, before) => `${before}${FILTERED}`)

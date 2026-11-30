@@ -540,9 +540,11 @@ const UUID = /[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-
 const UUID_LENGTH = 36;
 const HEX_ID = /^(?=\d*[a-f])[0-9a-f]{16,}$/;
 const CUID = /^c[l-p][a-z0-9]{23}$/;
-// A key's word of five letters or more, which a cuid holds too seldom for a word that holds one to be
-// a cuid ("cookietokenvalue123456789")
-const LONG_KEY_WORD = new RegExp(Object.keys(SENSITIVE_WORDS).filter((word) => word.length >= 5).join('|'));
+// A key's word of five letters or more, or a long spelling of a shorter one, which a cuid holds too
+// seldom for a word that holds one to be a cuid ("cookietokenvalue123456789", "cpasswordvaluexabcdefghij")
+const LONG_SPELLINGS = ['password', 'passwd', 'passcode', 'passphrase', 'username', 'nickname', 'surname', 'firstname', 'lastname',
+  'fullname', 'displayname', 'email'];
+const LONG_KEY_WORD = new RegExp([...Object.keys(SENSITIVE_WORDS).filter((word) => word.length >= 5), ...LONG_SPELLINGS].join('|'));
 /** Whether a word is a record ID's, no key's: a cuid that holds no long word of a key. */
 const isRecordId = (word) => CUID.test(word) && !LONG_KEY_WORD.test(word);
 // Where a cuid's time ends: its c and 8 characters

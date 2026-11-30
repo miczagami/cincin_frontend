@@ -772,6 +772,8 @@ for (const [text, expected] of [
   // A word shaped as a cuid that holds a long word of a key is a key, as no cuid holds one
   ['cookietokenvalue123456789 hunter2xyz', 'cookietokenvalue123456789 [Filtered]'],
   ['cltokenvaluexyz1234567890: hunter2xyz', 'cltokenvaluexyz1234567890: [Filtered]'],
+  ['cpasswordvaluexabcdefghij: hunter2xyz', 'cpasswordvaluexabcdefghij: [Filtered]'],
+  ['cmusernamefieldabcdefghij=Jane Citizen', 'cmusernamefieldabcdefghij=[Filtered]'],
 ]) {
   test(`"${text}" is filtered from the word after its key`, () => {
     assert.equal(scrubbed(text), expected);

@@ -303,8 +303,8 @@ const nextLineWithText = (text, end) => {
 /**
  * Where the value of a key that starts at `start` ends: at the end of the last line it goes on
  * to. One that is empty on its line, or only empty quotes, goes on to the next line that holds
- * anything, and one in a quote (`quote`, opened before it) to the line that closes the quote, or
- * to the end of the text (which is read only so far). Any value goes on to each next line that
+ * anything, and one in a quote or an XML element (`quote`, opened before it, or CLOSING_TAG) to the
+ * line that closes it, or to the end of the text (which is read only so far). Any value goes on to each next line that
  * starts with a space, a tab, a "-", a "*", a "•", a "," or a number and a "." or ")" (a list, a
  * YAML block, a line of a value that wraps),
  * and to the line after one that ends with a comma, an opening bracket or a backslash. An
@@ -389,6 +389,11 @@ function scrubBareValues(text) {
 
 // The quote a separator ends with, which the value is in
 const OPEN_QUOTE = /(["'`])$/;
+// What closes an XML element, whose value is read as one in a quote is, to the line that closes it
+const CLOSING_TAG = '</';
+/** The quote or the XML element the value of a key matched as `match` is in, if any. */
+const openedBy = (match, text) => OPEN_QUOTE.exec(match[0])?.[1]
+  ?? (match[0].endsWith('>') && text[match.index - 1] === '<' ? CLOSING_TAG : undefined);
 
 // A key whose last word is a number, and one whose last word holds a letter and a digit
 const NUMBER_LAST = new RegExp(String.raw`^([^]*?${SPACE}+)#?\d+$`);
@@ -428,7 +433,7 @@ function scrubKeyValues(text) {
     // A value of a key that isn't sensitive may hold keys of its own, as a URL does
     if (!kind.sensitive) continue;
     const start = valueStart(match) ?? match.index + match[0].length;
-    const end = valueEnd(text, start, kind, OPEN_QUOTE.exec(match[0])?.[1]);
+    const end = valueEnd(text, start, kind, openedBy(match, text));
     const value = text.slice(start, end).trim();
     if (value === '' || MARKER.test(value)) continue;
     out += text.slice(copied, start) + FILTERED;

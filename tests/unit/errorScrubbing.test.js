@@ -638,6 +638,9 @@ for (const [text, expected] of [
   ['name ~ Jane Citizen', 'name ~ [Filtered]'],
   ['<password>hunter2</password>', '<password>[Filtered]'],
   ['<displayName>Jane Citizen</displayName>', '<displayName>[Filtered]'],
+  // An element's value over lines goes on to the line that closes it
+  ['<name>\nJane\nCitizen\n</name>\nnext', '<name>[Filtered]\nnext'],
+  ['<password>\n  hunter2\n  hunter3</password>', '<password>[Filtered]'],
   ['Names are Jane Citizen and Bob Smith', 'Names are [Filtered]'],
   ['Names were Jane Citizen, Bob Smith', 'Names were [Filtered]'],
   ['Display name set to Jane Citizen', 'Display name set to [Filtered]'],
@@ -1946,6 +1949,8 @@ test('scrubbing takes time in proportion to the text: four times as much text th
       'an address over many lines': `address: a${long('\nb')}`,
       'a value that goes on past many backslashes': `names: a${long(' \\\nb')}`,
       'many keys of empty quotes': long('name: ""\n'),
+      'many XML elements that never close': long('<name>\n'),
+      'an XML element that never closes over many lines': `<name>${long('\nb')}`,
       // Shapes kept out of IDs
       'many phone numbers each before a dash': long('+61412345678-'),
       'many phone numbers glued together by letters': long('0412345678x'),

@@ -389,14 +389,19 @@ function scrubBareValues(text) {
 // The quote a separator ends with, which the value is in
 const OPEN_QUOTE = /(["'`])$/;
 
-// A key whose last word is a number
+// A key whose last word is a number, and one whose last word holds a letter and a digit
 const NUMBER_LAST = new RegExp(String.raw`^([^]*?${SPACE}+)#?\d+$`);
+const DIGIT_WORD_LAST = new RegExp(String.raw`^([^]*?${SPACE}+)(?=\S*[A-Za-z])\S*\d\S*$`);
 /**
  * Where the value of a key read with a number as its last word starts, when the words before it are
  * a number's key: at the number ("pin 12: wrong"). A name's key keeps its number as a word of it
- * ("Guest name 2: Jane"); a secret's number is read as a value after it ("password 12: wrong").
+ * ("Guest name 2: Jane"); a secret's number is read as a value after it ("password 12: wrong"). And
+ * where the value of a secret's key read with a word of letters and digits last starts: at that
+ * word, the secret ("token 7a7a7a7a7a: revoked").
  */
 function valueStart(match) {
+  const secretHead = DIGIT_WORD_LAST.exec(match[1])?.[1];
+  if (secretHead !== undefined && BARE_SECRET_KEY.test(normaliseKey(secretHead))) return match.index + secretHead.length;
   const head = NUMBER_LAST.exec(match[1])?.[1];
   if (head === undefined) return undefined;
   const key = normaliseKey(head);

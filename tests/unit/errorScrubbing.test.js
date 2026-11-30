@@ -718,6 +718,12 @@ for (const [text, expected] of [
   ['Display name for guest 2 changed to Jane Citizen', 'Display name for guest 2 changed to [Filtered]'],
   ['Join failed: password for game 12 set to hunter2', 'Join failed: password for game 12 set to [Filtered]'],
   ['Reset failed: password for player #3 was hunter2', 'Reset failed: password for player #3 was [Filtered]'],
+  // A word with a digit after a secret's key, before a separator, is the secret, not a word of the key
+  ['Upload failed: secret 9f8e7d6c: bad', 'Upload failed: secret [Filtered]'],
+  ['Push failed: token 7a7a7a7a7a: revoked', 'Push failed: token [Filtered]'],
+  ['Sign-up failed: password 1hunter2: weak', 'Sign-up failed: password [Filtered]'],
+  ['Upload failed: api key 9abc123def: invalid', 'Upload failed: api key [Filtered]'],
+  ['Upload failed: API key 9abc123def is invalid', 'Upload failed: API key [Filtered]'],
   // or with a date, or an address in quotes or brackets
   ['Reset failed: password for 2026-11-29 is hunter2', 'Reset failed: password for [date] is [Filtered]'],
   ['Reset failed: password for "jane@example.com" is hunter2', 'Reset failed: password for "[email]" is [Filtered]'],

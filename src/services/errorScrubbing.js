@@ -500,38 +500,52 @@ const LETTER_OR_DIGIT = /[A-Za-z0-9]/;
  * `idRuns`, a run of hex digits or a cuid.
  */
 function inId(text, at, length, idRuns) {
-  const from = Math.max(0, at - UUID_LENGTH);
-  for (const uuid of text.slice(from, at + length + UUID_LENGTH).matchAll(UUID)) {
-    if (from + uuid.index < at + length && at < from + uuid.index + uuid[0].length) return true;
-  }
+  if (inUuid(text, at, length)) return true;
   if (!idRuns) return false;
-  let start = at;
-  while (start > Math.max(0, at - ID_REACH) && LETTER_OR_DIGIT.test(text[start - 1])) start -= 1;
-  let end = at;
-  while (end < Math.min(text.length, at + ID_REACH) && LETTER_OR_DIGIT.test(text[end])) end += 1;
+  const [start, end] = runAround(text, at);
   const run = text.slice(start, end);
   // In a cuid, a shape starts in its time, or after a digit; in a word of letters, after more letters
   // than a cuid's c and time ("contactnumber447911123456")
   const before = text.slice(start, at);
   return (HEX_ID.test(run) || (CUID.test(run) && (before.length <= CUID_TIME_END || /\d/.test(before))))
-    && !phoneAcross(text, start, end);
+    && !numberAcross(text, start, end);
 }
-// Further back than a phone number reaches
-const PHONE_REACH = 24;
+/** Whether the `length` characters of `text` at `at` are part of a UUID. */
+function inUuid(text, at, length) {
+  const from = Math.max(0, at - UUID_LENGTH);
+  for (const uuid of text.slice(from, at + length + UUID_LENGTH).matchAll(UUID)) {
+    if (from + uuid.index < at + length && at < from + uuid.index + uuid[0].length) return true;
+  }
+  return false;
+}
+/** Where the run of letters and digits of `text` around `at` starts and ends, up to ID_REACH either way. */
+function runAround(text, at) {
+  let start = at;
+  while (start > Math.max(0, at - ID_REACH) && LETTER_OR_DIGIT.test(text[start - 1])) start -= 1;
+  let end = at;
+  while (end < Math.min(text.length, at + ID_REACH) && LETTER_OR_DIGIT.test(text[end])) end += 1;
+  return [start, end];
+}
+// Further back than a phone number reaches, or the digits of a card number glued on in a run
+const NUMBER_REACH = 24;
 /**
- * Whether a phone number runs into the run of `text` from `start` to `end`, or out of it: the digits
- * at that end are one of its groups ("0412345678abc202-555-0123"), so the run is no ID. A number is
- * read from each place up to a phone number's length before each end.
+ * Whether a phone or a card number runs into the run of `text` from `start` to `end`, or out of it:
+ * the digits at that end are one of its groups ("0412345678abc202-555-0123", "0412345678abc4242 4242
+ * 4242 4242"), so the run is no ID. A number is read from each place up to NUMBER_REACH before each
+ * end.
  */
-function phoneAcross(text, start, end) {
+function numberAcross(text, start, end) {
   const crossing = (from, to, edge) => {
     for (let at = from; at < to; at += 1) {
-      PHONE_AT.lastIndex = at;
-      if (PHONE_AT.test(text) && PHONE_AT.lastIndex > edge) return true;
+      for (const [pattern, isNumber] of NUMBERS_AT) {
+        pattern.lastIndex = at;
+        const number = pattern.exec(text);
+        if (number && pattern.lastIndex > edge && isNumber(number[0])) return true;
+      }
     }
     return false;
   };
-  return crossing(Math.max(0, start - PHONE_REACH), start, start) || crossing(Math.max(start, end - PHONE_REACH), end, end);
+  return crossing(Math.max(0, start - NUMBER_REACH), start, start) || crossing(Math.max(start, end - NUMBER_REACH), end, end);
 }
 /**
  * A replacer: `marker` (or what it makes of the match) for a match that is no part of an ID. An
@@ -582,8 +596,8 @@ const PHONE = new RegExp(String.raw`(?:${[
   String.raw`(?<![\d+.])(?:${countryPhone(PHONE_GAP)})`,
   String.raw`(?<![\d+.])(?:1[ .-])?[2-9]\d{2}([ .-]?)\d{3}\1\d{4}`,
 ].join('|')})(?!\d)`, 'g');
-// A phone number, read where it starts (phoneAcross)
-const PHONE_AT = new RegExp(PHONE.source, 'y');
+// A phone number, and a card number, read where it starts (numberAcross)
+const NUMBERS_AT = [[new RegExp(PHONE.source, 'y'), () => true], [new RegExp(CARD.source, 'y'), (run) => cardAtStart(run) !== run]];
 // A number of four digits or more glued to a word a number can follow ("phone0412345678",
 // "pin1234", "account_12 3456", "code482913"), or of three to a card's security code word
 // ("cvc123"), or to "acc" that starts its word ("Acc#12345678"), and the rest of its line, letters

@@ -1706,6 +1706,11 @@ for (const [text, expected] of [
   // it or into it: the run is no ID
   ['Call 0412345678abc202-555-0123', 'Call [phone]abc[phone]'],
   ['Call 202-555-0123abc0412345678', 'Call [phone]abc[phone]'],
+  // and a card number in groups that runs out of it
+  ['0412345678abc4242 4242 4242 4242', '[phone]abc[card]'],
+  ['ref 0412345678abc4242-4242-4242-4242 declined', 'ref [phone]abc[card] declined'],
+  // but not digits in a card's groups that are no card number, which leave an ID whole
+  ['Event 0123456789abcdef4242 4242 4242 4243', 'Event 0123456789abcdef4242 4242 4242 4243'],
   // A JWT glued on after a token that took a phone number's groups with it
   [`${JWT}0412 345 678${JWT}`, '[Filtered].[Filtered]'],
   [`Sent eyJabc.def4242 4242 4242 4242${JWT} ok`, 'Sent [Filtered].[Filtered] ok'],

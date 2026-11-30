@@ -633,13 +633,26 @@ const BANK_ACCOUNT = /(?<![\d-])\d{3}[- ]\d{3} \d{5,10}(?![\d-])/g;
 const CARD_GROUPS = /^\d+$|^(?:\d{4}\D{1,2})+\d{1,4}$|^\d{4}\D{1,2}\d{6}\D{1,2}\d{4,5}$|^\d{8}\D{1,2}\d{8}$/;
 const isCard = (run) => CARD_GROUPS.test(run) && run.replace(/\D/g, '').length >= 13 && passesLuhn(run.replace(/\D/g, ''));
 /**
- * '[card]' for a card number: the run tried whole, then up to each gap in it from the last, so the
- * digits of another number written after it ("4242424242424242 062-000") are kept apart from it.
+ * '[card]' for a card number a run starts with: the run tried whole, then up to each gap in it from
+ * the last, so the digits of another number written after it ("4242424242424242 062-000") are kept
+ * apart from it.
+ */
+function cardAtStart(run) {
+  if (isCard(run)) return '[card]';
+  for (const gap of [...run.matchAll(/\D+/g)].reverse()) {
+    if (isCard(run.slice(0, gap.index))) return `[card]${run.slice(gap.index)}`;
+  }
+  return run;
+}
+/**
+ * The run with the card number in it replaced: one it starts with, or else one after a gap, so a
+ * number written before it ("qty 3 4242 4242 4242 4242") is kept apart from it too.
  */
 function cardFiltered(match) {
-  if (isCard(match)) return '[card]';
-  for (const gap of [...match.matchAll(/\D+/g)].reverse()) {
-    if (isCard(match.slice(0, gap.index))) return `[card]${match.slice(gap.index)}`;
+  for (const from of [0, ...[...match.matchAll(/\D+/g)].map((gap) => gap.index + gap[0].length)]) {
+    const run = match.slice(from);
+    const filtered = /^[2-6]/.test(run) ? cardAtStart(run) : run;
+    if (filtered !== run) return match.slice(0, from) + filtered;
   }
   return match;
 }

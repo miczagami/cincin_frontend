@@ -1635,6 +1635,9 @@ for (const [text, expected] of [
   ['Request failed: xBasic dXNlcjpwYXNz', 'Request failed: xBasic [Filtered]'],
   ['Payout to 678A/C 12345678 failed', 'Payout to 678A/C [Filtered]'],
   ['Retry 9signed in as Jane Citizen', 'Retry 9signed in as [Filtered]'],
+  // A card number after a short number in groups of its own
+  ['Paid qty 3 4242 4242 4242 4242 ok', 'Paid qty 3 [card] ok'],
+  ['Paid 12 4242-4242-4242-4242', 'Paid 12 [card]'],
   // Phone numbers glued on to a run of hex digits by letters, one of them in groups that run out of
   // it or into it: the run is no ID
   ['Call 0412345678abc202-555-0123', 'Call [phone]abc[phone]'],

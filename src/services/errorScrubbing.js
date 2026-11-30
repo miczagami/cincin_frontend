@@ -921,8 +921,29 @@ const scrubServiceTokens = (text) => text
   .replace(SERVICE_TOKEN, FILTERED);
 /** `text` with the tokens after a Bearer or Basic replaced. */
 const scrubBearerTokens = (text) => text.replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`);
-/** `text` with its IBANs replaced (scrubIbans), and its card numbers (scrubCards). */
-const scrubIbans = (text) => text.replace(IBAN, outsideIds(ibanFiltered, { idRuns: false }));
+const ibanOutsideIds = outsideIds(ibanFiltered, { idRuns: false });
+// Up to an IBAN's second group, past the gap before it
+const TO_SECOND_GROUP = new RegExp(`^[A-Za-z0-9]+${IBAN_GAP}`);
+/**
+ * `text` with its IBANs replaced. A run of an IBAN's shape that holds none is read again from its
+ * second group, so an IBAN after groups that hold none ("GB33 BUKB de89370400440532013000") is found
+ * where its digits run on past the run's end.
+ */
+function scrubIbans(text) {
+  let out = '';
+  let copied = 0;
+  IBAN.lastIndex = 0;
+  for (let match = IBAN.exec(text); match; match = IBAN.exec(text)) {
+    const filtered = ibanOutsideIds(match[0], match.index, text);
+    if (filtered === match[0]) {
+      IBAN.lastIndex = match.index + (TO_SECOND_GROUP.exec(match[0])?.[0].length ?? match[0].length);
+      continue;
+    }
+    out += text.slice(copied, match.index) + filtered;
+    copied = IBAN.lastIndex;
+  }
+  return out + text.slice(copied);
+}
 const cardOutsideIds = outsideIds(cardFiltered);
 /**
  * The run of card digits `match`, at `at` in `text`, with the card number in it replaced, but for

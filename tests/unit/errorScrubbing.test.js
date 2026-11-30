@@ -2005,6 +2005,11 @@ for (const [text, expected] of [
   // on into a UUID are filtered up to the UUID, which stays whole
   ['SMS to 0491 570 156 22833d28-2383-4823-8bcd-ab23cd38ef28', 'SMS to [phone] [Filtered]'],
   ['+1 202 915 701522833d28-2383-4823-8bcd-ab23cd38ef28', '+1 [Filtered]22833d28-2383-4823-8bcd-ab23cd38ef28'],
+  // An IBAN after groups that hold none is read from the group after them
+  ['Paid to GB33 BUKB de89370400440532013000 ok', 'Paid to GB33 BUKB [iban] ok'],
+  ['postgresql://u:p@ss@db_on.GB33 BUKB de89370400440532013000_#2', 'postgresql://u:[Filtered] BUKB [iban]_#2'],
+  // A token after a link's host and signs
+  ['postgresql://u:p@ss@db::-ghp_abcdefghijklmnopqrstu_redis://:p#w@r', 'postgresql://u:[Filtered]:[Filtered]'],
 ]) {
   test(`"${text}" is filtered in one scrub, glued shapes and all`, () => {
     assert.equal(scrubbed(text), expected);

@@ -469,15 +469,16 @@ const CLOSING_TAG = '</';
 const openedBy = (match, text) => OPEN_QUOTE.exec(match[0])?.[1]
   ?? (match[0].endsWith('>') && text[match.index - 1] === '<' ? CLOSING_TAG : undefined);
 
-// A key whose last word is a number, and one whose last word holds a letter and a digit
-const NUMBER_LAST = new RegExp(String.raw`^([^]*?${SPACE}+)#?\d+$`);
+// A key whose last words are numbers (and what scrubbing put in place of a shape among them), and
+// one whose last word holds a letter and a digit
+const NUMBER_LAST = new RegExp(String.raw`^([^]*?${SPACE}+)#?\d+(?:${SPACE}+(?:${ANY_MARKER}${SPACE}+)*#?\d+)*$`);
 const DIGIT_WORD_LAST = new RegExp(String.raw`^([^]*?${SPACE}+)(?=\S*[A-Za-z])\S*\d\S*$`);
 /**
- * Where the value of a key read with a number as its last word starts, when the words before it are
- * a number's key: at the number ("pin 12: wrong"). A name's key keeps its number as a word of it
- * ("Guest name 2: Jane"); a secret's number is read as a value after it ("password 12: wrong"). And
- * where the value of a secret's key read with a word of letters and digits last starts: at that
- * word, the secret ("token 7a7a7a7a7a: revoked").
+ * Where the value of a key read with numbers as its last words starts, when the words before them
+ * are a number's key: at the first number ("pin 12: wrong", "[phone] 4242 4242: hunter2"). A name's
+ * key keeps its number as a word of it ("Guest name 2: Jane"); a secret's number is read as a value
+ * after it ("password 12: wrong"). And where the value of a secret's key read with a word of letters
+ * and digits last starts: at that word, the secret ("token 7a7a7a7a7a: revoked").
  */
 function valueStart(match) {
   const secretHead = DIGIT_WORD_LAST.exec(match[1])?.[1];

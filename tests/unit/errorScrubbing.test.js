@@ -1059,7 +1059,21 @@ for (const [text, expected] of [
   [`{"url":"postgres://u:s3cret@db","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]"}'],
   [`{"url":"postgres://u:s3cret@db:5432","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]"}'],
   ['Connect failed: redis://:s3cret@redis?client=jane.citizen@citizenfamily.net', 'Connect failed: redis://:[Filtered]'],
-  ['Connect failed: postgresql://cincin:p@ss?w0rd@db.example.com/x', 'Connect failed: postgresql://cincin:[Filtered]db.example.com/x'],
+  // An address that a password is read to, after a /, a ?, a #, an =, an & or a quote, goes whole with
+  // it, its domain too, whatever follows: a host can't be told from an address's domain
+  ['{"dsn":"postgres://u:s3cret@db","to":"jane.citizen@citizenfamily.net"}', '{"dsn":"postgres://u:[Filtered]"}'],
+  ['{"url":"postgres://u:s3cret@db","b":"ops@example.com"}', '{"url":"postgres://u:[Filtered]"}'],
+  ...['.', '/x', '-retry'].map((end) => [`Connect failed: redis://:s3cret@redis?client=jane.citizen@citizen-family.net${end}`, `Connect failed: redis://:[Filtered]${end}`]),
+  // (what follows the marker and a colon is read as its value)
+  ['Connect failed: redis://:s3cret@redis?client=jane.citizen@citizen-family.net:1', 'Connect failed: redis://:[Filtered]:[Filtered]'],
+  ['GET http://127.0.0.1:4194/a/b/jane@example.com/tail failed', 'GET http://127.0.0.1:[Filtered]/tail failed'],
+  [`GET http://127.0.0.1:4194/${'a/'.repeat(150)}jane@example.com/tail failed`, 'GET http://127.0.0.1:[Filtered]/tail failed'],
+  ['Connect failed: postgresql://cincin:p@ss?w0rd@db.example.com/x', 'Connect failed: postgresql://cincin:[Filtered]/x'],
+  // a dotted user's too, whose password starts with digits
+  ['postgresql://postgres.abcdefgh:1234#hunter2/x@db.example.com/postgres', 'postgresql://postgres.abcdefgh:[Filtered]/postgres'],
+  ['postgresql://app.user:2024/pw/s3cret@db.example.com', 'postgresql://app.user:[Filtered]'],
+  // but not the host of a password with none of them before its @
+  ['Connect failed: postgresql://cincin:s3cret@db.example.com/x', 'Connect failed: postgresql://cincin:[Filtered]db.example.com/x'],
   [`Connect failed: postgresql://u:${'p'.repeat(300)}@db.example.com:5432/x`, 'Connect failed: postgresql://u:[Filtered]db.example.com:5432/x'],
   [`Connect failed: postgresql://u:${'p'.repeat(300)}@db/x`, 'Connect failed: postgresql://u:[Filtered]db/x'],
   // but not past another link: its password and host are its own

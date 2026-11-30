@@ -25,7 +25,7 @@ const FILTERED = '[Filtered]';
 const SENSITIVE_WORDS = {
   name: ['name'], nick: ['name'], label: ['name'], holder: ['name'], owner: ['name'], recipient: ['name'], contact: ['name'], author: ['name'],
   dob: ['number'], birth: ['number'], born: ['number'], phone: ['number'], mobile: ['number'], cell: ['number'], tel: ['number'],
-  msisdn: ['number'], address: [], mail: [], card: [], ccnum: [], cvc: ['number'], cvv: ['number'], expir: ['number'], iban: ['number'],
+  msisdn: ['number'], address: [], mail: [], card: ['number'], ccnum: [], cvc: ['number'], cvv: ['number'], expir: ['number'], iban: ['number'],
   bsb: ['number'], account: ['number'], acct: ['number'], routing: [], pass: ['secret'], pwd: ['secret'], apikey: ['token', 'secret'], sortcode: [],
   secret: ['token', 'secret'], pin: ['number'], otp: ['token', 'number', 'secret'], token: ['token', 'secret'], jwt: ['token', 'secret'],
   fcm: ['token', 'secret'], xaccess: ['token', 'secret'], auth: ['token', 'secret'], cookie: ['token', 'secret'], session: ['token', 'secret'],
@@ -190,7 +190,7 @@ const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)|#?\d+`;
 // is no word of the key (captured)
 const SEPARATOR = [
   String.raw`${QUOTE}\s*(?:=>|->|[=:\uff1a>\u2013\u2014]|%(?:25)?3[AaDd])${SPACE}*${QUOTE}`,
-  String.raw`${SPACE}+[-|~]${SPACE}+${QUOTE}`,
+  String.raw`${SPACE}+(?:--?|[|~])${SPACE}+${QUOTE}`,
   String.raw`${SPACE}+${WORD_SEPARATOR}(?:${SPACE}+${QUOTE}|(?=[\r\n]|$))`,
   String.raw`(\.?${SPACE}+)(?=[#(]?\+?\d|\[phone\])(?!#?\d{1,2}${SPACE}*[:=])`,
 ].join('|');
@@ -310,8 +310,8 @@ function valueEnd(text, start, kind, quote) {
   }
 }
 
-// A word and the spaces after it, before more on its line
-const WORD_BEFORE_MORE = /(?<![\w-])([\w-]+)[^\S\r\n]+(?=\S)/g;
+// A word (and any bracket that closes after it) and the spaces after it, before more on its line
+const WORD_BEFORE_MORE = /(?<![\w-])([\w-]+)[)\]]?[^\S\r\n]+(?=\S)/g;
 // Words a value can follow with no separator: a secret's and a name's (SENSITIVE_WORDS)
 const BARE_SECRET_KEY = new RegExp(anyOf('secret'));
 const BARE_NAME_KEY = new RegExp(anyOf('name'));
@@ -320,10 +320,10 @@ const SAYS_WHAT_HAPPENED = ['expired', 'invalid', 'missing', 'required', 'revoke
   'incorrect', 'changed', 'updated', 'verified', 'created', 'deleted', 'provided', 'accepted', 'generated', 'unavailable', 'malformed',
   'length', 'policy', 'strength', 'format', 'registered', 'restored', 'failed', 'rotated', 'stored', 'cleared', 'removed'];
 // What starts a value after them: a word that holds a digit (of three characters or more) or has
-// six or more, but for one that says what happened to a secret; or two words that start with a
+// six or more, but for one that says what happened to a secret; or a word that starts with a
 // capital, or a quote or a bracket
 const BARE_SECRET = new RegExp(String.raw`(?!(?:${SAYS_WHAT_HAPPENED.join('|')})(?![\w-]))(?:(?=\S*\d)\S{3}|\S{6})`, 'iy');
-const BARE_NAME = /[A-Z][\w'-]*[^\S\r\n]+[A-Z]|["'(\[\u201c]/y;
+const BARE_NAME = /[A-Z"'(\[\u201c]/y;
 // A word after them that is a word of the same key (with a letter), which the key's separator
 // follows, or a separator word: what follows it is the key's value, read with the key
 const KEY_GOES_ON = new RegExp(String.raw`(?=[^\s:=]*[A-Za-z])\S*[:=](?=\s|$)|(?:${SEPARATOR_WORDS.join('|')})(?![\w-])`, 'iy');
@@ -448,19 +448,19 @@ const outsideIds = (marker, { runs = true } = {}) => (match, ...rest) => {
   if (inId(text, at, match.length, runs)) return match;
   return typeof marker === 'function' ? marker(match) : marker;
 };
-// What can be written between the groups of a card or phone number: a space, a no-break space or a
-// dash of any kind
-const GROUP = String.raw`[ \u00a0\u2009\u202f\u2010-\u2013-]`;
+// What can be written between the groups of a card or phone number: a space, a no-break, figure,
+// thin or narrow space, or a dash of any kind
+const GROUP = String.raw`[ \u00a0\u2007\u2009\u202f\u2010-\u2014-]`;
 // 13 to 19 digits that start with 2 to 6, as cards' do (a time in milliseconds starts with 1), in
 // groups or not (of one or two spaces or dashes, dots, underscores or slashes), that are no part of
 // a longer number, glued on to letters or not, but for an ID's; replaced only when it is in a card
 // number's groups and the Luhn check says it's a card number
 const CARD = new RegExp(String.raw`(?<!\d)[2-6](?:(?:${GROUP}{1,2}|[._/])?\d){12,18}(?!\d)`, 'g');
-// Two letters, two digits and 11 to 31 letters or digits, in groups of four or not, of spaces or
+// Two letters, two digits and 11 to 31 letters or digits, in groups of four or not, of spaces, dots or
 // dashes, in any case. It takes the rest of its run of letters and digits, so IBANs glued together
 // go as one. It is replaced only when it starts with an IBAN of a country that has them, of that
 // country's length or more, holding 4 digits or more (ibanFiltered).
-const IBAN = /(?<![A-Za-z])[A-Za-z]{2}\d{2}(?:[ -]?[A-Za-z0-9]{4}){2,7}(?:[ -]?[A-Za-z0-9]{1,3})?[A-Za-z0-9]*/g;
+const IBAN = /(?<![A-Za-z])[A-Za-z]{2}\d{2}(?:[ .-]?[A-Za-z0-9]{4}){2,7}(?:[ .-]?[A-Za-z0-9]{1,3})?[A-Za-z0-9]*/g;
 // What can be between a phone number's digits: one or two of a GROUP
 const PHONE_GAP = `${GROUP}{0,2}`;
 // A + and 8 to 12 more digits, or a 0 and 8 to 12 more, or an area code in brackets and 7 to 12
@@ -516,7 +516,7 @@ const IBAN_LENGTHS = Object.fromEntries(('AD24 AE23 AL28 AT20 AZ28 BA20 BE16 BG2
   + 'SE24 SI19 SK24 SM27 ST25 SV28 TL23 TN24 TR26 UA29 VA22 VG24 XK20').split(' ').map((entry) => [entry.slice(0, 2), Number(entry.slice(2))]));
 const ACCOUNT_PART = /^[A-Z]{0,4}\d+$/;
 // An IBAN in groups of four, of one separator throughout
-const GROUPED_IBAN = /^[A-Za-z]{2}\d{2}([ -])[A-Za-z0-9]{4}(?:\1[A-Za-z0-9]{4})*(?:\1[A-Za-z0-9]{1,3})?$/;
+const GROUPED_IBAN = /^[A-Za-z]{2}\d{2}([ .-])[A-Za-z0-9]{4}(?:\1[A-Za-z0-9]{4})*(?:\1[A-Za-z0-9]{1,3})?$/;
 /** Whether an IBAN's check digits are right: moved to its end, it is 1 more than a multiple of 97. */
 function passesMod97(iban) {
   let rest = 0;
@@ -530,7 +530,7 @@ function ibanHead(match, length) {
   let held = 0;
   let at = 0;
   while (held < length) {
-    if (match[at] !== ' ' && match[at] !== '-') held += 1;
+    if (!' .-'.includes(match[at])) held += 1;
     at += 1;
   }
   return match.slice(0, at);
@@ -542,11 +542,11 @@ function ibanHead(match, length) {
  * groups) and its account part digits after up to four letters (a bank's code), as an ID's is not.
  */
 const ibanFiltered = (match) => {
-  const compact = match.replace(/[ -]/g, '').toUpperCase();
+  const compact = match.replace(/[ .-]/g, '').toUpperCase();
   const length = IBAN_LENGTHS[compact.slice(0, 2)];
   if (!length || compact.length < length || (compact.slice(0, length).match(/\d/g) ?? []).length < 4) return match;
   const checks = passesMod97(compact.slice(0, length));
-  if (!/[ -]/.test(match)) return ACCOUNT_PART.test(compact.slice(4, length)) && checks ? '[iban]' : match;
+  if (!/[ .-]/.test(match)) return ACCOUNT_PART.test(compact.slice(4, length)) && checks ? '[iban]' : match;
   const head = ibanHead(match, length);
   if (GROUPED_IBAN.test(head) && (/^[A-Z]{2}/.test(match) || checks)) return `[iban]${match.slice(head.length)}`;
   return compact.length === length && checks ? '[iban]' : match;

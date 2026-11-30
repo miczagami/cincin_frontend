@@ -504,9 +504,10 @@ for (const [text, expected] of [
   ['Stripe 402: cvv-123', 'Stripe 402: cvv-[Filtered]'],
   // Words whose last is a key are read as each of them too, so a phone word among them counts
   ['SMS failed: phone name 0412 345 678', 'SMS failed: phone name [Filtered]'],
-  // A number after any other word is kept, as one after a key that is no one's data
+  // A number after any other word is kept, as one after a key that is no one's data (but a card
+  // word goes with the words after it)
   ['Retry 2 of game=g-42', 'Retry 2 of game=g-42'],
-  ['Checkout failed: card declined 3 times', 'Checkout failed: card declined 3 times'],
+  ['Checkout failed: card declined 3 times', 'Checkout failed: card declined [Filtered]'],
   ['Render failed: phoneModel 7', 'Render failed: phoneModel 7'],
   ['Upgrade failed: Account type 2', 'Upgrade failed: Account type 2'],
   ['Login failed: password 3 times', 'Login failed: password 3 times'],
@@ -630,6 +631,7 @@ for (const [text, expected] of [
   ['name – Jane Citizen', 'name – [Filtered]'],
   ['displayName—Jane Citizen', 'displayName—[Filtered]'],
   ['name - Jane Citizen', 'name - [Filtered]'],
+  ['password -- hunter2', 'password -- [Filtered]'],
   ['name - "Jane Citizen"', 'name - "[Filtered]'],
   ['name | Jane Citizen', 'name | [Filtered]'],
   ['name ~ Jane Citizen', 'name ~ [Filtered]'],
@@ -705,6 +707,16 @@ for (const [text, expected] of [
   ...['jwt', 'sid', 'session', 'auth', 'fcm', 'cookie', 'signature', 'otp'].map((word) => [`Invalid ${word} abc123def456`, `Invalid ${word} [Filtered]`]),
   ...['holder', 'owner', 'recipient', 'contact', 'author'].map((word) => [`Invalid ${word} Jane Citizen`, `Invalid ${word} [Filtered]`]),
   ['Account holder Jane Citizen', 'Account holder [Filtered]'],
+  // After a name's word, a word that starts with a capital, as the backend reads it
+  ['Name Jane', 'Name [Filtered]'],
+  ['--name Jane', '--name [Filtered]'],
+  ['Join failed: name Jane taken', 'Join failed: name [Filtered]'],
+  ["SELECT * FROM users WHERE name LIKE 'Jane%'", 'SELECT * FROM users WHERE name [Filtered]'],
+  ["SELECT * FROM users WHERE name IN ('Jane')", 'SELECT * FROM users WHERE name [Filtered]'],
+  ["INSERT INTO users (email, display_name) VALUES ('x', 'Jane Citizen')", 'INSERT INTO users (email, display_name) [Filtered]'],
+  // After a card's word, a number
+  ['card 4242', 'card [Filtered]'],
+  ['card 4242: declined', 'card [Filtered]'],
   // After a key of two words that ends in key or code
   ['API key abc123def', 'API key [Filtered]'],
   ['Upload failed: secret key abc123def', 'Upload failed: secret key [Filtered]'],
@@ -723,7 +735,6 @@ for (const text of [
   'Login failed: password wrong',
   'Login failed: password 3 times',
   'Join failed: name taken',
-  'Join failed: name Jane taken',
   'Upload failed: fileName "report.pdf"',
   // or a word that says what happened to a secret
   '[Push] Token registered (android)',
@@ -819,6 +830,8 @@ for (const [text, expected] of [
   ['Call 202 555 0123 now', 'Call [phone] now'],
   ['Call 1-202-555-0123 now', 'Call [phone] now'],
   ['Call 2025550123 now', 'Call [phone] now'],
+  ['Call +61\u2007412\u2007345\u2007678 now', 'Call [phone] now'],
+  ['Call 0412\u2014345\u2014678 now', 'Call [phone] now'],
   // Or a country code with no +: Australia's, New Zealand's, the UK's and North America's
   ['SMS to 61412345678 failed', 'SMS to [phone] failed'],
   ['SMS to 6421234567 failed', 'SMS to [phone] failed'],
@@ -844,6 +857,7 @@ for (const [text, expected] of [
   ['Payout to DE893704004405320130 00 failed', 'Payout to [iban] failed'],
   ['Payout to De89 3704 0044 0532 0130 00 failed', 'Payout to [iban] failed'],
   ['Payout to dE89370400440532013000 failed', 'Payout to [iban] failed'],
+  ['Payout to DE89.3704.0044.0532.0130.00 failed', 'Payout to [iban] failed'],
   ['Payout to De12 3704 0044 0532 0130 00 failed', 'Payout to De12 3704 [phone] [Filtered]'],
   // An Australian bank account: a BSB and its account number
   ['Payout to 062-000 12345678 failed', 'Payout to [Filtered] failed'],

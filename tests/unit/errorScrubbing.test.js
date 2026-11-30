@@ -273,6 +273,7 @@ for (const [shape, text, expected] of [
   ['a sort code', 'Payout failed: Sort code: 20 00 00; retrying', 'Payout failed: Sort code: [Filtered]'],
   ['a routing number', 'Payout failed: Routing number = 011 000 015; retrying', 'Payout failed: Routing number = [Filtered]'],
   ['an account number with two spaces between its words', 'Payout failed: account  number: 12 3456 7890; retrying', 'Payout failed: account  number: [Filtered]'],
+  ['a key joined from two words with two spaces between them', 'Charge failed: Cc  num: 4111 1111; retrying', 'Charge failed: Cc  num: [Filtered]'],
   // Any two words that make a key when joined, and end with a word keys end with
   ['a phone no', 'SMS failed: Phone no: +61 412 345 678; retrying', 'SMS failed: Phone no: [Filtered]'],
   ['a telephone number', 'SMS failed: Telephone number: +61 412 345 678; retrying', 'SMS failed: Telephone number: [Filtered]'],
@@ -589,6 +590,8 @@ for (const [text, expected] of [
   ['dob 19900412', 'dob [Filtered]'],
   ['born 19900412', 'born [Filtered]'],
   ['To: Bob Smith', 'To: [Filtered]'],
+  // Whose value, as no token's, goes to the end of its line in a link too
+  ['Redirect failed: /login?from=/clubs&next=2', 'Redirect failed: /login?from=[Filtered]'],
   ['from: Jane Citizen <jane@example.com>', 'from: [Filtered]'],
   ['[{"type":"field","value":"Jane Citizen","msg":"Invalid value","path":"displayName"}]', '[{"type":"field","value":"[Filtered]'],
   ['{"field":"password","value":"hunter2"}', '{"field":"password","value":"[Filtered]'],
@@ -603,6 +606,11 @@ for (const text of [
   'Scan failed: passport: expired',
   'Booking failed: passenger: 2',
   'Tests passed: 3',
+  'Route failed: compass: north',
+  'Proxy failed: bypass: on',
+  'Listener failed: passive: true',
+  'Render failed: passthrough: 1',
+  'Render failed: placeholder: Search',
   'Redirect failed: path to: /clubs',
   'Install failed: pwa: 2',
   'Render failed: side: left',
@@ -622,6 +630,7 @@ for (const [text, expected] of [
   ['name – Jane Citizen', 'name – [Filtered]'],
   ['displayName—Jane Citizen', 'displayName—[Filtered]'],
   ['name - Jane Citizen', 'name - [Filtered]'],
+  ['name - "Jane Citizen"', 'name - "[Filtered]'],
   ['name | Jane Citizen', 'name | [Filtered]'],
   ['name ~ Jane Citizen', 'name ~ [Filtered]'],
   ['<password>hunter2</password>', '<password>[Filtered]'],
@@ -640,6 +649,12 @@ for (const [text, expected] of [
   ['Guest name(s): Jane Citizen, Bob Smith', 'Guest name(s): [Filtered]'],
   ['Name*: Jane Citizen', 'Name*: [Filtered]'],
   ['Name #2: Jane Citizen', 'Name #2: [Filtered]'],
+  // But a number after a secret's or a number's key is its value, though a separator follows it
+  ['Declined: pin 1234: wrong', 'Declined: pin [Filtered]'],
+  ['Declined: pin 12: wrong', 'Declined: pin [Filtered]'],
+  ['Declined: cvv 123: wrong', 'Declined: cvv [Filtered]'],
+  ['Declined: password 1234: wrong', 'Declined: password [Filtered]'],
+  ['Declined: PIN for card 4242: 1234', 'Declined: PIN for card [Filtered]'],
   ['Guest name 2: Jane Citizen', 'Guest name 2: [Filtered]'],
   ['(name): Jane Citizen', '(name): [Filtered]'],
   // Quotes written as in HTML, a JavaScript string or a URL, and separators written as in a URL twice
@@ -650,6 +665,7 @@ for (const [text, expected] of [
   ['data=%7B%22password%22%3A%22hunter2%22%7D', 'data=%7B%22password%22%3A%22[Filtered]'],
   ['%22name%22%3A%22Jane%20Citizen%22', '%22name%22%3A%22[Filtered]'],
   ['name%253DJane', 'name%253D[Filtered]'],
+  ['%5Bpassword%5D=hunter2', '%5Bpassword%5D=[Filtered]'],
 ]) {
   test(`"${text}" is filtered after its separator`, () => {
     assert.equal(scrubbed(text), expected);
@@ -676,6 +692,8 @@ for (const [text, expected] of [
   ['credentials hunter2', 'credentials [Filtered]'],
   ['token expiredtoday', 'token [Filtered]'],
   ['name Jane Citizen', 'name [Filtered]'],
+  // But for what scrubbing put in place of it
+  ['Invite failed: name jane@x.com', 'Invite failed: name [email]'],
   ['Guest named Jane Citizen already exists', 'Guest named [Filtered]'],
   ['Invalid name "Jane Citizen"', 'Invalid name [Filtered]'],
   ['Display name "Jane Citizen" already taken', 'Display name [Filtered]'],
@@ -693,6 +711,7 @@ for (const text of [
   'Login failed: password 3 times',
   'Join failed: name taken',
   'Join failed: name Jane taken',
+  'Upload failed: fileName "report.pdf"',
 ]) {
   test(`"${text}" is kept as it is, as no value after its key`, () => {
     assert.equal(scrubbed(text), text);
@@ -750,6 +769,8 @@ for (const [text, expected] of [
   ['Pay to DE89-3704-0044-0532-0130-00 now', 'Pay to [iban] now'],
   ['Pay to GB82-WEST-1234-5698-7654-32 now', 'Pay to [iban] now'],
   ['Pay to GB33 BUKB 2020 1555 5555 55 now', 'Pay to [iban] now'],
+  // Whole, though its digits would pass for a card number's
+  ['Pay to GB33 BUKB 2020 1555 5555 56 now', 'Pay to [iban] now'],
   // Dates with the year first, and with the month's name
   ['Age check failed for 1990/04/12', 'Age check failed for [date]'],
   ['Age check failed for 1990.04.12', 'Age check failed for [date]'],
@@ -761,6 +782,9 @@ for (const [text, expected] of [
   ['born 1990-05-14', 'born [date]'],
   ['born 14.05.1990', 'born [date]'],
   ['born 05/14/1990', 'born [date]'],
+  // A date glued on to a word before a letter, a card number before an underscore
+  ['Age check failed for 1990-04-12abc', 'Age check failed for [date]abc'],
+  ['Paid with 4242424242424242_ref today', 'Paid with [card]_ref today'],
   // An email written as in a URL
   ['GET /api/invites/jane%40example.com failed', 'GET /api/invites/[email] failed'],
   // Stripe's secret keys, as the backend writes them, and its customer, payment and checkout IDs
@@ -783,6 +807,8 @@ for (const [text, expected] of [
   ['GET /verify/abcdefghij0123456789xyz failed', 'GET /verify/[Filtered] failed'],
   ['GET /api/invites/abcdefghij0123456789xyz/accept failed', 'GET /api/invites/[Filtered]/accept failed'],
   ['GET /auth/magic/abcdefghij0123456789xyz failed', 'GET /auth/magic/[Filtered] failed'],
+  ['GET /games/shared/0123456789abcdef0123456789abcdef failed', 'GET /games/shared/[Filtered] failed'],
+  ['GET /reset/abcdefghij0123456789xyz failed', 'GET /reset/[Filtered] failed'],
   // A one-time code before the words that name it, and the name of who is signed in
   ['482913 is your verification code', '[Filtered] is your verification code'],
   ['Sync failed: signed in as Jane Citizen', 'Sync failed: signed in as [Filtered]'],
@@ -866,6 +892,54 @@ for (const [text, expected] of [
     assert.equal(scrubbed(text), expected);
   });
 }
+
+// Random IDs as Sentry, the database (cuids) and the app write them, from a seeded generator so
+// a failure can be run again
+function randomIds(count) {
+  let seed = 42;
+  const next = () => { seed = (seed * 1103515245 + 12345) % 2 ** 31; return seed / 2 ** 31; };
+  const of = (alphabet, length) => Array.from({ length }, () => alphabet[Math.floor(next() * alphabet.length)]).join('');
+  const hex = '0123456789abcdef';
+  const ids = [];
+  for (let i = 0; i < count; i += 1) {
+    const uuid = `${of(hex, 8)}-${of(hex, 4)}-4${of(hex, 3)}-${of('89ab', 1)}${of(hex, 3)}-${of(hex, 12)}`;
+    ids.push(uuid, uuid.toUpperCase(), of(hex, 32), of(hex, 16), `c${of('0123456789abcdefghijklmnopqrstuvwxyz', 24)}`);
+  }
+  return ids;
+}
+
+test("random IDs are kept, alone and in a link: Sentry's event, trace and span IDs, UUIDs and cuids", () => {
+  const changed = randomIds(5000).flatMap((id) => [id, `GET /api/games/${id}/opt-out failed`]).filter((text) => scrubbed(text) !== text);
+  assert.deepEqual(changed.slice(0, 5).map((text) => [text, scrubbed(text)]), []);
+});
+
+test("Sentry's own fields are sent as they are", () => {
+  const own = {
+    event_id: '20f388fa22a469a8870196bee8edb88a',
+    release: 'cincin-app@1.2.2024',
+    environment: 'production',
+    modules: { '@sentry/react': '11.20.0' },
+    sdk: { name: 'sentry.javascript.react', version: '11.20.0' },
+    user: { id: 'cx6yrmhx81fb12n27pus6iwh5' },
+    transaction: '/api/games/cx6yrmhx81fb12n27pus6iwh5/opt-out',
+    contexts: {
+      trace: { trace_id: 'ac56152824ed41adb16f96b2ed78b8c2', span_id: '20a7fe78540c4f58' },
+      device: { model: 'SM-G0412345678', memory_size: 4123456789 },
+      os: { name: 'Android', version: '12.04.1990', build: '0412345678' },
+      browser: { name: 'Chrome', version: '131.0.6778.04' },
+      app: { app_start_time: '1990-04-12T00:00:00Z' },
+    },
+  };
+  assert.deepEqual(scrubEvent(structuredClone(own)), own);
+});
+
+test('a part of an event that cannot be read is filtered, and the rest of the event is sent', () => {
+  const extra = { score: 42 };
+  Object.defineProperty(extra, 'player', { enumerable: true, get() { throw new Error('detached'); } });
+  const event = scrubEvent({ message: 'Join failed for jane@x.com', extra });
+  assert.equal(event.message, 'Join failed for [email]');
+  assert.deepEqual(event.extra, '[Filtered]');
+});
 
 test('an object key that is an email or a phone number is filtered as it would be in text', () => {
   assert.deepEqual(
@@ -1158,7 +1232,7 @@ test("a token of one word in a link is filtered up to the link's next parameter,
   assert.equal(scrubbed('Redirect to /join?token=abc&next=/clubs#invite'), 'Redirect to /join?token=[Filtered]&next=/clubs#invite');
   assert.equal(scrubbed('Redirect to /join?token=abc,def&next=/clubs'), 'Redirect to /join?token=[Filtered]&next=/clubs');
   // As in any link, of a token, an auth, a session, a signature, a secret, a cookie, an OTP, a code or a key
-  for (const key of ['access_token', 'auth', 'session_id', 'signature', 'client_secret', 'cookie', 'otp', 'code', 'api_key']) {
+  for (const key of ['access_token', 'auth', 'session_id', 'sid', 'signature', 'client_secret', 'cookie', 'otp', 'code', 'api_key']) {
     assert.equal(scrubbed(`GET /join?${key}=abc&page=2 failed`), `GET /join?${key}=[Filtered]&page=2 failed`, key);
   }
   // The next parameter's name can hold a path or an index
@@ -1260,13 +1334,32 @@ test('a shape that either cut would split is filtered whole, or not sent at all'
   }
 });
 
-test('a cut message is scrubbed again to itself', () => {
-  for (const tail of ['name=Jane Citizen', 'email:', 'names=Jane,', 'password: [Filtered] and more']) {
-    for (let into = 0; into < 24; into += 1) {
-      const once = scrubbed(`${' '.repeat(SENT_LENGTH - 6 - into)}${tail} ${'z'.repeat(SENT_LENGTH)}`);
+test('a cut message is scrubbed again to itself, and is no longer than is sent, wherever the cut falls', () => {
+  // A line after each, so what is left of the text is long once it is scrubbed, and the cut falls
+  // in each place of what scrubbing put in place of the value
+  for (const tail of ['name=Jane Citizen', 'email:', 'names=Jane,', 'password: [Filtered] and more', 'Call 0412 345 678']) {
+    for (let into = 0; into < 96; into += 1) {
+      const once = scrubbed(`${' '.repeat(SENT_LENGTH - 100 + into)}${tail}\n${'z '.repeat(SENT_LENGTH)}`);
+      assert.ok(once.length <= SENT_LENGTH, `${tail} at ${into}: ${once.length} characters`);
       assert.equal(scrubbed(once), once, `${tail} at ${into}`);
     }
   }
+});
+
+test('a string takes no longer to scrub however long it is past what is read', () => {
+  const secondsToScrub = (text) => {
+    let least = Infinity;
+    for (let i = 0; i < 3; i += 1) {
+      const started = performance.now();
+      scrubbed(text);
+      least = Math.min(least, (performance.now() - started) / 1000);
+    }
+    return least;
+  };
+  const long = (size) => 'Failed: a b c '.repeat(size / 14);
+  const one = secondsToScrub(long(2 ** 20));
+  const sixteen = secondsToScrub(long(2 ** 24));
+  assert.ok(sixteen < 3 * one + 0.05, `${one.toFixed(3)}s for a megabyte, ${sixteen.toFixed(3)}s for 16`);
 });
 
 test('scrubbing takes time in proportion to the text: twice as much text that defeats a pattern takes less than three times as long', () => {
@@ -1438,6 +1531,11 @@ test('scrubbing takes time in proportion to the text: twice as much text that de
       'an address over many lines': `address: a${long('\nb')}`,
       'a value that goes on past many backslashes': `names: a${long(' \\\nb')}`,
       'many keys of empty quotes': long('name: ""\n'),
+      // Shapes kept out of IDs
+      'many phone numbers each before a dash': long('+61412345678-'),
+      'a phone number before a dash and a long run of digits': `x 0412345678-${long('1')}`,
+      'a run shaped like many IBANs of hex': long('be12'),
+      'many days before what could be a month': long('7-Febc-'),
     };
   };
   // Read whole, with no cut, as in an event a text is read up to the length it is cut to

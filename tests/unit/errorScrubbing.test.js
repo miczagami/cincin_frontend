@@ -705,6 +705,11 @@ for (const [text, expected] of [
   ...['jwt', 'sid', 'session', 'auth', 'fcm', 'cookie', 'signature', 'otp'].map((word) => [`Invalid ${word} abc123def456`, `Invalid ${word} [Filtered]`]),
   ...['holder', 'owner', 'recipient', 'contact', 'author'].map((word) => [`Invalid ${word} Jane Citizen`, `Invalid ${word} [Filtered]`]),
   ['Account holder Jane Citizen', 'Account holder [Filtered]'],
+  // After a key of two words that ends in key or code
+  ['API key abc123def', 'API key [Filtered]'],
+  ['Upload failed: secret key abc123def', 'Upload failed: secret key [Filtered]'],
+  ['Private key abc123def', 'Private key [Filtered]'],
+  ['Join failed: invite code ABC123', 'Join failed: invite code [Filtered]'],
   ['Invalid label "Jane Citizen"', 'Invalid label [Filtered]'],
 ]) {
   test(`"${text}" is filtered from the word after its key`, () => {
@@ -725,6 +730,8 @@ for (const text of [
   'Refresh failed: auth required',
   'Session expired',
   'Login failed: password mismatch',
+  'Request failed with status code 503',
+  'Unknown country code 61',
 ]) {
   test(`"${text}" is kept as it is, as no value after its key`, () => {
     assert.equal(scrubbed(text), text);
@@ -878,6 +885,21 @@ for (const [text, expected] of [
   // Slack and GitHub tokens, and a private key from its BEGIN line to its END line
   ['Slack: xoxb-1234-5678-abcdef failed', 'Slack: [Filtered] failed'],
   ['GitHub: ghp_abcdefghijklmnopqrstuvwxyz0123456789 failed', 'GitHub: [Filtered] failed'],
+  // Provider keys by their shape alone: Anthropic's, OpenAI's, SendGrid's, AWS's and Google's, and a
+  // Slack webhook's path
+  ['Anthropic: sk-ant-api03-abcdefghijklmnop failed', 'Anthropic: [Filtered] failed'],
+  ['OpenAI: sk-proj-abcdefghijklmnop failed', 'OpenAI: [Filtered] failed'],
+  ['SendGrid: SG.abcdefghij.klmnopqrstuv failed', 'SendGrid: [Filtered] failed'],
+  ['AWS: AKIAIOSFODNN7EXAMPLE failed', 'AWS: [Filtered] failed'],
+  ['Upload failed: key AKIAIOSFODNN7EXAMPLE0412345678', 'Upload failed: key [Filtered][phone]'],
+  ['Google: AIzaSyA1234567890abcdefghijklmnopqrstu failed', 'Google: [Filtered] failed'],
+  ['POST https://hooks.slack.com/services/T000/B000/XXXXXXXX failed', 'POST https://hooks.slack.com/services/[Filtered] failed'],
+  // The row Postgres failed to write, which holds its columns' values, to its closing bracket
+  ['Insert failed: Failing row contains (a, jane@x.com, Jane Citizen, 2).', 'Insert failed: Failing row contains [Filtered].'],
+  ['Failing row contains (a,\nJane Citizen, 2).\nnext', 'Failing row contains [Filtered].\nnext'],
+  ['Failing row contains (a, Jane (JC) Citizen', 'Failing row contains [Filtered]'],
+  // A secret glued on to its word
+  ['Login failed: password1232026-11-29T10:00:00Z', 'Login failed: password[Filtered]'],
   ['-----BEGIN RSA PRIVATE KEY-----\nMIIEvQIBADANBgkq\n-----END RSA PRIVATE KEY-----\nnext', '[Filtered]\nnext'],
   ['Key: -----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkq\nhkiG9w0BAQEFAASC', 'Key: [Filtered]'],
   // A password in a link, after its user, with the @ after it: it can hold an @, a /, a ? or a #,
@@ -1748,6 +1770,9 @@ test('scrubbing takes time in proportion to the text: four times as much text th
       'many numbers that start with a country code': long('6141 '),
       'many Stripe keys with no key': long('sk_live_'),
       'many Slack tokens with no token': long('xoxb-'),
+      'many rows Postgres failed to write': long('Failing row contains (a)\n'),
+      'many secrets glued on to their word': long('password1 '),
+      'many keys of two words that end in key': long('a key b '),
       'many words of who is signed in': long('signed in as '),
       "a link's password that never ends": `a://b:${long('c')}`,
       'a run of digits and words, each after a digit': long('1990-01-01Tab'),

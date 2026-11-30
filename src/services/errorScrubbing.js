@@ -113,8 +113,29 @@ const PEM = /-----BEGIN [A-Z0-9 ]*-----(?:(?!-----END )[\s\S])*(?:-----END [A-Z0
 // Stripe's secret and webhook keys, and its customer, payment method, payment and checkout IDs
 const STRIPE_KEY = /(?<![A-Za-z_-])(?:(?:sk|rk|pk)_(?:live|test)|whsec)_\w+/g;
 const STRIPE_ID = /(?<![A-Za-z_-])(?:cus|pm|pi|seti|acct|cs_(?:live|test))_\w{6,}/g;
-// Slack's and GitHub's tokens
-const SERVICE_TOKEN = /(?<![A-Za-z_-])(?:xox[abposr]-[\w-]+|gh[pousr]_\w{20,}|github_pat_\w+)/g;
+// Slack's and GitHub's tokens, and Anthropic's, OpenAI's, SendGrid's, AWS's and Google's keys, by
+// their shape alone
+const SERVICE_TOKEN = /(?<![A-Za-z_-])(?:xox[abposr]-[\w-]+|gh[pousr]_\w{20,}|github_pat_\w+|sk-(?:ant|proj)-[\w-]+|SG\.[\w-]{8,}\.[\w-]{8,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,})/g;
+// A Slack webhook's path, which posts to its channel
+const SLACK_WEBHOOK = /(hooks\.slack\.com\/services\/)[\w/-]+/gi;
+// The row Postgres failed to write, which holds its columns' values: from its opening bracket to
+// the next that closes a line, over lines too, or to the end of the text
+const FAILING_ROW = /Failing row contains \(/g;
+const ROW_END = /\)(?=\.?(?:[\r\n]|$))/g;
+function scrubFailingRows(text) {
+  let out = '';
+  let copied = 0;
+  FAILING_ROW.lastIndex = 0;
+  for (let match = FAILING_ROW.exec(text); match; match = FAILING_ROW.exec(text)) {
+    const start = FAILING_ROW.lastIndex - 1;
+    ROW_END.lastIndex = start;
+    const end = ROW_END.exec(text) ? ROW_END.lastIndex : text.length;
+    out += text.slice(copied, start) + FILTERED;
+    copied = end;
+    FAILING_ROW.lastIndex = end;
+  }
+  return out + text.slice(copied);
+}
 // The password of a link's user and the @ after it: scheme://user:password@host. It runs to the
 // first @ a host follows, one that ends at a space, a /, a ? a # or the end, as a password can hold
 // an @, a /, a ? or a # ("p@ss/w0rd", "pa?ss"), and at most so far; a host holds none of them, so an
@@ -314,13 +335,19 @@ const KEY_GOES_ON = new RegExp(String.raw`(?=[^\s:=]*[A-Za-z])\S*[:=](?=\s|$)|(?
 function scrubBareValues(text) {
   let out = '';
   let copied = 0;
+  let previous = null; // the word before, when it is straight before this one
   WORD_BEFORE_MORE.lastIndex = 0;
-  for (let match = WORD_BEFORE_MORE.exec(text); match; match = WORD_BEFORE_MORE.exec(text)) {
+  for (let match = WORD_BEFORE_MORE.exec(text); match; previous = match, match = WORD_BEFORE_MORE.exec(text)) {
     const key = normaliseKey(match[1]);
     if (isException(key)) continue;
     const start = WORD_BEFORE_MORE.lastIndex;
+    // A key of two words that ends in key or code is a secret's ("API key", "invite code"), but for
+    // one that is no one's data ("status code")
+    const pair = previous && previous.index + previous[0].length === match.index && /^(?:key|code)s?$/.test(key)
+      ? normaliseKey(previous[1] + match[1]) : '';
+    const secret = BARE_SECRET_KEY.test(key) || (pair !== '' && !isException(pair));
     // A key can be both ("author" holds "auth")
-    const values = [...(BARE_SECRET_KEY.test(key) ? [BARE_SECRET] : []), ...(BARE_NAME_KEY.test(key) ? [BARE_NAME] : [])];
+    const values = [...(secret ? [BARE_SECRET] : []), ...(BARE_NAME_KEY.test(key) ? [BARE_NAME] : [])];
     KEY_GOES_ON.lastIndex = start;
     if (!values.some((value) => { value.lastIndex = start; return value.test(text); }) || KEY_GOES_ON.test(text)) continue;
     const end = lineEnd(text, start);
@@ -460,6 +487,8 @@ const PHONE = new RegExp(String.raw`(?:${[
 // ("cvc123"), or to "acc" that starts its word ("Acc#12345678"), and the rest of its line, letters
 // glued on to it too ("pin1234abc"), but for an ID's ("cmxb7cvc308..." is a cuid). Words that only
 // end with one are read so too ("hotel2024").
+// A secret glued on to its word with a digit first ("password123"), and the rest of its line
+const GLUED_SECRET = /(?<=(?:password|passwd|passcode|pwd|secret|token)[-_#]?)\d[^\r\n]*/gi;
 const GLUED_NUMBER = new RegExp(
   String.raw`(?:(?<=(?:${NUMBER_WORDS.join('|')})(?:no|num|number|nr)?[-_#]?)\+?\d(?:[ -]?\d){3}|(?<=(?<![A-Za-z\d-])acc(?:no|num|number|nr)?[-_#]?)\d{4}|(?<=cv[cv][-_#]?)\d{3})[^\r\n]*`,
   'gi',
@@ -537,8 +566,9 @@ const cardFiltered = (match) => (CARD_GROUPS.test(match) && passesLuhn(match.rep
  * between them.
  */
 export function scrubWholeText(text) {
-  const withShapesFiltered = text
+  const withShapesFiltered = scrubFailingRows(text)
     .replace(PEM, FILTERED)
+    .replace(SLACK_WEBHOOK, `$1${FILTERED}`)
     .replace(LINK_PASSWORD, `$1${FILTERED}`)
     .replace(STRIPE_KEY, '[stripe key]')
     .replace(STRIPE_ID, '[stripe id]')
@@ -554,6 +584,7 @@ export function scrubWholeText(text) {
     .replace(CARD, outsideIds(cardFiltered))
     .replace(BANK_ACCOUNT, FILTERED)
     .replace(GLUED_NUMBER, outsideIds(FILTERED))
+    .replace(GLUED_SECRET, outsideIds(FILTERED))
     .replace(PHONE, outsideIds('[phone]'))
     // A card number a phone number was glued to, and an IBAN a card number was, now apart from it
     .replace(CARD, outsideIds(cardFiltered))

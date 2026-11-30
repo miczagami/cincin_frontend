@@ -715,10 +715,13 @@ const CUT = '\n[cut]';
 // What a second scrub of what is left can add (a value cut short goes on to CUT, and is filtered)
 const CUT_ROOM = 64;
 
-/** `text` scrubbed, and cut short when it is long. */
-function scrubText(text) {
+// What the SDK cuts a breadcrumb's message to (and "..." after it) once beforeBreadcrumb has seen it
+const BREADCRUMB_MESSAGE_LENGTH = 2048;
+
+/** `text` scrubbed, and cut short to `sentLength` when it is longer. */
+function scrubText(text, sentLength = SENT_LENGTH) {
   if (typeof text !== 'string') return text;
-  return filteredIfUnread(() => scrubLongText(text));
+  return filteredIfUnread(() => scrubLongText(text, sentLength));
 }
 
 /** What `scrub` returns, or FILTERED when it throws: what can't be read can't be sent. */
@@ -730,10 +733,10 @@ function filteredIfUnread(scrub) {
   }
 }
 
-function scrubLongText(text) {
-  if (text.length > READ_LENGTH) return cutShort(scrubbedBeforeCut(text.slice(0, READ_LENGTH)));
+function scrubLongText(text, sentLength) {
+  if (text.length > READ_LENGTH) return cutShort(scrubbedBeforeCut(text.slice(0, READ_LENGTH)), sentLength);
   const scrubbed = scrubWholeText(text);
-  return scrubbed.length <= SENT_LENGTH ? scrubbed : cutShort(scrubbed);
+  return scrubbed.length <= sentLength ? scrubbed : cutShort(scrubbed, sentLength);
 }
 
 // Longer than any shape or value of a line that scrubbing reads
@@ -755,11 +758,11 @@ function scrubbedBeforeCut(text) {
 // character written in two (an emoji)
 const SPLIT_END = /\[[^\][]{0,16}$|[\uD800-\uDBFF]$/;
 /**
- * Scrubbed text cut to what is sent, with CUT at its end, and scrubbed again: the cut keeps no
- * part of a marker or of a character that it splits.
+ * Scrubbed text cut to what is sent (`sentLength`), with CUT at its end, and scrubbed again: the cut
+ * keeps no part of a marker or of a character that it splits.
  */
-function cutShort(scrubbed) {
-  return scrubWholeText(scrubbed.slice(0, SENT_LENGTH - CUT.length - CUT_ROOM).replace(SPLIT_END, '') + CUT);
+function cutShort(scrubbed, sentLength) {
+  return scrubWholeText(scrubbed.slice(0, sentLength - CUT.length - CUT_ROOM).replace(SPLIT_END, '') + CUT);
 }
 
 /** A URL without its query string or fragment, where tokens and Stripe session IDs travel. */
@@ -821,8 +824,13 @@ function scrubContext(name, context) {
 }
 const URL_KEYS = new Set(['url', 'from', 'to']);
 
-function scrubBreadcrumb(crumb) {
-  const scrubbed = { ...crumb, message: scrubText(crumb.message) };
+/**
+ * `crumb` (a Sentry breadcrumb) as it may be kept, its message cut short under what the SDK cuts
+ * it to: run as beforeBreadcrumb, before that cut, which could split a shape, and again in
+ * scrubEvent, for crumbs added past beforeBreadcrumb.
+ */
+export function scrubBreadcrumb(crumb) {
+  const scrubbed = { ...crumb, message: scrubText(crumb.message, BREADCRUMB_MESSAGE_LENGTH) };
   if (crumb.data) {
     scrubbed.data = scrubValue(crumb.data);
     for (const key of URL_KEYS) if (key in crumb.data) scrubbed.data[key] = scrubUrl(crumb.data[key]);

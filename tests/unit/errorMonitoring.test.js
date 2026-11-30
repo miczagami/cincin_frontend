@@ -78,3 +78,32 @@ test("the SDK cuts an error's value only past what scrubEvent reads, so what is 
   const value = sent.at(-1)?.exception.values[0].value;
   assert.ok(value.length > 8000 && value.endsWith('[cut]'), `${value.length} characters`);
 });
+
+test('a console line is scrubbed before the SDK cuts its breadcrumb to 2048 characters, so no part of a shape that cut would split is sent', async () => {
+  // The SDK cuts a breadcrumb's message to 2048 characters and "..." when it is added, long before
+  // beforeSend sees it
+  const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyLTEyMyJ9.c2lnbmF0dXJlLWJ5dGVz';
+  const shapes = {
+    phone: ['+61 412 345 678', ['412', '345', '678']],
+    email: ['jane.citizen@example.com', ['jane', 'citizen', 'exampl']],
+    card: ['4242 4242 4242 4242', ['4242']],
+    jwt: [jwt, ['eyJ', 'c2ln']],
+    iban: ['DE89 3704 0044 0532 0130 00', ['DE89', '3704', '0044', '0532', '0130']],
+    link: ['postgresql://cincin:s3cretpass@db/x', ['s3cret', 'cretpass']],
+  };
+  for (const [name, [shape, parts]] of Object.entries(shapes)) {
+    Sentry.getIsolationScope().clearBreadcrumbs();
+    Sentry.getCurrentScope().clearBreadcrumbs();
+    // The shape at each place from wholly before the cut to wholly after it
+    for (let at = 2048 - shape.length; at <= 2048; at += 1) Sentry.addBreadcrumb({ category: 'console', message: `${'x'.repeat(at - 1)} ${shape} and more` });
+    // An error of its own each time, as the SDK drops one the same as the last
+    reportError(new Error(`Failed with a ${name} in a console line`), { source: 'app' });
+    await Sentry.flush(2000);
+    const messages = sent.at(-1).breadcrumbs.map((crumb) => crumb.message).filter((message) => message?.startsWith('xxx'));
+    assert.equal(messages.length, shape.length + 1, name);
+    for (const message of messages) {
+      assert.ok(message.length <= 2048, `${name}: ${message.length} characters`);
+      assert.deepEqual(parts.filter((part) => message.includes(part)), [], `${name}: ${message.slice(-40)}`);
+    }
+  }
+});

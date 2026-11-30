@@ -844,19 +844,34 @@ function scrubContext(name, context) {
   ))));
 }
 const URL_KEYS = new Set(['url', 'from', 'to']);
-
-/**
- * `crumb` (a Sentry breadcrumb) as it may be kept, its message cut short under what the SDK cuts
- * it to: run as beforeBreadcrumb, before that cut, which could split a shape, and again in
- * scrubEvent, for crumbs added past beforeBreadcrumb.
- */
-export function scrubBreadcrumb(crumb) {
-  const scrubbed = { ...crumb, message: scrubText(crumb.message, BREADCRUMB_MESSAGE_LENGTH) };
-  if (crumb.data) {
-    scrubbed.data = scrubValue(crumb.data);
+/** `crumb`'s message scrubbed and cut short under `messageLength`, and the URLs of its data scrubbed. */
+function withMessageAndUrlsScrubbed(crumb, data, messageLength) {
+  const scrubbed = { ...crumb, message: scrubText(crumb.message, messageLength) };
+  if (data) {
+    scrubbed.data = data;
     for (const key of URL_KEYS) if (key in crumb.data) scrubbed.data[key] = scrubUrl(crumb.data[key]);
   }
   return scrubbed;
+}
+
+/**
+ * `crumb` (a Sentry breadcrumb) as it may be kept, its message cut short under what the SDK cuts
+ * it to: scrubEvent scrubs each of an event's crumbs so, crumbs added past beforeBreadcrumb too.
+ */
+export function scrubBreadcrumb(crumb) {
+  return withMessageAndUrlsScrubbed(crumb, crumb.data && scrubValue(crumb.data), BREADCRUMB_MESSAGE_LENGTH);
+}
+
+/**
+ * `crumb` as it is added (beforeBreadcrumb), before the SDK cuts its message to 2048 characters,
+ * which could split a shape: its message scrubbed and cut short under that, and the URLs of a
+ * request's or a navigation's crumb scrubbed. The rest of its data is left to scrubEvent, as a
+ * console line's data is what was logged, as it was: the SDK makes it safe to read (no object in
+ * it that refers to itself, and only a few levels deep) only before the event is sent.
+ */
+export function scrubAddedBreadcrumb(crumb) {
+  const urls = crumb.data && (crumb.type === 'http' || crumb.category === 'navigation');
+  return withMessageAndUrlsScrubbed(crumb, urls && { ...crumb.data }, BREADCRUMB_MESSAGE_LENGTH);
 }
 
 function scrubRequest(request) {

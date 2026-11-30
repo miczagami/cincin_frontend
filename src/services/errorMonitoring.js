@@ -7,7 +7,7 @@
  * from everything after it.
  */
 import * as Sentry from '@sentry/react';
-import { scrubBreadcrumb, scrubEvent } from './errorScrubbing.js';
+import { scrubAddedBreadcrumb, scrubEvent } from './errorScrubbing.js';
 
 /**
  * @param {Record<string, string | boolean | undefined>} env - the build variables (import.meta.env)
@@ -38,9 +38,9 @@ export function startErrorMonitoring(env, { transport } = {}) {
       urlQueryParams: false,
     },
     // The SDK cuts a breadcrumb's message to 2048 characters when it is added, before beforeSend
-    // sees it, which could cut a phone number or an email in two: each is scrubbed as it is added,
-    // and cut short under that length itself
-    beforeBreadcrumb: scrubBreadcrumb,
+    // sees it, which could cut a phone number or an email in two: each message is scrubbed as it is
+    // added, and cut short under that length itself. The rest of a crumb is scrubbed with its event.
+    beforeBreadcrumb: scrubAddedBreadcrumb,
     // Errors only: no tracing, and no session replay (it records the screen, players' names included)
     beforeSend: scrubEvent,
   });

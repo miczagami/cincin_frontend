@@ -1,7 +1,7 @@
 // Unit tests: npm run test:unit
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scrubEvent, scrubWholeText } from '../../src/services/errorScrubbing.js';
+import { scrubAddedBreadcrumb, scrubEvent, scrubWholeText } from '../../src/services/errorScrubbing.js';
 import { partsOf } from './partsOf.js';
 
 // A JWT as the API issues them (header and payload are base64url JSON)
@@ -2038,4 +2038,15 @@ test('scrubbing takes time in proportion to the text: four times as much text th
     }
     assert.ok(isLinear(one, four) && four < 5, `${name}: ${one.toFixed(3)}s, then ${four.toFixed(3)}s for four times the text`);
   }
+});
+
+test("a crumb as it is added has its message and a request's or a navigation's URLs scrubbed, and a console line's data left for its event", () => {
+  const logged = { arguments: ['guest', { email: 'jane@example.com' }], logger: 'console' };
+  const consoleCrumb = scrubAddedBreadcrumb({ category: 'console', message: 'guest jane@example.com', data: logged });
+  assert.equal(consoleCrumb.message, 'guest [email]');
+  assert.equal(consoleCrumb.data, logged);
+  const fetchCrumb = scrubAddedBreadcrumb({ type: 'http', category: 'fetch', data: { method: 'GET', url: '/auth/verify-email?token=abc123def', status_code: 400 } });
+  assert.deepEqual(fetchCrumb.data, { method: 'GET', url: '/auth/verify-email', status_code: 400 });
+  const navigation = scrubAddedBreadcrumb({ category: 'navigation', data: { from: '/join?email=jane@example.com', to: '/reset-password/abcdefghijklmnopqrstuvwxyz' } });
+  assert.deepEqual(navigation.data, { from: '/join', to: '/reset-password/[Filtered]' });
 });

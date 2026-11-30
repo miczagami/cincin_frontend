@@ -196,9 +196,9 @@ const SPACE = String.raw`[^\S\r\n]`;
 const SHAPE_NAMES = ['email', 'date', 'phone', 'card', 'iban'];
 const SHAPE = String.raw`\[(?:${SHAPE_NAMES.join('|')})\]`;
 // An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D or %5B%27name%27%5D,
-// as in a URL; but not what scrubbing put in place of a key's value, so a word it is glued on to is
-// read again as it was the first time ("name is[Filtered]")
-const KEY_INDEX = String.raw`(?:\[(?!Filtered\])|%5[Bb])${SPACE}*(?:(?:"[^"\r\n\]]*"|'[^'\r\n\]]*'|%2[27](?:[\w .-]|%20)*%2[27]|[\w.-]+)${SPACE}*)?(?:\]|%5[Dd])`;
+// as in a URL; but not what scrubbing put in place of a key's value, which ends its line, so a word
+// it is glued on to is read again as it was the first time ("name is[Filtered]")
+const KEY_INDEX = String.raw`(?:\[(?!Filtered\][\r\n])|%5[Bb])${SPACE}*(?:(?:"[^"\r\n\]]*"|'[^'\r\n\]]*'|%2[27](?:[\w .-]|%20)*%2[27]|[\w.-]+)${SPACE}*)?(?:\]|%5[Dd])`;
 // A word of a key: its name, with the indexes before it and the path and indexes after it. What
 // scrubbing put in place of a shape is no index before it, so "[phone].password" is read from its name
 const KEY_WORD = String.raw`(?:\d*\.?(?!${SHAPE})${KEY_INDEX})*\.?(?:\d+\.)?(?:[Aa]\/[Cc]|[\d-]*[A-Za-z_][\w-]*)(?:\.?${KEY_INDEX}|\.[\w-]+)*(?:\]|%5[Dd])?(?:\(s\)|\*|\))?`;
@@ -234,9 +234,10 @@ const SEPARATOR = [
 // A key starts after no word, or after a quote written as in a URL, or an
 // opening square bracket written as in a URL, or at a letter glued on after a closing square bracket
 // ("[object Object]password=", "users[0]email="), or at an A/C glued on after a number ("678A/C"),
-// or after what scrubbing put in place of a shape and a dot ("[phone].password="). Its words are read up to the first separator, so a
+// or after what scrubbing put in place of a shape and a dot or a dash ("[phone].password=", "[phone]-pin=").
+// Its words are read up to the first separator, so a
 // second scrub reads the key the first read ("Phone on record [Filtered]" is read as "Phone on").
-const keyBefore = (separator) => String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A-Za-z_])|\d(?=[Aa]\/[Cc](?![\w/])))|[\w\]-]\.(?<!${SHAPE}\.)|%(?=5[BbDd]|2[27]))(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${separator})`;
+const keyBefore = (separator) => String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A-Za-z_])|\d(?=[Aa]\/[Cc](?![\w/]))|${SHAPE}(?=-))|[\w\]-]\.(?<!${SHAPE}\.)|%(?=5[BbDd]|2[27]))(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${separator})`;
 const KEY = new RegExp(keyBefore(SEPARATOR), 'g');
 // A key read on past a number in its words, which no number's key is: "password for user 42 is"
 const KEY_PAST_NUMBER = new RegExp(keyBefore(SEPARATOR_NOT_BEFORE_NUMBER.join('|')), 'y');

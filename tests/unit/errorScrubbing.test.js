@@ -1681,6 +1681,14 @@ for (const [text, expected] of [
   // A key after what scrubbing put in place of a shape and a dot
   ['x 12/04/1990-+61412345678.password=hunter2', 'x [date]-[phone].password=[Filtered]'],
   ['x 1990-04-12.password=hunter2', 'x [date].password=[Filtered]'],
+  // and a dash, or after what scrubbing put in place of a token, or before it with a dot or glued on
+  ['user 0412345678-pin=1234', 'user [phone]-pin=[Filtered]'],
+  ['Invite jane@example.com-name=Jane Citizen', 'Invite [email]-name=[Filtered]'],
+  [`${JWT}.password=hunter2`, '[Filtered].password=[Filtered]'],
+  ['key sk-ant-abc123.password=hunter2', 'key [Filtered].password=[Filtered]'],
+  ['[Filtered]-password=hunter2', '[Filtered]-password=[Filtered]'],
+  ['password.[Filtered]=hunter2', 'password.[Filtered]=[Filtered]'],
+  ['password_[Filtered] is hunter2', 'password_[Filtered] is [Filtered]'],
   // A number apart from a token, glued on to no digit of it, is kept
   ['Sent with Bearer abc 3 times', 'Sent with Bearer [Filtered] 3 times'],
   // A value after a ">" with no "<" before its key, which is no XML element's, goes on no further

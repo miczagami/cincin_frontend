@@ -453,16 +453,19 @@ const outsideIds = (marker, { runs = true } = {}) => (match, ...rest) => {
 // What can be written between the groups of a card or phone number: a space, a no-break, figure,
 // thin or narrow space, or a dash of any kind
 const GROUP = String.raw`[ \u00a0\u2007\u2009\u202f\u2010-\u2014-]`;
+// Or what can be between an IBAN's: one of those or a dot
+const IBAN_GAP = String.raw`[.${GROUP.slice(1)}`;
+const IBAN_GAPS = new RegExp(IBAN_GAP, 'g');
 // 13 to 19 digits that start with 2 to 6, as cards' do (a time in milliseconds starts with 1), in
 // groups or not (of one or two spaces or dashes, dots, underscores or slashes), that are no part of
 // a longer number, glued on to letters or not, but for an ID's; replaced only when it is in a card
 // number's groups and the Luhn check says it's a card number
 const CARD = new RegExp(String.raw`(?<!\d)[2-6](?:(?:${GROUP}{1,2}|[._/])?\d){12,18}(?!\d)`, 'g');
-// Two letters, two digits and 11 to 31 letters or digits, in groups of four or not, of spaces, dots or
-// dashes, in any case. It takes the rest of its run of letters and digits, so IBANs glued together
+// Two letters, two digits and 11 to 31 letters or digits, in groups of four or not, of spaces of
+// any kind, dots or dashes (IBAN_GAP), in any case. It takes the rest of its run of letters and digits, so IBANs glued together
 // go as one. It is replaced only when it starts with an IBAN of a country that has them, of that
 // country's length or more, holding 4 digits or more (ibanFiltered).
-const IBAN = /(?<![A-Za-z])[A-Za-z]{2}\d{2}(?:[ .-]?[A-Za-z0-9]{4}){2,7}(?:[ .-]?[A-Za-z0-9]{1,3})?[A-Za-z0-9]*/g;
+const IBAN = new RegExp(String.raw`(?<![A-Za-z])[A-Za-z]{2}\d{2}(?:${IBAN_GAP}?[A-Za-z0-9]{4}){2,7}(?:${IBAN_GAP}?[A-Za-z0-9]{1,3})?[A-Za-z0-9]*`, 'g');
 // What can be between a phone number's digits: one or two of a GROUP
 const PHONE_GAP = `${GROUP}{0,2}`;
 // A + and 8 to 12 more digits, or a 0 and 8 to 12 more, or an area code in brackets and 7 to 12
@@ -518,7 +521,7 @@ const IBAN_LENGTHS = Object.fromEntries(('AD24 AE23 AL28 AT20 AZ28 BA20 BE16 BG2
   + 'SE24 SI19 SK24 SM27 ST25 SV28 TL23 TN24 TR26 UA29 VA22 VG24 XK20').split(' ').map((entry) => [entry.slice(0, 2), Number(entry.slice(2))]));
 const ACCOUNT_PART = /^[A-Z]{0,4}\d+$/;
 // An IBAN in groups of four, of one separator throughout
-const GROUPED_IBAN = /^[A-Za-z]{2}\d{2}([ .-])[A-Za-z0-9]{4}(?:\1[A-Za-z0-9]{4})*(?:\1[A-Za-z0-9]{1,3})?$/;
+const GROUPED_IBAN = new RegExp(String.raw`^[A-Za-z]{2}\d{2}(${IBAN_GAP})[A-Za-z0-9]{4}(?:\1[A-Za-z0-9]{4})*(?:\1[A-Za-z0-9]{1,3})?$`);
 /** Whether an IBAN's check digits are right: moved to its end, it is 1 more than a multiple of 97. */
 function passesMod97(iban) {
   let rest = 0;
@@ -532,7 +535,7 @@ function ibanHead(match, length) {
   let held = 0;
   let at = 0;
   while (held < length) {
-    if (!' .-'.includes(match[at])) held += 1;
+    if (/[A-Za-z0-9]/.test(match[at])) held += 1;
     at += 1;
   }
   return match.slice(0, at);
@@ -544,11 +547,11 @@ function ibanHead(match, length) {
  * groups) and its account part digits after up to four letters (a bank's code), as an ID's is not.
  */
 const ibanFiltered = (match) => {
-  const compact = match.replace(/[ .-]/g, '').toUpperCase();
+  const compact = match.replace(IBAN_GAPS, '').toUpperCase();
   const length = IBAN_LENGTHS[compact.slice(0, 2)];
   if (!length || compact.length < length || (compact.slice(0, length).match(/\d/g) ?? []).length < 4) return match;
   const checks = passesMod97(compact.slice(0, length));
-  if (!/[ .-]/.test(match)) return ACCOUNT_PART.test(compact.slice(4, length)) && checks ? '[iban]' : match;
+  if (compact.length === match.length) return ACCOUNT_PART.test(compact.slice(4, length)) && checks ? '[iban]' : match;
   const head = ibanHead(match, length);
   if (GROUPED_IBAN.test(head) && (/^[A-Z]{2}/.test(match) || checks)) return `[iban]${match.slice(head.length)}`;
   return compact.length === length && checks ? '[iban]' : match;

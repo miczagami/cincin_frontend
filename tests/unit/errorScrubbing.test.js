@@ -859,6 +859,7 @@ for (const [text, expected] of [
   ['Payout to De89 3704 0044 0532 0130 00 failed', 'Payout to [iban] failed'],
   ['Payout to dE89370400440532013000 failed', 'Payout to [iban] failed'],
   ['Payout to DE89.3704.0044.0532.0130.00 failed', 'Payout to [iban] failed'],
+  ['Payout to DE89\u00a03704\u00a00044\u00a00532\u00a00130\u00a000 failed', 'Payout to [iban] failed'],
   ['Payout to De12 3704 0044 0532 0130 00 failed', 'Payout to De12 3704 [phone] [Filtered]'],
   // An Australian bank account: a BSB and its account number
   ['Payout to 062-000 12345678 failed', 'Payout to [Filtered] failed'],

@@ -163,10 +163,11 @@ const SEPARATOR = [
   String.raw`(\.?${SPACE}+)(?=[#(]?\+?\d|\[phone\])(?!#?\d{1,2}${SPACE}*[:=])`,
 ].join('|');
 // A key starts after no word, or after a quote written as in a URL, or an
-// opening square bracket written as in a URL. Its words are read up to the first separator, so a
+// opening square bracket written as in a URL, or at a letter glued on after a closing square bracket
+// ("[object Object]password=", "users[0]email="). Its words are read up to the first separator, so a
 // second scrub reads the key the first read ("Phone on record [Filtered]" is read as "Phone on").
 const KEY = new RegExp(
-  String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb])|[\w\]-]\.|%(?=5[BbDd]|2[27]))(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${SEPARATOR})`,
+  String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A-Za-z_]))|[\w\]-]\.|%(?=5[BbDd]|2[27]))(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${SEPARATOR})`,
   'g',
 );
 // The rest of a line

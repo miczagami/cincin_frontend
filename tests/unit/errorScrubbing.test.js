@@ -909,6 +909,21 @@ for (const [text, expected] of [
   });
 }
 
+// A key glued on after a closing square bracket ("[object Object]", an index) is read from its
+// first letter, as a key written after a space is
+for (const [text, expected] of [
+  ['Error: [object Object]password=hunter2', 'Error: [object Object]password=[Filtered]'],
+  ['a[1]password=hunter2', 'a[1]password=[Filtered]'],
+  ['users[0]email=jane@x', 'users[0]email=[Filtered]'],
+  ['[object Object]name: Jane Citizen', '[object Object]name: [Filtered]'],
+  ['users[0]name=Jane Citizen', 'users[0]name=[Filtered]'],
+  ['x]password=hunter2', 'x]password=[Filtered]'],
+]) {
+  test(`"${text}" is filtered by the key glued on after a bracket`, () => {
+    assert.equal(scrubbed(text), expected);
+  });
+}
+
 // Random IDs as Sentry, the database (cuids) and the app write them, from a seeded generator so
 // a failure can be run again
 function randomIds(count) {
@@ -1518,6 +1533,9 @@ test('scrubbing takes time in proportion to the text: four times as much text th
       'many keys in escaped quotes with no value': long('\\"a\\":'),
       'many words in brackets': long('[a]'),
       'many brackets, each before a word': long('[a'),
+      'many words, each glued on after a closing bracket': long(']a'),
+      'many indexes, each with a word glued on after it': long('[0]a'),
+      'many words, each glued on after a closing bracket and before a dot': long(']a.'),
       'many words in backticks': long('`a` '),
       'a key of many indexes written as in a URL, each opened one way and closed the other': `names${long('[1%5D')}=a`,
       'a key of many indexes with spaces in them': `names${long('[ 1 ]')}=a`,

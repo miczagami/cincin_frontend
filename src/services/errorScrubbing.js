@@ -20,28 +20,34 @@ const FILTERED = '[Filtered]';
 // "shipping" holds "pin"), and are filtered too: a value filtered for nothing costs less than one
 // sent. Each word lists its kinds: a token's (whose value is one word: in a link, one is followed
 // by the link's next parameter), a number's (which can be written straight after the key with no
-// separator, as in "phone 0412 345 678"), both or neither.
+// separator, as in "phone 0412 345 678"), a secret's or a name's (whose value can be written
+// straight after the key too: "token abc123", "holder Jane Citizen"), or none.
 const SENSITIVE_WORDS = {
-  name: [], nick: [], label: [], holder: [], owner: [], recipient: [], contact: [], author: [],
+  name: ['name'], nick: ['name'], label: ['name'], holder: ['name'], owner: ['name'], recipient: ['name'], contact: ['name'], author: ['name'],
   dob: ['number'], birth: ['number'], born: ['number'], phone: ['number'], mobile: ['number'], cell: ['number'], tel: ['number'],
-  msisdn: ['number'], address: [], mail: [], card: [], ccnum: [], cvc: ['number'], cvv: ['number'], expir: ['number'], iban: ['number'],
-  bsb: ['number'], account: ['number'], acct: ['number'], routing: [], pass: [], pwd: [], apikey: ['token'], sortcode: [],
-  secret: ['token'], pin: ['number'], otp: ['token', 'number'], token: ['token'], jwt: ['token'], fcm: ['token'], xaccess: ['token'],
-  auth: ['token'], cookie: ['token'], session: ['token'], signature: ['token'], credential: [],
+  msisdn: ['number'], address: [], mail: [], card: ['number'], ccnum: [], cvc: ['number'], cvv: ['number'], expir: ['number'], iban: ['number'],
+  bsb: ['number'], account: ['number'], acct: ['number'], routing: [], pass: ['secret'], pwd: ['secret'], apikey: ['token', 'secret'], sortcode: [],
+  secret: ['token', 'secret'], pin: ['number'], otp: ['token', 'number', 'secret'], token: ['token', 'secret'], jwt: ['token', 'secret'],
+  fcm: ['token', 'secret'], xaccess: ['token', 'secret'], auth: ['token', 'secret'], cookie: ['token', 'secret'], session: ['token', 'secret'],
+  signature: ['token', 'secret'], credential: ['secret'],
 };
 // Keys too short to be read inside others, sensitive only whole: a pan, a pw, a sid, a ph, a mob, an
 // acc, an A/C, an exp, an alt
 const WHOLE_KEYS = {
-  pan: [], pw: [], sid: ['token'], ph: ['number'], mob: ['number'], acc: ['number'], 'a/c': ['number'], exp: ['number'], alt: [],
+  pan: [], pw: ['secret'], sid: ['token', 'secret'], ph: ['number'], mob: ['number'], acc: ['number'], 'a/c': ['number'], exp: ['number'], alt: [],
 };
 const wordsOf = (words, kind) => Object.keys(words).filter((word) => words[word].includes(kind));
-const anyOf = (words, kind) => [...wordsOf(SENSITIVE_WORDS, kind), `^(?:${wordsOf(WHOLE_KEYS, kind).join('|')})$`, ...words].join('|');
+/** A pattern of the words of `kind`, held anywhere or whole as WHOLE_KEYS says, and of `extra`. */
+const anyOf = (kind, extra = []) => {
+  const whole = wordsOf(WHOLE_KEYS, kind);
+  return [...wordsOf(SENSITIVE_WORDS, kind), ...(whole.length ? [`^(?:${whole.join('|')})$`] : []), ...extra].join('|');
+};
 const SENSITIVE = new RegExp(`${Object.keys(SENSITIVE_WORDS).join('|')}|(?:code|key)(?:id|hash|value)?s?$|^(?:${Object.keys(WHOLE_KEYS).join('|')})$`);
 // Keys of tokens, and of numbers: a code's is both ("verification code 482913")
-const TOKEN_KEY = new RegExp(anyOf(['(?:code|key)$'], 'token'));
+const TOKEN_KEY = new RegExp(anyOf('token', ['(?:code|key)$']));
 // The words a number can follow, with a space or glued on ("phone 0412 345 678", "code482913")
 const NUMBER_WORDS = [...wordsOf(SENSITIVE_WORDS, 'number'), 'code'];
-const NUMBER_KEY = new RegExp(anyOf(['code'], 'number'));
+const NUMBER_KEY = new RegExp(anyOf('number', ['code']));
 // Keys that hold a sensitive word but are known to be no one's data, each the whole key, with or
 // without an s
 const NOT_SENSITIVE = new Set([
@@ -93,8 +99,8 @@ const classifyKey = (key) => classifyReadings(keyReadings(key));
 // An address joined on to the one before ("jane@x.com+bob@y.com") can't start a match of its own,
 // as the lookbehind reads the text as it was, so a match runs on to the end of the run, up to its
 // last ".tld". That tail can't fail, so it reads the run once.
-// The @ can be written as in a URL (%40).
-const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+(?:@|%40)[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9._%+@-]*\.[A-Z]{2,})?/gi;
+// The @ can be written as in a URL (%40) or in HTML (&#64;, &#x40;).
+const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+(?:@|%40|&#64;|&#x40;)[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9._%+@-]*\.[A-Z]{2,})?/gi;
 // A JWT starts at the first "eyJ" of its run of word characters and dashes that follows no letter
 // (its header can hold "-eyJ" too, and a number can be glued on before it), so a match starts only
 // where a run starts: the lookahead finds that first "eyJ", and what comes before it in the run is
@@ -105,19 +111,45 @@ const BEARER = /(?<![A-Z])(Bearer|Basic)\s+[\w.~+/=-]+/gi;
 // text when it has none
 const PEM = /-----BEGIN [A-Z0-9 ]*-----(?:(?!-----END )[\s\S])*(?:-----END [A-Z0-9 ]*-----)?/g;
 // Stripe's secret and webhook keys, and its customer, payment method, payment and checkout IDs
-const STRIPE_KEY = /(?<![\w-])(?:(?:sk|rk|pk)_(?:live|test)|whsec)_\w+/g;
-const STRIPE_ID = /(?<![\w-])(?:cus|pm|pi|seti|acct|cs_(?:live|test))_\w{6,}/g;
-// Slack's and GitHub's tokens
-const SERVICE_TOKEN = /(?<![\w-])(?:xox[abposr]-[\w-]+|gh[pousr]_\w{20,}|github_pat_\w+)/g;
-// The password of a link's user: scheme://user:password@host. It runs to the last @ before the
-// link's path, as a password can hold an @.
-const LINK_PASSWORD = /(?<![\w+.-])([A-Za-z][\w+.-]*:\/\/[^\s:@/]*:)[^\s/]*@/g;
+const STRIPE_KEY = /(?<![A-Za-z_-])(?:(?:sk|rk|pk)_(?:live|test)|whsec)_\w+/g;
+const STRIPE_ID = /(?<![A-Za-z_-])(?:cus|pm|pi|seti|acct|cs_(?:live|test))_\w{6,}/g;
+// Slack's and GitHub's tokens, and Anthropic's, OpenAI's, SendGrid's, AWS's and Google's keys, by
+// their shape alone
+const SERVICE_TOKEN = /(?<![A-Za-z_-])(?:xox[abposr]-[\w-]+|gh[pousr]_\w{20,}|github_pat_\w+|sk-(?:ant|proj)-[\w-]+|SG\.[\w-]{8,}\.[\w-]{8,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,})/g;
+// A Slack webhook's path, which posts to its channel
+const SLACK_WEBHOOK = /(hooks\.slack\.com\/services\/)[\w/-]+/gi;
+// The row Postgres failed to write, which holds its columns' values: from its opening bracket to
+// the next that closes a line, over lines too, or to the end of the text
+const FAILING_ROW = /Failing row contains \(/g;
+const ROW_END = /\)(?=\.?(?:[\r\n]|$))/g;
+function scrubFailingRows(text) {
+  let out = '';
+  let copied = 0;
+  FAILING_ROW.lastIndex = 0;
+  for (let match = FAILING_ROW.exec(text); match; match = FAILING_ROW.exec(text)) {
+    const start = FAILING_ROW.lastIndex - 1;
+    ROW_END.lastIndex = start;
+    const end = ROW_END.exec(text) ? ROW_END.lastIndex : text.length;
+    out += text.slice(copied, start) + FILTERED;
+    copied = end;
+    FAILING_ROW.lastIndex = end;
+  }
+  return out + text.slice(copied);
+}
+// The password of a link's user and the @ after it: scheme://user:password@host. It runs to the
+// first @ a host follows, one that ends at a space, a /, a ? a # or the end, as a password can hold
+// an @, a /, a ? or a # ("p@ss/w0rd", "pa?ss"), and at most so far; a host holds none of them, so an
+// address in a link's query ("?owner=ops@example.com") is no host. Its scheme, of up to 32
+// characters, can be glued on to a number or a date ("12/04/1990https://"). One filtered (and
+// its @ with it) is not read again, on to the @ of a link after it.
+const LINK_PASSWORD = /(?<![A-Za-z_+-])([A-Za-z][\w+.-]{0,31}:\/\/[^\s:@/]*:)(?!\[Filtered\])\S{0,256}?@(?=[^\s/@?#]*(?:[\s/?#]|$))/g;
 // A part of a path of 20 or more word characters or dashes, after a part that names a reset, a
 // verification, an invite, a token, a magic link or a shared one: the token the link carries
 const PATH_TOKEN = /\/([\w-]{20,})(?=[/?#\s]|$)/g;
-const PATH_TOKEN_PART = /reset|verif|invite|token|magic|shared/i;
+const PATH_TOKEN_PART = new RegExp(['reset', 'verif', 'invite', 'magic', 'shared', ...wordsOf(SENSITIVE_WORDS, 'secret')].join('|'), 'i');
 // A one-time code before the words that name it ("482913 is your verification code")
-const NAMED_CODE = /(?<![\w-])\d{4,8}(?=[^\S\r\n]+is[^\S\r\n]+your[^\S\r\n]+(?:[\w-]+[^\S\r\n]+){0,3}(?:code|otp|pin|passcode|password)\b)/gi;
+const NAMED_CODE_WORDS = ['code', 'pin', ...wordsOf(SENSITIVE_WORDS, 'secret')];
+const NAMED_CODE = new RegExp(String.raw`(?<![\w-])\d{4,8}(?=[^\S\r\n]+is[^\S\r\n]+your[^\S\r\n]+(?:[\w-]+[^\S\r\n]+){0,3}(?=[\w-]*(?:${NAMED_CODE_WORDS.join('|')}))[\w-]+(?![\w-]))`, 'gi');
 // Who is signed in, to the end of the line
 const SIGNED_IN = /\b((?:signed|logged)[^\S\r\n]+in[^\S\r\n]+as[^\S\r\n]+)[^\r\n]+/gi;
 // key=value and "key": "value", as in query strings, logged objects and JSON: a key, written as
@@ -137,8 +169,9 @@ const SIGNED_IN = /\b((?:signed|logged)[^\S\r\n]+in[^\S\r\n]+as[^\S\r\n]+)[^\r\n
 // line after its key, and its value starts on the separator's line.
 // Any space but a line break
 const SPACE = String.raw`[^\S\r\n]`;
-// An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D, as in a URL
-const KEY_INDEX = String.raw`(?:\[|%5[Bb])${SPACE}*(?:(?:"[^"\r\n\]]*"|'[^'\r\n\]]*'|[\w.-]+)${SPACE}*)?(?:\]|%5[Dd])`;
+// An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D or %5B%27name%27%5D,
+// as in a URL
+const KEY_INDEX = String.raw`(?:\[|%5[Bb])${SPACE}*(?:(?:"[^"\r\n\]]*"|'[^'\r\n\]]*'|%2[27](?:[\w .-]|%20)*%2[27]|[\w.-]+)${SPACE}*)?(?:\]|%5[Dd])`;
 const KEY_WORD = String.raw`(?:\d*\.?${KEY_INDEX})*\.?(?:\d+\.)?(?:[Aa]\/[Cc]|[\d-]*[A-Za-z_][\w-]*)(?:\.?${KEY_INDEX}|\.[\w-]+)*(?:\]|%5[Dd])?(?:\(s\)|\*|\))?`;
 // A quote, a backtick or either escaped once or more (JSON written in a string: {\"name\":\"Jane\"}),
 // or a quote written as in HTML (&quot;, &#34;), a JavaScript string (\u0022) or a URL (%22)
@@ -147,8 +180,10 @@ const QUOTE = String.raw`(?:\\*["'\`]|&quot;|&apos;|&#3[49];|\\u002[27]|%2[27])?
 const anyCase = (word) => word.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`);
 // The words that separate a key from its value as a separator does ("password was hunter2", "Name
 // changed to Jane"), at the end of a line too, when the value is on the next
-const SEPARATOR_WORDS = ['is', 'was', 'on', 'are', 'were', 'set', 'changed', 'updated'];
-const WORD_SEPARATOR = String.raw`(?:${SEPARATOR_WORDS.slice(0, 5).map(anyCase).join('|')}|(?:${SEPARATOR_WORDS.slice(5).map(anyCase).join('|')})${SPACE}+${anyCase('to')})`;
+const SEPARATOR_WORDS = ['is', 'was', 'on', 'are', 'were'];
+// and the words that do so before a "to"
+const SEPARATOR_WORDS_BEFORE_TO = ['set', 'changed', 'updated'];
+const WORD_SEPARATOR = String.raw`(?:${SEPARATOR_WORDS.map(anyCase).join('|')}|(?:${SEPARATOR_WORDS_BEFORE_TO.map(anyCase).join('|')})${SPACE}+${anyCase('to')})`;
 // After the first, a word of a key can be one in round brackets with no separator or digit in it
 // ("Password (old)"), or a number ("Guest name 2", "Name #2")
 const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)|#?\d+`;
@@ -158,34 +193,34 @@ const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)|#?\d+`;
 // is no word of the key (captured)
 const SEPARATOR = [
   String.raw`${QUOTE}\s*(?:=>|->|[=:\uff1a>\u2013\u2014]|%(?:25)?3[AaDd])${SPACE}*${QUOTE}`,
-  String.raw`${SPACE}+[-|~]${SPACE}+${QUOTE}`,
+  String.raw`${SPACE}+(?:--?|[|~])${SPACE}+${QUOTE}`,
   String.raw`${SPACE}+${WORD_SEPARATOR}(?:${SPACE}+${QUOTE}|(?=[\r\n]|$))`,
   String.raw`(\.?${SPACE}+)(?=[#(]?\+?\d|\[phone\])(?!#?\d{1,2}${SPACE}*[:=])`,
 ].join('|');
 // A key starts after no word, or after a quote written as in a URL, or an
-// opening square bracket written as in a URL. Its words are read up to the first separator, so a
+// opening square bracket written as in a URL, or at a letter glued on after a closing square bracket
+// ("[object Object]password=", "users[0]email="). Its words are read up to the first separator, so a
 // second scrub reads the key the first read ("Phone on record [Filtered]" is read as "Phone on").
 const KEY = new RegExp(
-  String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb])|[\w\]-]\.|%(?=5[BbDd]|2[27]))(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${SEPARATOR})`,
+  String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A-Za-z_]))|[\w\]-]\.|%(?=5[BbDd]|2[27]))(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${SEPARATOR})`,
   'g',
 );
 // The rest of a line
 const LINE = /[^\r\n]*/y;
 // What a line that goes on to the next ends with
 const OPENERS = new Set([',', '[', '{', '(', '\\']);
-// What a line of a list or a block starts with
-const LIST_ITEM = /[\s*\u2022-]|\d{1,3}[.)][^\S\r\n]/y;
+// What a line of a list or a block starts with: a list's written with its commas first too
+const LIST_ITEM = /[\s*\u2022,-]|\d{1,3}[.)][^\S\r\n]/y;
 // A value of empty quotes, and a line of a key and its separator
 const EMPTY_QUOTES = /^\s*(["'`])\1?\s*,?\s*$/;
 const KEY_LINE = /^[^\S\r\n]*[\w .-]{1,40}?[:=]/;
-const QUOTED_LINES = 20;
 const ADDRESS_LINES = 10;
 // A token of one word followed by the next parameter of a link (?token=abc&page=2)
 const QUERY_TOKEN = /[^\s&]*(?=&[\w.[\]-]+=)/y;
 // What scrubbing leaves in place of a value. Scrubbed again (an error can wrap a scrubbed message),
 // a value that is only a marker stays as it is. A phone number under a key goes as the key's
 // value does, as one after a phone word goes with the rest of its line.
-const MARKER = /^(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban|stripe key|stripe id)\]$/;
+const MARKER = /^(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban|stripe key|stripe id|cut)\]$/;
 
 // The words a key written as words apart can end with ("Phone no:", "Secret key:"), which are no
 // key alone
@@ -193,7 +228,7 @@ const MARKER = /^(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban|stri
 const WORDS_APART = new RegExp(`${SPACE}+`);
 const KEY_ENDINGS = new Set(['number', 'no', 'num', 'nr', 'code', 'key', 'word', 'date', 'day', 'id']);
 const NOT_A_KEY = classifyReadings([]);
-const TEXT_KEY = { sensitive: true, token: false, numberKey: false };
+const TEXT_KEY = { sensitive: true, token: false, numberKey: false, address: false };
 
 /**
  * Whether the value under a key written in text as `written` is sensitive, and whether it is a
@@ -240,9 +275,10 @@ const nextLineWithText = (text, end) => {
 /**
  * Where the value of a key that starts at `start` ends: at the end of the last line it goes on
  * to. One that is empty on its line, or only empty quotes, goes on to the next line that holds
- * anything, and one in a quote (`quote`, opened before it) to the line that closes the quote, up to
- * QUOTED_LINES lines. Any value goes on to each next line that starts with a space, a tab, a "-",
- * a "*", a "•" or a number and a "." or ")" (a list, a YAML block, a line of a value that wraps),
+ * anything, and one in a quote (`quote`, opened before it) to the line that closes the quote, or
+ * to the end of the text (which is read only so far). Any value goes on to each next line that
+ * starts with a space, a tab, a "-", a "*", a "•", a "," or a number and a "." or ")" (a list, a
+ * YAML block, a line of a value that wraps),
  * and to the line after one that ends with a comma, an opening bracket or a backslash. An
  * address's goes on to the lines after it, up to ADDRESS_LINES of them, a blank line or a line of
  * another key. Blank lines between are passed over.
@@ -255,7 +291,7 @@ function valueEnd(text, start, kind, quote) {
   let end = lineEnd(text, start);
   // What scrubbing put in place of a value in a quote took the quote's close with it
   const inQuote = quote && !MARKER.test(text.slice(start, end).trim());
-  for (let lines = 0; inQuote && !text.slice(start, end).includes(quote) && lines < QUOTED_LINES; lines += 1) {
+  while (inQuote && !text.slice(start, end).includes(quote)) {
     const from = nextLineWithText(text, end);
     if (from === -1) break;
     end = lineEnd(text, from);
@@ -277,19 +313,23 @@ function valueEnd(text, start, kind, quote) {
   }
 }
 
-// A word and the spaces after it, before more on its line
-const WORD_BEFORE_MORE = /(?<![\w-])([\w-]+)[^\S\r\n]+(?=\S)/g;
-// Words a value can follow with no separator: a token's, a secret's, a password's or a
-// credential's, and a name's
-const BARE_SECRET_KEY = /token|secret|pass|pwd|credential|apikey/;
-const BARE_NAME_KEY = /name/;
+// A word (and any bracket that closes after it) and the spaces after it, before more on its line
+const WORD_BEFORE_MORE = /(?<![\w-])([\w-]+)[)\]]?[^\S\r\n]+(?=\S)/g;
+// Words a value can follow with no separator: a secret's and a name's (SENSITIVE_WORDS)
+const BARE_SECRET_KEY = new RegExp(anyOf('secret'));
+const BARE_NAME_KEY = new RegExp(anyOf('name'));
+// Words after a secret's key that say what happened to it, not what it is ("token expired")
+const SAYS_WHAT_HAPPENED = ['expired', 'invalid', 'missing', 'required', 'revoked', 'rejected', 'refresh', 'refreshed', 'mismatch',
+  'incorrect', 'changed', 'updated', 'verified', 'created', 'deleted', 'provided', 'accepted', 'generated', 'unavailable', 'malformed',
+  'length', 'policy', 'strength', 'format', 'registered', 'restored', 'failed', 'rotated', 'stored', 'cleared', 'removed'];
 // What starts a value after them: a word that holds a digit (of three characters or more) or has
-// six or more; or two words that start with a capital, or a quote or a bracket
-const BARE_SECRET = /(?=\S*\d)\S{3}|\S{6}/y;
-const BARE_NAME = /[A-Z][\w'-]*[^\S\r\n]+[A-Z]|["'(\[\u201c]/y;
+// six or more, but for one that says what happened to a secret; or a word that starts with a
+// capital, or a quote or a bracket
+const BARE_SECRET = new RegExp(String.raw`(?!(?:${SAYS_WHAT_HAPPENED.join('|')})(?![\w-]))(?:(?=\S*\d)\S{3}|\S{6})`, 'iy');
+const BARE_NAME = /[A-Z"'(\[\u201c]/y;
 // A word after them that is a word of the same key (with a letter), which the key's separator
 // follows, or a separator word: what follows it is the key's value, read with the key
-const KEY_GOES_ON = new RegExp(String.raw`(?=[^\s:=]*[A-Za-z])\S*[:=](?=\s|$)|(?:${SEPARATOR_WORDS.join('|')})(?![\w-])`, 'iy');
+const KEY_GOES_ON = new RegExp(String.raw`(?=[^\s:=]*[A-Za-z])\S*[:=](?=\s|$)|(?:${[...SEPARATOR_WORDS, ...SEPARATOR_WORDS_BEFORE_TO].join('|')})(?![\w-])`, 'iy');
 
 /**
  * `text` with the value written straight after a secret's or a name's key, with no separator
@@ -298,16 +338,21 @@ const KEY_GOES_ON = new RegExp(String.raw`(?=[^\s:=]*[A-Za-z])\S*[:=](?=\s|$)|(?
 function scrubBareValues(text) {
   let out = '';
   let copied = 0;
+  let previous = null; // the word before, when it is straight before this one
   WORD_BEFORE_MORE.lastIndex = 0;
-  for (let match = WORD_BEFORE_MORE.exec(text); match; match = WORD_BEFORE_MORE.exec(text)) {
+  for (let match = WORD_BEFORE_MORE.exec(text); match; previous = match, match = WORD_BEFORE_MORE.exec(text)) {
     const key = normaliseKey(match[1]);
     if (isException(key)) continue;
     const start = WORD_BEFORE_MORE.lastIndex;
-    const value = BARE_SECRET_KEY.test(key) ? BARE_SECRET : BARE_NAME_KEY.test(key) ? BARE_NAME : null;
-    if (!value) continue;
-    value.lastIndex = start;
+    // A key of two words that ends in key or code is a secret's ("API key", "invite code"), but for
+    // one that is no one's data ("status code")
+    const pair = previous && previous.index + previous[0].length === match.index && /^(?:key|code)s?$/.test(key)
+      ? normaliseKey(previous[1] + match[1]) : '';
+    const secret = BARE_SECRET_KEY.test(key) || (pair !== '' && !isException(pair));
+    // A key can be both ("author" holds "auth")
+    const values = [...(secret ? [BARE_SECRET] : []), ...(BARE_NAME_KEY.test(key) ? [BARE_NAME] : [])];
     KEY_GOES_ON.lastIndex = start;
-    if (!value.test(text) || KEY_GOES_ON.test(text)) continue;
+    if (!values.some((value) => { value.lastIndex = start; return value.test(text); }) || KEY_GOES_ON.test(text)) continue;
     const end = lineEnd(text, start);
     if (MARKER.test(text.slice(start, end).trim())) continue;
     out += text.slice(copied, start) + FILTERED;
@@ -356,53 +401,110 @@ function scrubKeyValues(text) {
   return out + text.slice(copied);
 }
 
-// 1990-04-12 (with or without a time), 1990/04/12, 12/04/1990, 12.4.1990, 12-04-1990, no part of a
-// longer number, and 12 April 1990, 12th April 1990, 12-Apr-1990, April 12, 1990
+// 1990-04-12 (with or without a time), 1990/04/12, 12/04/1990, 12.4.1990, 12-04-1990, 12 04 1990,
+// no part of a longer number; 12 April 1990, 12th April 1990, 12th of April 1990, 12-Apr-1990,
+// 12.Apr.1990, 12/Apr/1990, 12 April, 1990, April 12, 1990, Apr-12-1990; and 12/04/90 or 12-04-90,
+// no part of a longer number or a version (v1.10.20)
 const MONTH = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?![A-Za-z])\.?`;
 const DAY = String.raw`\d{1,2}(?:st|nd|rd|th)?`;
-const DATE = new RegExp(
-  String.raw`(?<!\d)(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|\d{4}[/.]\d{1,2}[/.]\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|${DAY}[ -]${MONTH}[ -]\d{4})(?!\d)|${MONTH} ${DAY},? \d{4}(?!\d)`,
-  'gi',
-);
-// What can be written between the groups of a card or phone number: a space, a no-break space or a
-// dash of any kind
-const GROUP = String.raw`[ \u00a0\u2009\u202f\u2010-\u2013-]`;
-// 13 to 19 digits, in groups or not (of spaces, dashes or dots), that are no part of a longer run of
-// letters and digits; replaced only when it is in a card number's groups and the Luhn check says
-// it's a card number
-const CARD = new RegExp(String.raw`(?<![\dA-Za-z])\d(?:(?:${GROUP}|\.)?\d){12,18}(?![\dA-Za-z])`, 'g');
-// Two letters, two digits and 11 to 31 letters or digits, in groups of four or not, of spaces or
-// dashes, all in capitals or all in lower case. It takes the rest of its run of letters and digits,
-// so IBANs glued together go as one. It is replaced only when it starts with an IBAN of a country
-// that has them, of that country's length or more, holding 4 digits or more; and, but for one
-// written as IBANs are printed (in groups of four), whose check digits are right and whose account
-// part is digits after up to four letters, so IDs of letters and digits (UUIDs, cuids, Sentry's) are
-// kept.
-const IBAN = /(?<![A-Za-z])(?:[A-Z]{2}\d{2}(?:[ -]?[A-Z0-9]{4}){2,7}(?:[ -]?[A-Z0-9]{1,3})?|[a-z]{2}\d{2}(?:[ -]?[a-z0-9]{4}){2,7}(?:[ -]?[a-z0-9]{1,3})?)[A-Za-z0-9]*/g;
+const DAY_NUMBER = String.raw`(?:3[01]|[12]\d|0?[1-9])`;
+const MONTH_NUMBER = String.raw`(?:1[0-2]|0?[1-9])`;
+const DATE = new RegExp([
+  String.raw`(?<!\d)(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|\d{4}[/.]\d{1,2}[/.]\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|${DAY}(?: of)?[ ./-]${MONTH},?[ ./-]\d{4}|${DAY_NUMBER} ${MONTH_NUMBER} (?:19|20)\d{2})(?!\d)`,
+  String.raw`${MONTH}[ -]${DAY},?[ -]\d{4}(?!\d)`,
+  String.raw`(?<![\w./-])${DAY_NUMBER}([/-])${DAY_NUMBER}\1\d{2}(?![\d/-])`,
+].join('|'), 'gi');
+// Record IDs, which no shape is read inside: a UUID, a run of 16 or more lower-case hex digits, a
+// letter among them (Sentry's event, trace and span IDs), or a cuid (Prisma's), whole: "c", then
+// its time in base 36, which starts with l to p until about 2034, and the rest, 25 lower-case
+// letters and digits in all, with the shape in its time or after a digit. A shape glued on to any other run of
+// letters is read ("x0412345678", "0412345678abc", "contactphone0412345678",
+// "contactnumber447911123456").
+const UUID = /[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}/g;
+const UUID_LENGTH = 36;
+const HEX_ID = /^(?=\d*[a-f])[0-9a-f]{16,}$/;
+const CUID = /^c[l-p][a-z0-9]{23}$/;
+// Where a cuid's time ends: its c and 8 characters
+const CUID_TIME_END = 9;
+// Further than the run of an ID reaches, so each shape reads a few characters around it
+const ID_REACH = 64;
+const LETTER_OR_DIGIT = /[A-Za-z0-9]/;
+/**
+ * Whether the `length` characters of `text` at `at` are part of a record ID: a UUID, or, with
+ * `runs`, a run of hex digits or a cuid.
+ */
+function inId(text, at, length, runs) {
+  const from = Math.max(0, at - UUID_LENGTH);
+  for (const uuid of text.slice(from, at + length + UUID_LENGTH).matchAll(UUID)) {
+    if (from + uuid.index < at + length && at < from + uuid.index + uuid[0].length) return true;
+  }
+  if (!runs) return false;
+  let start = at;
+  while (start > Math.max(0, at - ID_REACH) && LETTER_OR_DIGIT.test(text[start - 1])) start -= 1;
+  let end = at;
+  while (end < Math.min(text.length, at + ID_REACH) && LETTER_OR_DIGIT.test(text[end])) end += 1;
+  const run = text.slice(start, end);
+  // In a cuid, a shape starts in its time, or after a digit; in a word of letters, after more letters
+  // than a cuid's c and time ("contactnumber447911123456")
+  const before = text.slice(start, at);
+  return HEX_ID.test(run) || (CUID.test(run) && (before.length <= CUID_TIME_END || /\d/.test(before)));
+}
+/**
+ * A replacer: `marker` (or what it makes of the match) for a match that is no part of an ID. An
+ * IBAN is told from a run of hex digits by its check digits (ibanFiltered), so `runs` is false for
+ * one, and only a UUID keeps it.
+ */
+const outsideIds = (marker, { runs = true } = {}) => (match, ...rest) => {
+  const [at, text] = rest.slice(-2);
+  if (inId(text, at, match.length, runs)) return match;
+  return typeof marker === 'function' ? marker(match) : marker;
+};
+// What can be written between the groups of a card or phone number: a space, a no-break, figure,
+// thin or narrow space, or a dash of any kind
+const GROUP = String.raw`[ \u00a0\u2007\u2009\u202f\u2010-\u2014-]`;
+// Or what can be between an IBAN's: one of those or a dot
+const IBAN_GAP = String.raw`[.${GROUP.slice(1)}`;
+const IBAN_GAPS = new RegExp(IBAN_GAP, 'g');
+// 13 to 19 digits that start with 2 to 6, as cards' do (a time in milliseconds starts with 1), in
+// groups or not (of one or two spaces or dashes, dots, underscores or slashes), that are no part of
+// a longer number, glued on to letters or not, but for an ID's; replaced only when it is in a card
+// number's groups and the Luhn check says it's a card number
+const CARD = new RegExp(String.raw`(?<!\d)[2-6](?:(?:${GROUP}{1,2}|[._/])?\d){12,18}(?!\d)`, 'g');
+// Two letters, two digits and 11 to 31 letters or digits, in groups of four or not, of spaces of
+// any kind, dots or dashes (IBAN_GAP), in any case. It takes the rest of its run of letters and digits, so IBANs glued together
+// go as one. It is replaced only when it starts with an IBAN of a country that has them, of that
+// country's length or more, holding 4 digits or more (ibanFiltered).
+const IBAN = new RegExp(String.raw`(?<![A-Za-z])[A-Za-z]{2}\d{2}(?:${IBAN_GAP}?[A-Za-z0-9]{4}){2,7}(?:${IBAN_GAP}?[A-Za-z0-9]{1,3})?[A-Za-z0-9]*`, 'g');
+// What can be between a phone number's digits: one or two of a GROUP
+const PHONE_GAP = `${GROUP}{0,2}`;
 // A + and 8 to 12 more digits, or a 0 and 8 to 12 more, or an area code in brackets and 7 to 12
-// more, in groups (of spaces, one or two, or dashes) or not, that is no part of a longer number. A
-// country code can come before an area code in brackets (+1 (202) 555-0123, +61 (0) 412 345 678),
-// or be in brackets itself ((+61) 412 345 678). Or groups of dots (0412.345.678), or no + before
-// the country code of Australia, New Zealand, the UK or North America (61412345678). It can be
-// glued on to a word ("guest_0412 345 678"), or to a word of letters ("x0412345678"),
-// and one that starts with a + to a number before it, but can't go on into letters, or a dash and
-// a run with letters: an ID of letters and digits (a UUID) holds none.
-const G = `${GROUP}{0,2}`;
+// more (a mobile's, "(0412)", and 6), in groups (of spaces, one or two, or dashes) or not, that is no
+// part of a longer number. A country code can come before an area code in brackets (+1 (202)
+// 555-0123, +61 (0) 412 345 678), or be in brackets itself ((+61) 412 345 678). Or groups of dots
+// (0412.345.678, +61 412.345.678), or no + before the country code of Australia, New Zealand, the UK
+// or North America (61412345678, 61 412 345 678), or a North American number of three, three and
+// four digits, apart the same way or not, with a 1 before it or not (202-555-0123, 1-202-555-0123).
+// It can be glued on to letters before or after it ("guest_0412 345 678", "Call 0412 345 678abc"),
+// but for an ID's.
 const PHONE = new RegExp(String.raw`(?:${[
-  String.raw`(?<!\+)\+\d{1,3}${G}\(\d{1,4}\)(?:${G}\d){6,10}`,
-  String.raw`(?<!\+)\+(?:${G}\d){8,12}`,
-  String.raw`(?<![\d+])\(\+\d{1,3}\)(?:${G}\d){7,11}`,
-  String.raw`(?<![\d+])\(\d{1,4}\)(?:${G}\d){7,12}`,
-  String.raw`(?:(?<![\dA-Za-z+-])|(?<=(?<![\dA-Za-z-])[A-Za-z]{1,20}))0(?:${G}\d){8,12}`,
-  String.raw`(?<![\d+.])(?:\+\d{1,3}|0\d{1,4})(?:\.\d{2,4}){2,4}`,
-  String.raw`(?<![\dA-Za-z+.-])(?:(?:61|64|44)\d{8,11}|1[2-9]\d{2}[2-9]\d{6})`,
-].join('|')})(?![\dA-Za-z]|-[\dA-Za-z-]{0,40}[A-Za-z])`, 'g');
+  String.raw`(?<!\+)\+\d{1,3}${PHONE_GAP}\(\d{1,4}\)(?:${PHONE_GAP}\d){6,10}`,
+  String.raw`(?<!\+)\+(?:${PHONE_GAP}\d){8,12}`,
+  String.raw`(?<!\+)\(\+\d{1,3}\)(?:${PHONE_GAP}\d){7,11}`,
+  String.raw`(?<!\+)\((?:\d{1,4}\)(?:${PHONE_GAP}\d){7,12}|0\d{3}\)(?:${PHONE_GAP}\d){6})`,
+  String.raw`(?<![\d+])0(?:${PHONE_GAP}\d){8,12}`,
+  String.raw`(?<![\d+.])(?:(?:\+\d{1,3}|0\d{1,4})(?:\.\d{2,4}){2,4}|\+\d{1,3} \d{2,4}(?:\.\d{2,4}){2,3})`,
+  String.raw`(?<![\d+.])(?:(?:61|64|44)(?:${PHONE_GAP}\d){8,11}|1[2-9]\d{2}[2-9]\d{6})`,
+  String.raw`(?<![\d+.])(?:1[ .-])?[2-9]\d{2}([ .-]?)\d{3}\1\d{4}`,
+].join('|')})(?!\d)`, 'g');
 // A number of four digits or more glued to a word a number can follow ("phone0412345678",
 // "pin1234", "account_12 3456", "code482913"), or of three to a card's security code word
-// ("cvc123"), or to "acc" that starts its word ("Acc#12345678"), and the rest of its line. Words that only end with one are read so too ("hotel2024").
-// A number that goes on into letters, or a dash and more, is part of an ID ("cvc170ygq8...").
+// ("cvc123"), or to "acc" that starts its word ("Acc#12345678"), and the rest of its line, letters
+// glued on to it too ("pin1234abc"), but for an ID's ("cmxb7cvc308..." is a cuid). Words that only
+// end with one are read so too ("hotel2024").
+// A secret glued on to its word with a digit first ("password123"), and the rest of its line
+const GLUED_SECRET = /(?<=(?:password|passwd|passcode|pwd|secret|token)[-_#]?)\d[^\r\n]*/gi;
 const GLUED_NUMBER = new RegExp(
-  String.raw`(?:(?<=(?:${NUMBER_WORDS.join('|')})(?:no|num|number|nr)?[-_#]?)\+?\d(?:[ -]?\d){3}|(?<=(?<![A-Za-z\d-])acc(?:no|num|number|nr)?[-_#]?)\d{4}|(?<=cv[cv][-_#]?)\d{3})(?!\d*(?:[A-Za-z]|-[\dA-Za-z]))[^\r\n]*`,
+  String.raw`(?:(?<=(?:${NUMBER_WORDS.join('|')})(?:no|num|number|nr)?[-_#]?)\+?\d(?:[ -]?\d){3}|(?<=(?<![A-Za-z-])acc(?:no|num|number|nr)?[-_#]?)\d{4}|(?<=cv[cv][-_#]?)\d{3})[^\r\n]*`,
   'gi',
 );
 
@@ -428,7 +530,7 @@ const IBAN_LENGTHS = Object.fromEntries(('AD24 AE23 AL28 AT20 AZ28 BA20 BE16 BG2
   + 'SE24 SI19 SK24 SM27 ST25 SV28 TL23 TN24 TR26 UA29 VA22 VG24 XK20').split(' ').map((entry) => [entry.slice(0, 2), Number(entry.slice(2))]));
 const ACCOUNT_PART = /^[A-Z]{0,4}\d+$/;
 // An IBAN in groups of four, of one separator throughout
-const GROUPED_IBAN = /^[A-Za-z]{2}\d{2}([ -])[A-Za-z0-9]{4}(?:\1[A-Za-z0-9]{4})*(?:\1[A-Za-z0-9]{1,3})?$/;
+const GROUPED_IBAN = new RegExp(String.raw`^[A-Za-z]{2}\d{2}(${IBAN_GAP})[A-Za-z0-9]{4}(?:\1[A-Za-z0-9]{4})*(?:\1[A-Za-z0-9]{1,3})?$`);
 /** Whether an IBAN's check digits are right: moved to its end, it is 1 more than a multiple of 97. */
 function passesMod97(iban) {
   let rest = 0;
@@ -437,22 +539,51 @@ function passesMod97(iban) {
   }
   return rest === 1;
 }
+/** The start of `match` that holds `length` letters and digits. */
+function ibanHead(match, length) {
+  let held = 0;
+  let at = 0;
+  while (held < length) {
+    if (/[A-Za-z0-9]/.test(match[at])) held += 1;
+    at += 1;
+  }
+  return match.slice(0, at);
+}
+/**
+ * '[iban]' for an IBAN: one printed in groups of four, whose country's code is in capitals or whose
+ * check digits are right, with what is glued on to its last group kept, for the shapes after it;
+ * or one in other groups, or none, whose check digits are right, its length its country's (when in
+ * groups) and its account part digits after up to four letters (a bank's code), as an ID's is not.
+ */
 const ibanFiltered = (match) => {
-  const compact = match.replace(/[ -]/g, '').toUpperCase();
+  const compact = match.replace(IBAN_GAPS, '').toUpperCase();
   const length = IBAN_LENGTHS[compact.slice(0, 2)];
   if (!length || compact.length < length || (compact.slice(0, length).match(/\d/g) ?? []).length < 4) return match;
-  const grouped = /[ -]/.test(match);
-  if (grouped && !GROUPED_IBAN.test(match)) return match;
-  // As IBANs are printed: in groups of four, of its country's length
-  const printed = grouped && compact.length === length;
-  // Else its check digits must be right, and its account part be digits, but for up to four letters
-  // before them (a bank's code), as an ID's is not
-  const account = compact.slice(4, length);
-  return printed || (ACCOUNT_PART.test(account) && passesMod97(compact.slice(0, length))) ? '[iban]' : match;
+  const checks = passesMod97(compact.slice(0, length));
+  if (compact.length === match.length) return ACCOUNT_PART.test(compact.slice(4, length)) && checks ? '[iban]' : match;
+  const head = ibanHead(match, length);
+  if (GROUPED_IBAN.test(head) && (/^[A-Z]{2}/.test(match) || checks)) return `[iban]${match.slice(head.length)}`;
+  // One in no groups with groups after it, a space and a word glued on ("...013000nameholder Phone")
+  if (!new RegExp(IBAN_GAP).test(head) && ACCOUNT_PART.test(compact.slice(4, length)) && checks) return `[iban]${match.slice(head.length)}`;
+  return compact.length === length && checks ? '[iban]' : match;
 };
-// A card number's groups: of four but for the last, or an Amex's 4, 6 and 5
-const CARD_GROUPS = /^\d+$|^(?:\d{4}\D)+\d{1,4}$|^\d{4}\D\d{6}\D\d{5}$/;
-const cardFiltered = (match) => (CARD_GROUPS.test(match) && passesLuhn(match.replace(/\D/g, '')) ? '[card]' : match);
+// An Australian bank account: a BSB of 3 and 3 digits, and an account number of 5 to 10
+const BANK_ACCOUNT = /(?<![\d-])\d{3}[- ]\d{3} \d{5,10}(?![\d-])/g;
+// A card number's groups: of four but for the last, an Amex's 4, 6 and 5, a Diners card's 4, 6 and 4,
+// or of eight
+const CARD_GROUPS = /^\d+$|^(?:\d{4}\D{1,2})+\d{1,4}$|^\d{4}\D{1,2}\d{6}\D{1,2}\d{4,5}$|^\d{8}\D{1,2}\d{8}$/;
+const isCard = (run) => CARD_GROUPS.test(run) && run.replace(/\D/g, '').length >= 13 && passesLuhn(run.replace(/\D/g, ''));
+/**
+ * '[card]' for a card number: the run tried whole, then up to each gap in it from the last, so the
+ * digits of another number written after it ("4242424242424242 062-000") are kept apart from it.
+ */
+function cardFiltered(match) {
+  if (isCard(match)) return '[card]';
+  for (const gap of [...match.matchAll(/\D+/g)].reverse()) {
+    if (isCard(match.slice(0, gap.index))) return `[card]${match.slice(gap.index)}`;
+  }
+  return match;
+}
 
 /**
  * `text` with every email, token, date, card number, phone number and sensitive key=value
@@ -462,9 +593,10 @@ const cardFiltered = (match) => (CARD_GROUPS.test(match) && passesLuhn(match.rep
  * between them.
  */
 export function scrubWholeText(text) {
-  const withShapesFiltered = text
+  const withShapesFiltered = scrubFailingRows(text)
     .replace(PEM, FILTERED)
-    .replace(LINK_PASSWORD, `$1${FILTERED}@`)
+    .replace(SLACK_WEBHOOK, `$1${FILTERED}`)
+    .replace(LINK_PASSWORD, `$1${FILTERED}`)
     .replace(STRIPE_KEY, '[stripe key]')
     .replace(STRIPE_ID, '[stripe id]')
     .replace(SERVICE_TOKEN, FILTERED)
@@ -472,22 +604,31 @@ export function scrubWholeText(text) {
     .replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`)
     .replace(JWT, (_, before) => `${before}${FILTERED}`)
     .replace(EMAIL, '[email]')
-    .replace(IBAN, ibanFiltered)
+    .replace(IBAN, outsideIds(ibanFiltered, { runs: false }))
     .replace(DATE, '[date]')
-    .replace(CARD, cardFiltered)
-    .replace(GLUED_NUMBER, FILTERED)
-    .replace(PHONE, '[phone]')
-    // A card number a phone number was glued to, now apart from it
-    .replace(CARD, cardFiltered)
+    // A key or a token after a time ("...10:00:00ZBearer abc", "...00Zsk_live_..."), now apart from it
+    .replace(STRIPE_KEY, '[stripe key]')
+    .replace(STRIPE_ID, '[stripe id]')
+    .replace(SERVICE_TOKEN, FILTERED)
+    .replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`)
+    .replace(CARD, outsideIds(cardFiltered))
+    .replace(BANK_ACCOUNT, FILTERED)
+    .replace(GLUED_NUMBER, outsideIds(FILTERED))
+    .replace(GLUED_SECRET, outsideIds(FILTERED))
+    .replace(PHONE, outsideIds('[phone]'))
+    // A card number a phone number was glued to, and an IBAN a card number was, now apart from it
+    .replace(CARD, outsideIds(cardFiltered))
+    .replace(IBAN, outsideIds(ibanFiltered, { runs: false }))
     .replace(NAMED_CODE, FILTERED)
     .replace(SIGNED_IN, `$1${FILTERED}`);
   return scrubBareValues(scrubKeyValues(withShapesFiltered));
 }
 
-// Error text can carry a player's input at any length. Each string is cut to READ_LENGTH before it
-// is scrubbed, and what scrubbing leaves to SENT_LENGTH, with CUT at its end: what a shape cut in
-// two at READ_LENGTH leaves unread lies past SENT_LENGTH, and goes. CUT is scrubbed with the rest,
-// so a value cut short is read as the next scrub will read it.
+// Error text can carry a player's input at any length. A string longer than READ_LENGTH is read
+// only that far, and of what it scrubs to only what it would scrub to read shorter is kept
+// (scrubbedBeforeCut), so no part of a shape the cut splits is sent. What is left is cut to
+// SENT_LENGTH, with CUT at its end. CUT is scrubbed with the rest, so a value cut short is read as
+// the next scrub will read it, and is a marker, so a value after it keeps it.
 const SENT_LENGTH = 8192;
 const READ_LENGTH = 2 * SENT_LENGTH;
 const CUT = '\n[cut]';
@@ -510,9 +651,35 @@ function filteredIfUnread(scrub) {
 }
 
 function scrubLongText(text) {
-  const scrubbed = scrubWholeText(text.slice(0, READ_LENGTH));
-  if (scrubbed.length <= SENT_LENGTH) return scrubbed;
-  return scrubWholeText(scrubbed.slice(0, SENT_LENGTH - CUT.length - CUT_ROOM) + CUT);
+  if (text.length > READ_LENGTH) return cutShort(scrubbedBeforeCut(text.slice(0, READ_LENGTH)));
+  const scrubbed = scrubWholeText(text);
+  return scrubbed.length <= SENT_LENGTH ? scrubbed : cutShort(scrubbed);
+}
+
+// Longer than any shape or value of a line that scrubbing reads
+const CUT_MARGIN = 4096;
+/**
+ * `text`, cut where reading stops, scrubbed up to where it may hold part of a shape or value the cut
+ * split: that part scrubs another way with the text cut shorter, so only what scrubs the same both
+ * ways is kept, however short the text scrubs to.
+ */
+function scrubbedBeforeCut(text) {
+  const whole = scrubWholeText(text);
+  const shorter = scrubWholeText(text.slice(0, text.length - CUT_MARGIN));
+  let same = 0;
+  while (same < shorter.length && whole[same] === shorter[same]) same += 1;
+  return whole.slice(0, same);
+}
+
+// The start of a marker that a cut can leave at the end of a text ("[ema"), and the first half of a
+// character written in two (an emoji)
+const SPLIT_END = /\[[^\][]{0,16}$|[\uD800-\uDBFF]$/;
+/**
+ * Scrubbed text cut to what is sent, with CUT at its end, and scrubbed again: the cut keeps no
+ * part of a marker or of a character that it splits.
+ */
+function cutShort(scrubbed) {
+  return scrubWholeText(scrubbed.slice(0, SENT_LENGTH - CUT.length - CUT_ROOM).replace(SPLIT_END, '') + CUT);
 }
 
 /** A URL without its query string or fragment, where tokens and Stripe session IDs travel. */
@@ -520,16 +687,23 @@ function scrubUrl(url) {
   return typeof url === 'string' ? scrubText(url.replace(/[?#][\s\S]*$/, '')) : url;
 }
 
+// A number in a phone number's shape: one with its country code, as no size or time is written
+const PHONE_NUMBER = /^(?:(?:61|64|44)\d{8,11}|1[2-9]\d{2}[2-9]\d{6})$/;
+/** A number shaped like a card number ('[card]') or a phone number ('[phone]'), or the number. */
+function scrubNumber(number) {
+  const digits = String(number);
+  if (!Number.isSafeInteger(number)) return number;
+  if (/^[2-6]\d{12,18}$/.test(digits) && passesLuhn(digits)) return '[card]';
+  return PHONE_NUMBER.test(digits) ? '[phone]' : number;
+}
+
 /**
  * `value` with sensitive keys filtered and every string scrubbed, at any depth: keys too (one can be
- * an email), and numbers shaped like a card or a phone number, as they would be in text.
+ * an email), and numbers shaped like a card or a phone number (scrubNumber).
  */
 function scrubValue(value, depth = 0) {
   if (typeof value === 'string') return scrubText(value);
-  if (typeof value === 'number') {
-    const scrubbed = scrubText(String(value));
-    return scrubbed === String(value) ? value : scrubbed;
-  }
+  if (typeof value === 'number') return scrubNumber(value);
   if (value === null || typeof value !== 'object' || depth > 10) return value;
   return filteredIfUnread(() => scrubObject(value, depth));
 }
@@ -542,8 +716,29 @@ function scrubObject(value, depth) {
   ]));
 }
 
-// Contexts the SDK fills itself, with keys such as `name` that are not personal
-const SDK_CONTEXTS = new Set(['app', 'browser', 'os', 'device', 'runtime', 'culture', 'trace']);
+// The fields of the contexts the SDK fills itself that are kept as they are, when they hold a number
+// or one word of letters, digits, dots, dashes and colons (a version, a model, a time), as no
+// sentence or address is: a trace's IDs, and the names, versions and numbers of the browser, OS,
+// device, runtime and app. Anything else in a context is scrubbed as any value is.
+const SDK_CONTEXT_FIELDS = {
+  trace: ['trace_id', 'span_id', 'parent_span_id'],
+  browser: ['name', 'version'],
+  os: ['name', 'version', 'build', 'kernel_version'],
+  runtime: ['name', 'version'],
+  device: ['family', 'model', 'model_id', 'brand', 'arch', 'memory_size', 'free_memory', 'processor_count', 'screen_width_pixels',
+    'screen_height_pixels', 'screen_density', 'screen_dpi', 'boot_time'],
+  app: ['app_start_time', 'app_version', 'app_build', 'app_memory', 'build_type'],
+  culture: ['locale', 'timezone', 'calendar'],
+};
+const SDK_VALUE = /^[\w.:+-]+$/;
+const isSdkValue = (value) => typeof value === 'number' || (typeof value === 'string' && SDK_VALUE.test(value));
+function scrubContext(name, context) {
+  const fields = SDK_CONTEXT_FIELDS[name];
+  if (!fields || context === null || typeof context !== 'object' || Array.isArray(context)) return scrubValue(context);
+  return filteredIfUnread(() => Object.fromEntries(Object.entries(context).map(([key, value]) => (
+    fields.includes(key) && isSdkValue(value) ? [key, value] : [scrubText(key), classifyKey(key).sensitive ? FILTERED : scrubValue(value, 1)]
+  ))));
+}
 const URL_KEYS = new Set(['url', 'from', 'to']);
 
 function scrubBreadcrumb(crumb) {
@@ -580,8 +775,7 @@ export function scrubEvent(event) {
   if (event.extra) scrubbed.extra = scrubValue(event.extra);
   if (event.tags) scrubbed.tags = scrubValue(event.tags);
   if (event.contexts) {
-    scrubbed.contexts = Object.fromEntries(Object.entries(event.contexts)
-      .map(([name, context]) => [name, SDK_CONTEXTS.has(name) ? context : scrubValue(context)]));
+    scrubbed.contexts = Object.fromEntries(Object.entries(event.contexts).map(([name, context]) => [name, scrubContext(name, context)]));
   }
   return scrubbed;
 }

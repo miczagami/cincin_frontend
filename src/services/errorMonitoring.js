@@ -24,9 +24,10 @@ export function startErrorMonitoring(env, { transport } = {}) {
     // Unset, the release the Sentry build plugin injects (the git commit, when it can tell) is used
     release: env.VITE_SENTRY_RELEASE || undefined,
     ...(transport && { transport }),
-    // Error text can carry a player's input at any length. The SDK cuts a value before beforeSend
-    // sees it, which could cut a phone number or an email in two and leave half unread, so it cuts
-    // only far past what scrubEvent reads: scrubEvent cuts each string itself, after scrubbing it.
+    // Error text can carry a player's input at any length. With this set, the SDK (11) cuts an
+    // exception's value and the request's URL to it before beforeSend sees them, which could cut a
+    // phone number or an email in two. scrubEvent reads only the first 16384 characters of a string
+    // and cuts what it sends itself, after scrubbing it, so the SDK cuts only far past what is read.
     maxValueLength: 65536,
     // No IP, cookies or query strings (tokens and Stripe session IDs travel in URLs), and of the
     // headers only the User-Agent, from which Sentry names the browser and OS

@@ -554,6 +554,10 @@ for (const [text, expected] of [
   // An address whose domain ends with a country's code that an IBAN's digits run on from: both go
   ['Mail jane@x.DE89 3704 0044 0532 0130 00 bounced', 'Mail [email] bounced'],
   ['Mail jane@x.de89370400440532013000 bounced', 'Mail [email] bounced'],
+  // the shortest IBAN, of two groups and three digits after the country's
+  ['Mail jane@x.NO93 8601 1117 947 bounced', 'Mail [email] bounced'],
+  // but a domain that ends with a longer name ends there, and the number after it is read on its own
+  ['jane@example.com04 1234 5678', '[email][phone]'],
 ]) {
   test(`${JSON.stringify(text)} is scrubbed of the phone numbers and IBANs in it`, () => {
     assert.equal(scrubbed(text), expected);
@@ -1185,6 +1189,9 @@ for (const [text, expected] of [
   ['{"url":"http://localhost:3000","to":"@jc","password":\n"hunter2"}', '{"url":"http://localhost:[Filtered]'],
   ['postgres://u:hunter2","x@db.example.com/app', 'postgres://u:[Filtered]'],
   ['postgres://u:ab://cd,"x@db.example.com/app', 'postgres://u:[Filtered]'],
+  // up to 256 characters, but no further, as no password is so long
+  [`postgres://u:a",${'x'.repeat(253)}@db`, 'postgres://u:[Filtered]'],
+  [`postgres://u:a",${'x'.repeat(254)}@db`, `postgres://u:a",${'x'.repeat(254)}@db`],
   // and so does one that holds a sensitive key of a query, whose value can run past the @
   ['http://localhost:3000/x?password=ab@cd hunter2', 'http://localhost:[Filtered]'],
   ['GET http://localhost:3000/x?a=1&token=a@b c123def456 failed\nnext', 'GET http://localhost:[Filtered]\nnext'],

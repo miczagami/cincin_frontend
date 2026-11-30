@@ -1081,6 +1081,8 @@ for (const [text, expected] of [
   // it, its domain too, whatever follows: a host can't be told from an address's domain
   ['{"dsn":"postgres://u:s3cret@db","to":"jane.citizen@citizenfamily.net"}', '{"dsn":"postgres://u:[Filtered]","to":"[Filtered]'],
   ['{"url":"postgres://u:s3cret@db","b":"ops@example.com"}', '{"url":"postgres://u:[Filtered]","b":"[email]"}'],
+  // up to its last @ before the quote that a host follows, not to the first, though an @ is after it
+  ['{"u":"postgresql://u:a@b/c)d@db","b":"ops@x.org"}', '{"u":"postgresql://u:[Filtered]","b":"[email]"}'],
   ...['.', ':1', '/x', '-retry'].map((end) => [`Connect failed: redis://:s3cret@redis?client=jane.citizen@citizen-family.net${end}`, 'Connect failed: redis://:[Filtered]']),
   ['GET http://127.0.0.1:4194/a/b/jane@example.com/tail failed', 'GET http://127.0.0.1:[Filtered] failed'],
   [`GET http://127.0.0.1:4194/${'a/'.repeat(150)}jane@example.com/tail failed`, 'GET http://127.0.0.1:[Filtered] failed'],
@@ -1263,6 +1265,7 @@ test('lists of IDs are kept, though a phone number can be read across the space 
   assert.equal(scrubbed('Merged 9c1d2e3f4a5b6c7df0412 34567890-abcd-4bcd-8bcd-0123456789ab'), 'Merged 9c1d2e3f4a5b6c7df0412 34567890-abcd-4bcd-8bcd-0123456789ab');
   // A phone number glued on to an ID's run is still read, and the run is no ID
   assert.equal(scrubbed('Merged 9c1d2e3f4a5b6c7df0412 345 678 into one'), 'Merged 9c1d2e3f4a5b6c7df[phone] into one');
+  assert.equal(scrubbed('Merged 9c1d2e3f4a5b6c7df0412 345678 into one'), 'Merged 9c1d2e3f4a5b6c7df[phone] into one');
   // and one between two runs of hex digits, with a group of its own between them: the runs are no
   // IDs side by side
   assert.doesNotMatch(scrubbed('Merged deadbeefdeadbeef0412 345 678abcdef0123456789 into one'), /412|345|678/);

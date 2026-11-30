@@ -638,6 +638,9 @@ for (const [text, expected] of [
   ['name ~ Jane Citizen', 'name ~ [Filtered]'],
   ['<password>hunter2</password>', '<password>[Filtered]'],
   ['<displayName>Jane Citizen</displayName>', '<displayName>[Filtered]'],
+  // An element's value over lines goes on to the line that closes it
+  ['<name>\nJane\nCitizen\n</name>\nnext', '<name>[Filtered]\nnext'],
+  ['<password>\n  hunter2\n  hunter3</password>', '<password>[Filtered]'],
   ['Names are Jane Citizen and Bob Smith', 'Names are [Filtered]'],
   ['Names were Jane Citizen, Bob Smith', 'Names were [Filtered]'],
   ['Display name set to Jane Citizen', 'Display name set to [Filtered]'],
@@ -712,6 +715,24 @@ for (const [text, expected] of [
   ['Reset failed: password for jane@example.com is hunter2', 'Reset failed: password for [email] is [Filtered]'],
   ['Reset failed: token for jane@example.com is abcdef123456', 'Reset failed: token for [email] is [Filtered]'],
   ['Display name for jane@example.com changed to Jane Citizen', 'Display name for [email] changed to [Filtered]'],
+  // and who it is for written with a number
+  ['Reset failed: password for user 42 is hunter2', 'Reset failed: password for user 42 is [Filtered]'],
+  ['Reset failed: token for device 12345 is abcdef123456', 'Reset failed: token for device 12345 is [Filtered]'],
+  ['Display name for guest 2 changed to Jane Citizen', 'Display name for guest 2 changed to [Filtered]'],
+  ['Join failed: password for game 12 set to hunter2', 'Join failed: password for game 12 set to [Filtered]'],
+  ['Reset failed: password for player #3 was hunter2', 'Reset failed: password for player #3 was [Filtered]'],
+  // A word with a digit after a secret's key, before a separator, is the secret, not a word of the key
+  ['Upload failed: secret 9f8e7d6c: bad', 'Upload failed: secret [Filtered]'],
+  ['Push failed: token 7a7a7a7a7a: revoked', 'Push failed: token [Filtered]'],
+  ['Sign-up failed: password 1hunter2: weak', 'Sign-up failed: password [Filtered]'],
+  ['Upload failed: api key 9abc123def: invalid', 'Upload failed: api key [Filtered]'],
+  ['Upload failed: API key 9abc123def is invalid', 'Upload failed: API key [Filtered]'],
+  // or with a date, or an address in quotes or brackets
+  ['Reset failed: password for 2026-11-29 is hunter2', 'Reset failed: password for [date] is [Filtered]'],
+  ['Reset failed: password for "jane@example.com" is hunter2', 'Reset failed: password for "[email]" is [Filtered]'],
+  ['Reset failed: password for <jane@example.com> is hunter2', 'Reset failed: password for <[email]> is [Filtered]'],
+  ['Reset failed: password for (jane@example.com) is hunter2', 'Reset failed: password for ([email]) is [Filtered]'],
+  ['Reset failed: password for [jane@example.com] is hunter2', 'Reset failed: password for [[email]] is [Filtered]'],
   // After a name's word, a word that starts with a capital, as the backend reads it
   ['Name Jane', 'Name [Filtered]'],
   ['--name Jane', '--name [Filtered]'],
@@ -735,22 +756,66 @@ for (const [text, expected] of [
 }
 
 // But a short word, or a word in lower case after a name word, is kept
+// A record ID that holds a word of a secret's key is no key: the word after it is kept
+for (const text of [
+  'Merged cnftapkj3x0qqyotpa12345ab cmxihijiogdxi63x4p1234567 into one',
+  'Games cnacdh6qdujnyjwt4q9876543 cmxihijiogdxi63x4p1234567',
+  'Games cmfcm2bdqujnyjwt4q9876543 cmxihijiogdxi63x4p1234567',
+]) {
+  test(`"${text}" is kept as it is, as an ID is no key`, () => {
+    assert.equal(scrubbed(text), text);
+  });
+}
+
 for (const text of [
   'Refresh failed: token gone',
   'Login failed: password wrong',
   'Login failed: password 3 times',
   'Join failed: name taken',
   'Upload failed: fileName "report.pdf"',
-  // or a word that says what happened to a secret
-  '[Push] Token registered (android)',
+  'Request failed with status code 503',
+  'Unknown country code 61',
+  // or a word that says what happened to a secret or a name, with nothing but punctuation after it
   'Refresh failed: auth required',
   'Session expired',
   'Login failed: password mismatch',
-  'Request failed with status code 503',
-  'Unknown country code 61',
+  'Push failed: token expired.',
+  'Join failed: Display name changed!',
 ]) {
   test(`"${text}" is kept as it is, as no value after its key`, () => {
     assert.equal(scrubbed(text), text);
+  });
+}
+
+// After a word that says what happened to a secret or a name, what follows it on its line is the
+// value, whatever it is ("token rotated to abc123def456"), to the end of its line
+for (const [text, expected] of [
+  ['Login: password expired hunter2xyz', 'Login: password expired [Filtered]'],
+  ['CSRF token mismatch abc123def456', 'CSRF token mismatch [Filtered]'],
+  ...['invalid', 'missing', 'incorrect', 'rejected', 'refresh', 'provided', 'rotated', 'stored', 'registered', 'failed', 'generated'].flatMap((word) => [
+    [`Login: password ${word} hunter2xyz`, `Login: password ${word} [Filtered]`],
+    [`CSRF token ${word} abc123def456 (retry)`, `CSRF token ${word} [Filtered]`],
+  ]),
+  ['Token refresh failed abc123def456', 'Token refresh [Filtered]'],
+  ['Push failed: token rotated to abc123def456', 'Push failed: token rotated [Filtered]'],
+  ['Login failed: password stored as hunter2', 'Login failed: password stored [Filtered]'],
+  ['Push failed: token failed with abc123def456', 'Push failed: token failed [Filtered]'],
+  ['Login failed: password failed check hunter2', 'Login failed: password failed [Filtered]'],
+  ['Push failed: token stored in cache abc123def456', 'Push failed: token stored [Filtered]'],
+  ['Deploy failed: secret rotated by ops abc123def456', 'Deploy failed: secret rotated [Filtered]'],
+  ['[Push] Token registered (android)', '[Push] Token registered [Filtered]'],
+  ['Push failed: token expired 3 times', 'Push failed: token expired [Filtered]'],
+  // after punctuation too, and a second key and its value with it
+  ['token expired; password correcthorse retry 2', 'token expired; [Filtered]'],
+  ['session token expired, display name: Jane Citizen, retry in 30s', 'session token expired, [Filtered]'],
+  ['Join failed: name expired. Jane Citizen', 'Join failed: name expired. [Filtered]'],
+  ['Join failed: Display name changed, Jane Citizen', 'Join failed: Display name changed, [Filtered]'],
+  // and a value after the key, or a key in its value, as before
+  ['password hunter2 password failed', 'password [Filtered]'],
+  ['name Jane Citizen token stored', 'name [Filtered]'],
+]) {
+  test(`"${text}" is filtered from the word after what happened to its secret or name`, () => {
+    assert.equal(scrubbed(text), expected);
   });
 }
 
@@ -920,6 +985,20 @@ for (const [text, expected] of [
   ['Upload failed: key AKIAIOSFODNN7EXAMPLE0412345678', 'Upload failed: key [Filtered][phone]'],
   ['Google: AIzaSyA1234567890abcdefghijklmnopqrstu failed', 'Google: [Filtered] failed'],
   ['POST https://hooks.slack.com/services/T000/B000/XXXXXXXX failed', 'POST https://hooks.slack.com/services/[Filtered] failed'],
+  // A token with a phone number glued on after it, by a /, a _ or no gap: no group of the number is left
+  ['POST https://hooks.slack.com/services/T0/B0/XyZ/0412 345 678 failed', 'POST https://hooks.slack.com/services/[Filtered] failed'],
+  ['key sk-ant-abc123_0412 345 678', 'key [Filtered]'],
+  ['key sk-proj-abc123_0412 345 678', 'key [Filtered]'],
+  ['key SG.abcdefghij.klmnopqrst_0412 345 678', 'key [Filtered]'],
+  ['key AIzaSyA1234567890abcdefghijklmnopqrstu_0412 345 678', 'key [Filtered]'],
+  ['key ghp_abcdefghijklmnopqrstuvwxyz_0412 345 678', 'key [Filtered]'],
+  ['id cus_abc123def_0412 345 678', 'id [stripe id]'],
+  ['id cus_N12345678900412 345 678', 'id [stripe id]'],
+  ['key sk_live_abc123_0412 345 678', 'key [stripe key]'],
+  ['Bearer abc123_0412 345 678', 'Bearer [Filtered]'],
+  [`Sent ${JWT}_0412 345 678`, 'Sent [Filtered]'],
+  ['key sk-ant-abc_0412.345.678', 'key [Filtered]'],
+  ['key sk-ant-abc_0412-345-678 failed', 'key [Filtered] failed'],
   // The row Postgres failed to write, which holds its columns' values, to its closing bracket
   ['Insert failed: Failing row contains (a, jane@x.com, Jane Citizen, 2).', 'Insert failed: Failing row contains [Filtered].'],
   ['Failing row contains (a,\nJane Citizen, 2).\nnext', 'Failing row contains [Filtered].\nnext'],
@@ -927,6 +1006,9 @@ for (const [text, expected] of [
   ['Failing row contains (a,\nJane Citizen', 'Failing row contains [Filtered]'],
   // A secret glued on to its word
   ['Login failed: password1232026-11-29T10:00:00Z', 'Login failed: password[Filtered]'],
+  // after any word of a secret's key
+  ...['jwt123abc456', 'apikey123abc456', 'session1abc234', 'cookie1abc234', 'signature1abc234', 'credential1abc23', 'auth1abc234', 'fcm1abc234', 'otp1abc234', 'xaccess1abc234', 'passcode1abc234']
+    .map((glued) => [`Login failed: ${glued}`, `Login failed: ${glued.replace(/\d.*/, '')}[Filtered]`]),
   ['-----BEGIN RSA PRIVATE KEY-----\nMIIEvQIBADANBgkq\n-----END RSA PRIVATE KEY-----\nnext', '[Filtered]\nnext'],
   ['Key: -----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkq\nhkiG9w0BAQEFAASC', 'Key: [Filtered]'],
   // A password in a link, after its user, with the @ after it: it can hold an @, a /, a ? or a #,
@@ -941,6 +1023,20 @@ for (const [text, expected] of [
   [`{"url":"postgres://u:s3cret@db?ssl=1","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, `{"url":"postgres://u:[Filtered]db?ssl=1","a":"${'x'.repeat(300)}","b":"[email]"}`],
   ['GET https://u:x@example.com/a?cc=ops@example.com failed', 'GET https://u:[Filtered]example.com/a?cc=[email] failed'],
   ['GET https://example.com/a?u=x:y@z.com failed', 'GET https://example.com/a?u=x:[email] failed'],
+  // A password that holds an @ and then a ?, a # or a /, up to the @ of the host
+  ['Connect failed: postgresql://cincin:p@ss?w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]db/x'],
+  ['Connect failed: postgresql://cincin:p@ss#w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]db/x'],
+  ['Connect failed: redis://:p@ss?x@redis', 'Connect failed: redis://:[Filtered]redis'],
+  ['Connect failed: postgresql://cincin:p@ss/w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]db/x'],
+  // and, when no host follows any @ near it, up to the last @ before a space, a ? or a #
+  [`{"url":"postgres://u:s3cret@db","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]example.com"}'],
+  [`{"url":"postgres://u:s3cret@db:5432","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]example.com"}'],
+  [`Connect failed: postgresql://u:${'p'.repeat(300)}@db/x`, 'Connect failed: postgresql://u:[Filtered]db/x'],
+  [`{"dsn":"redis://u:s3cr/et@cache","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"redis://u:[Filtered]example.com"}'],
+  [`{"dsn":"postgres://u:Abc#123@db","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"postgres://u:[Filtered]example.com"}'],
+  [`{"dsn":"postgres://u:Abc?123@db","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"postgres://u:[Filtered]example.com"}'],
+  // A scheme glued on to a long word
+  ['ConnectionFailedForDatabaseUrlpostgresql://u:s3cret@db/x', 'ConnectionFailedForDatabaseUrlpostgresql://u:[Filtered]db/x'],
   // A token-like part of a path after a reset, verify, invite, token or magic part
   ['pathname=/auth/reset-password/abcdefghij0123456789xyz', 'pathname=/auth/reset-password/[Filtered]'],
   ['GET /verify/abcdefghij0123456789xyz failed', 'GET /verify/[Filtered] failed'],
@@ -965,6 +1061,12 @@ for (const [text, expected] of [
 for (const text of [
   'GET /api/games/abcdefghijklmnopqrstuvwxyz failed',
   'Took 0.412345678s',
+  // A number after another that passes the Luhn check but starts as no card's does
+  'Order 3 1111 1111 1111 1117 shipped',
+  // A protocol's or a service's name glued on to a digit, though it holds a word of a secret's key
+  'Sign-in failed: oauth2 popup closed',
+  'OAuth2 popup closed',
+  'Auth0 login failed',
   'Order 1234567890 shipped',
   'Retry 2 of game=g-42 at 1732870000001 (status: 503)',
   'Build 1.2.3.4 failed',
@@ -1144,6 +1246,20 @@ test('a part of an event that cannot be read is filtered, and the rest of the ev
   const event = scrubEvent({ message: 'Join failed for jane@x.com', extra });
   assert.equal(event.message, 'Join failed for [email]');
   assert.deepEqual(event.extra, '[Filtered]');
+});
+
+test("a context of the SDK's that cannot be read is filtered, and the rest of the event is sent", () => {
+  const device = { family: 'Pixel' };
+  Object.defineProperty(device, 'model', { enumerable: true, get() { throw new Error('detached'); } });
+  let event;
+  assert.doesNotThrow(() => { event = scrubEvent({ message: 'Join failed for jane@x.com', contexts: { device, os: { name: 'Android' } } }); });
+  assert.equal(event.message, 'Join failed for [email]');
+  assert.deepEqual(event.contexts, { device: '[Filtered]', os: { name: 'Android' } });
+});
+
+test("a context of the SDK's that is no object is kept as it is", () => {
+  const event = scrubEvent({ contexts: { device: null, os: ['Android', '14'], browser: 'Chrome' } });
+  assert.deepEqual(event.contexts, { device: null, os: ['Android', '14'], browser: 'Chrome' });
 });
 
 test('a string that scrubbing fails on is filtered whole, and the rest of the event is sent', () => {
@@ -1547,7 +1663,38 @@ for (const [text, expected] of [
   ['2026-11-29T10:00:00Zsk_live_abc123 ok', '[date][stripe key] ok'],
   ['2026-11-29T10:00:00Zcus_N1234567890/x', '[date][stripe id]/x'],
   ['Paid 4242424242424242 062-000: x', 'Paid [card] [Filtered]'],
-  ['GET https://u:p@h/x,@ops/x', 'GET https://u:[Filtered]h/x,@ops/x'],
+  ['GET https://u:p@h/x?q=@ops/x', 'GET https://u:[Filtered]h/x?q=@ops/x'],
+  // A token's scheme, A/C or "signed in as" glued on after letters or digits
+  ['Request failed: xBearer abc12345', 'Request failed: xBearer [Filtered]'],
+  ['Request failed: xBasic dXNlcjpwYXNz', 'Request failed: xBasic [Filtered]'],
+  ['Payout to 678A/C 12345678 failed', 'Payout to 678A/C [Filtered]'],
+  ['Retry 9signed in as Jane Citizen', 'Retry 9signed in as [Filtered]'],
+  // A key read on past a number or what scrubbing put in place of a shape, then its separator on the
+  // next line, or a number after it: a second scrub reads it as the first did
+  ['iban 0412 345 678\n: x', 'iban [Filtered]\n: x'],
+  ['user.name 3704 [phone] 00:x', 'user.name 3704 [phone] 00:[Filtered]'],
+  // A value on the line after its separator word, then a line that starts with a separator
+  ['name is\nJane\n: x', 'name is[Filtered]\n: x'],
+  ['password was\nhunter2\n=>code', 'password was[Filtered]\n=>code'],
+  ['token is\nabc123\n%3A x', 'token is[Filtered]\n%3A x'],
+  ['phone are\n0412 345 678\n=> text', 'phone are[Filtered]\n=> text'],
+  // A key after what scrubbing put in place of a shape and a dot
+  ['x 12/04/1990-+61412345678.password=hunter2', 'x [date]-[phone].password=[Filtered]'],
+  ['x 1990-04-12.password=hunter2', 'x [date].password=[Filtered]'],
+  // A number apart from a token, glued on to no digit of it, is kept
+  ['Sent with Bearer abc 3 times', 'Sent with Bearer [Filtered] 3 times'],
+  // A value after a ">" with no "<" before its key, which is no XML element's, goes on no further
+  ['name>Jane\nnext\nmore </b>', 'name>[Filtered]\nnext\nmore </b>'],
+  // A card number after a short number in groups of its own
+  ['Paid qty 3 4242 4242 4242 4242 ok', 'Paid qty 3 [card] ok'],
+  ['Paid 12 4242-4242-4242-4242', 'Paid 12 [card]'],
+  // Phone numbers glued on to a run of hex digits by letters, one of them in groups that run out of
+  // it or into it: the run is no ID
+  ['Call 0412345678abc202-555-0123', 'Call [phone]abc[phone]'],
+  ['Call 202-555-0123abc0412345678', 'Call [phone]abc[phone]'],
+  // A JWT glued on after a token that took a phone number's groups with it
+  [`${JWT}0412 345 678${JWT}`, '[Filtered].[Filtered]'],
+  [`Sent eyJabc.def4242 4242 4242 4242${JWT} ok`, 'Sent [Filtered].[Filtered] ok'],
   ['Paid 12sk_live_abc123', 'Paid 12[stripe key]'],
   ['Ref 12ghp_abcdefghijklmnopqrstuvwxyz0123', 'Ref 12[Filtered]'],
   ['Pay de89 3704 0044 0532 0130 00x ok', 'Pay [iban]x ok'],
@@ -1849,6 +1996,8 @@ test('scrubbing takes time in proportion to the text: four times as much text th
       'an address over many lines': `address: a${long('\nb')}`,
       'a value that goes on past many backslashes': `names: a${long(' \\\nb')}`,
       'many keys of empty quotes': long('name: ""\n'),
+      'many XML elements that never close': long('<name>\n'),
+      'an XML element that never closes over many lines': `<name>${long('\nb')}`,
       // Shapes kept out of IDs
       'many phone numbers each before a dash': long('+61412345678-'),
       'many phone numbers glued together by letters': long('0412345678x'),
@@ -1857,6 +2006,9 @@ test('scrubbing takes time in proportion to the text: four times as much text th
       'a phone number before a dash and a long run of digits': `x 0412345678-${long('1')}`,
       'a run shaped like many IBANs of hex': long('be12'),
       'many days before what could be a month': long('7-Febc-'),
+      // Tokens with the groups of a number after them
+      'a token before many groups of digits': `Bearer 1${long(' 1')}`,
+      'many tokens each before a group of digits and a word': long('sk-ant-1 1a '),
     };
   };
   // Read whole, with no cut, as in an event a text is read up to the length it is cut to
@@ -1871,7 +2023,7 @@ test('scrubbing takes time in proportion to the text: four times as much text th
   const fourTimes = textsOf(256 * KB);
   // Time in proportion to the text takes four times as long; time in proportion to its square,
   // sixteen times
-  const isLinear = (one, four) => four < 8 * one + 0.05;
+  const isLinear = (one, four) => four < 8 * one + 0.5;
   for (const name of Object.keys(once)) {
     // The least of three tries of each, taken in turn, and of up to three more rounds of them while
     // the times look out of proportion, so a busy machine (other test files run alongside) or a

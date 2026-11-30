@@ -2143,6 +2143,7 @@ test('scrubbing takes time in proportion to the text: four times as much text th
       // What scrubbing puts in place of a token, and tokens, joined by dots, each a place a key could start
       'many markers of a filtered value joined by dots': long('[Filtered].'),
       'many markers of a filtered value, each before a dot and a word': long('[Filtered].x'),
+      'many markers of a filtered value glued on after a word and a dash, each before a dot': long('x-[Filtered].x'),
       'many markers of a cut joined by dots': long('[cut].'),
       'many markers of a Stripe key joined by dots': long('[stripe key].'),
       'many Stripe customer IDs joined by dots': long('cus_N1234567890.'),

@@ -192,13 +192,16 @@ const SIGNED_IN = /(?<![A-Za-z])((?:signed|logged)[^\S\r\n]+in[^\S\r\n]+as[^\S\r
 // line after its key, and its value starts on the separator's line.
 // Any space but a line break
 const SPACE = String.raw`[^\S\r\n]`;
+// The names of the markers scrubbing puts in place of a shape ("[email]"), and a pattern of one
+const SHAPE_NAMES = ['email', 'date', 'phone', 'card', 'iban'];
+const SHAPE = String.raw`\[(?:${SHAPE_NAMES.join('|')})\]`;
 // An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D or %5B%27name%27%5D,
 // as in a URL; but not what scrubbing put in place of a key's value, so a word it is glued on to is
 // read again as it was the first time ("name is[Filtered]")
 const KEY_INDEX = String.raw`(?:\[(?!Filtered\])|%5[Bb])${SPACE}*(?:(?:"[^"\r\n\]]*"|'[^'\r\n\]]*'|%2[27](?:[\w .-]|%20)*%2[27]|[\w.-]+)${SPACE}*)?(?:\]|%5[Dd])`;
 // A word of a key: its name, with the indexes before it and the path and indexes after it. What
 // scrubbing put in place of a shape is no index before it, so "[phone].password" is read from its name
-const KEY_WORD = String.raw`(?:\d*\.?(?!\[(?:email|date|phone|card|iban)\])${KEY_INDEX})*\.?(?:\d+\.)?(?:[Aa]\/[Cc]|[\d-]*[A-Za-z_][\w-]*)(?:\.?${KEY_INDEX}|\.[\w-]+)*(?:\]|%5[Dd])?(?:\(s\)|\*|\))?`;
+const KEY_WORD = String.raw`(?:\d*\.?(?!${SHAPE})${KEY_INDEX})*\.?(?:\d+\.)?(?:[Aa]\/[Cc]|[\d-]*[A-Za-z_][\w-]*)(?:\.?${KEY_INDEX}|\.[\w-]+)*(?:\]|%5[Dd])?(?:\(s\)|\*|\))?`;
 // A quote, a backtick or either escaped once or more (JSON written in a string: {\"name\":\"Jane\"}),
 // or a quote written as in HTML (&quot;, &#34;), a JavaScript string (\u0022) or a URL (%22)
 const QUOTE = String.raw`(?:\\*["'\`]|&quot;|&apos;|&#3[49];|\\u002[27]|%2[27])?`;
@@ -213,7 +216,7 @@ const WORD_SEPARATOR = String.raw`(?:${SEPARATOR_WORDS.map(anyCase).join('|')}|(
 // After the first, a word of a key can be one in round brackets with no separator or digit in it
 // ("Password (old)"), a number ("Guest name 2", "Name #2"), or what scrubbing put in place of a
 // shape, in quotes or brackets or not ("Password for [date] is", "Password for "[email]" is")
-const SHAPE_MARKER = String.raw`["'<(\[]?\[(?:email|date|phone|card|iban)\][\]"'>)]?`;
+const SHAPE_MARKER = String.raw`["'<(\[]?${SHAPE}[\]"'>)]?`;
 const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)|#?\d+|${SHAPE_MARKER}`;
 // What separates a key from its value: =, :, =>, ->, a fullwidth colon, a dash, the end of an XML
 // element's tag, %3D or %3A (written as in a URL once or twice), with any quotes; a -, | or ~ with
@@ -233,7 +236,7 @@ const SEPARATOR = [
 // ("[object Object]password=", "users[0]email="), or at an A/C glued on after a number ("678A/C"),
 // or after what scrubbing put in place of a shape and a dot ("[phone].password="). Its words are read up to the first separator, so a
 // second scrub reads the key the first read ("Phone on record [Filtered]" is read as "Phone on").
-const keyBefore = (separator) => String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A-Za-z_])|\d(?=[Aa]\/[Cc](?![\w/])))|[\w\]-]\.(?<!\[(?:email|date|phone|card|iban)\]\.)|%(?=5[BbDd]|2[27]))(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${separator})`;
+const keyBefore = (separator) => String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A-Za-z_])|\d(?=[Aa]\/[Cc](?![\w/])))|[\w\]-]\.(?<!${SHAPE}\.)|%(?=5[BbDd]|2[27]))(${KEY_WORD}(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${separator})`;
 const KEY = new RegExp(keyBefore(SEPARATOR), 'g');
 // A key read on past a number in its words, which no number's key is: "password for user 42 is"
 const KEY_PAST_NUMBER = new RegExp(keyBefore(SEPARATOR_NOT_BEFORE_NUMBER.join('|')), 'y');
@@ -252,7 +255,7 @@ const QUERY_TOKEN = /[^\s&]*(?=&[\w.[\]-]+=)/y;
 // What scrubbing leaves in place of a value. Scrubbed again (an error can wrap a scrubbed message),
 // a value that is only a marker stays as it is. A phone number under a key goes as the key's
 // value does, as one after a phone word goes with the rest of its line.
-const MARKER = /^(?:(?:Bearer|Basic)\s+)?\[(?:Filtered|email|date|card|iban|stripe key|stripe id|cut)\]$/;
+const MARKER = new RegExp(String.raw`^(?:(?:Bearer|Basic)\s+)?\[(?:${['Filtered', ...SHAPE_NAMES.filter((name) => name !== 'phone'), 'stripe key', 'stripe id', 'cut'].join('|')})\]$`);
 
 // The words a key written as words apart can end with ("Phone no:", "Secret key:"), which are no
 // key alone

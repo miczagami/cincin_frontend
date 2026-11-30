@@ -183,12 +183,11 @@ const KEY = new RegExp(
 const LINE = /[^\r\n]*/y;
 // What a line that goes on to the next ends with
 const OPENERS = new Set([',', '[', '{', '(', '\\']);
-// What a line of a list or a block starts with
-const LIST_ITEM = /[\s*\u2022-]|\d{1,3}[.)][^\S\r\n]/y;
+// What a line of a list or a block starts with: a list's written with its commas first too
+const LIST_ITEM = /[\s*\u2022,-]|\d{1,3}[.)][^\S\r\n]/y;
 // A value of empty quotes, and a line of a key and its separator
 const EMPTY_QUOTES = /^\s*(["'`])\1?\s*,?\s*$/;
 const KEY_LINE = /^[^\S\r\n]*[\w .-]{1,40}?[:=]/;
-const QUOTED_LINES = 20;
 const ADDRESS_LINES = 10;
 // A token of one word followed by the next parameter of a link (?token=abc&page=2)
 const QUERY_TOKEN = /[^\s&]*(?=&[\w.[\]-]+=)/y;
@@ -250,9 +249,10 @@ const nextLineWithText = (text, end) => {
 /**
  * Where the value of a key that starts at `start` ends: at the end of the last line it goes on
  * to. One that is empty on its line, or only empty quotes, goes on to the next line that holds
- * anything, and one in a quote (`quote`, opened before it) to the line that closes the quote, up to
- * QUOTED_LINES lines. Any value goes on to each next line that starts with a space, a tab, a "-",
- * a "*", a "•" or a number and a "." or ")" (a list, a YAML block, a line of a value that wraps),
+ * anything, and one in a quote (`quote`, opened before it) to the line that closes the quote, or
+ * to the end of the text (which is read only so far). Any value goes on to each next line that
+ * starts with a space, a tab, a "-", a "*", a "•", a "," or a number and a "." or ")" (a list, a
+ * YAML block, a line of a value that wraps),
  * and to the line after one that ends with a comma, an opening bracket or a backslash. An
  * address's goes on to the lines after it, up to ADDRESS_LINES of them, a blank line or a line of
  * another key. Blank lines between are passed over.
@@ -265,7 +265,7 @@ function valueEnd(text, start, kind, quote) {
   let end = lineEnd(text, start);
   // What scrubbing put in place of a value in a quote took the quote's close with it
   const inQuote = quote && !MARKER.test(text.slice(start, end).trim());
-  for (let lines = 0; inQuote && !text.slice(start, end).includes(quote) && lines < QUOTED_LINES; lines += 1) {
+  while (inQuote && !text.slice(start, end).includes(quote)) {
     const from = nextLineWithText(text, end);
     if (from === -1) break;
     end = lineEnd(text, from);

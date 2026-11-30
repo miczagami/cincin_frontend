@@ -743,6 +743,9 @@ for (const [text, expected] of [
   ['name="Jane\nCitizen"\nRetry 2', 'name="[Filtered]\nRetry 2'],
   ["name='Jane\n\nCitizen'\nRetry 2", "name='[Filtered]\nRetry 2"],
   ['name: ""\nJane Citizen\nRetry 2', 'name: "[Filtered]\nRetry 2'],
+  // A list written with its commas first, and a quote that closes many lines on
+  ["names = ['Jane Citizen'\n, 'Bob Smith']\nRetry 2", 'names = [Filtered]\nRetry 2'],
+  [`name="Jane${'\nx'.repeat(40)}\nCitizen"\nRetry 2`, 'name="[Filtered]\nRetry 2'],
   ['address:\n12 Vine St\nSydney 2000\n\nRetry 2', 'address:[Filtered]\n\nRetry 2'],
   ['address: 12 Vine St\nSydney NSW 2000\ngame: g-42', 'address: [Filtered]\ngame: g-42'],
 ]) {

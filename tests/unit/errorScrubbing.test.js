@@ -670,7 +670,7 @@ for (const [text, expected] of [
   ['Guest name 2: Jane Citizen', 'Guest name 2: [Filtered]'],
   // and a number's key keeps none of the numbers after it, the groups of a card or an IBAN a phone
   // number or an IBAN before them was read from
-  ['Error x (02) 9876 5432 4242 4242 4242 4242: hunter2', 'Error x [phone] [Filtered]'],
+  ['Error x (02) 9876 5432 4242 4242 4242 4242: hunter2', 'Error x [phone] [card]: [Filtered]'],
   ['changed to 4829134242 4242 4242 4242 ~ = hunter2', 'changed to [phone] [Filtered]'],
   ['set to DE89370400440532013000DE89 3704 0044 0532 0130 00:x', 'set to [iban] [Filtered]'],
   ['(name): Jane Citizen', '(name): [Filtered]'],
@@ -1813,6 +1813,10 @@ for (const [text, expected] of [
   // A card number after a short number in groups of its own
   ['Paid qty 3 4242 4242 4242 4242 ok', 'Paid qty 3 [card] ok'],
   ['Paid 12 4242-4242-4242-4242', 'Paid 12 [card]'],
+  // and after a number glued on before it, whose digits with the card's first groups make a run of
+  // card digits that is no card number ("6379/5555 5555 5555" of a port and a path)
+  ['GET /cache:6379/5555 5555 5555 4444 ok', 'GET /cache:6379/[card] ok'],
+  ['Paid 5432 4242 4242 4242 4242', 'Paid 5432 [card]'],
   // Phone numbers glued on to a run of hex digits by letters, one of them in groups that run out of
   // it or into it: the run is no ID
   ['Call 0412345678abc202-555-0123', 'Call [phone]abc[phone]'],
@@ -1964,6 +1968,7 @@ test('scrubbing takes time in proportion to the text: four times as much text th
       'a query string that never ends': `${long('?')}\nx`,
       'a bare card number that never ends': `cardNumber=${long('4242 ')}`,
       'digits in groups that never end': long('4242 '),
+      'digits in groups of four that hold no card number': long('5432 '),
       'many joined addresses': long('jane@x.com+'),
       'joined addresses with no domain after the first': `jane@x.com${long('+a@')}`,
       'account numbers with no value': long('account number '),

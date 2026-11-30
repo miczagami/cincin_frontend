@@ -662,6 +662,8 @@ const IBAN_GAPS = new RegExp(IBAN_GAP, 'g');
 // 13 to 19 digits that start with 2 to 6, with `gap` between each two (scrubNumber reads them with none)
 const cardDigits = (gap) => String.raw`[2-6](?:${gap}\d){12,18}`;
 const CARD = new RegExp(String.raw`(?<!\d)${cardDigits(String.raw`(?:${GROUP}{1,2}|[._/])?`)}(?!\d)`, 'g');
+// Up to the next group of a number that a card number's groups can start with: four digits or eight
+const TO_CARD_GROUP = /^\d+(?:\D+(?!(?:\d{4}){1,2}(?!\d))\d+)*\D+(?=(?:\d{4}){1,2}(?!\d))/;
 // Two letters, two digits and 11 to 31 letters or digits, in groups of four or not, of spaces of
 // any kind, dots or dashes (IBAN_GAP), in any case. It takes the rest of its run of letters and digits, so IBANs glued together
 // go as one. It is replaced only when it starts with an IBAN of a country that has them, of that
@@ -828,7 +830,27 @@ const scrubServiceTokens = (text) => text
 const scrubBearerTokens = (text) => text.replace(BEARER, (_, scheme) => `${scheme} ${FILTERED}`);
 /** `text` with its IBANs replaced (scrubIbans), and its card numbers (scrubCards). */
 const scrubIbans = (text) => text.replace(IBAN, outsideIds(ibanFiltered, { idRuns: false }));
-const scrubCards = (text) => text.replace(CARD, outsideIds(cardFiltered));
+const cardsOutsideIds = outsideIds(cardFiltered);
+/**
+ * `text` with its card numbers replaced. A run of card digits that holds none is read again from
+ * its next group of four or eight digits, so a card number a number is glued on before ("6379/5555
+ * 5555 5555 4444", "5432 4242 4242 4242 4242") is found where its digits run on past the run's end.
+ */
+function scrubCards(text) {
+  let out = '';
+  let copied = 0;
+  CARD.lastIndex = 0;
+  for (let match = CARD.exec(text); match; match = CARD.exec(text)) {
+    const filtered = cardsOutsideIds(match[0], match.index, text);
+    if (filtered === match[0]) {
+      CARD.lastIndex = match.index + (TO_CARD_GROUP.exec(match[0])?.[0].length ?? match[0].length);
+      continue;
+    }
+    out += text.slice(copied, match.index) + filtered;
+    copied = CARD.lastIndex;
+  }
+  return out + text.slice(copied);
+}
 
 /**
  * `text` with every email, token, date, card number, phone number and sensitive key=value

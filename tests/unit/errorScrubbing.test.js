@@ -654,6 +654,9 @@ for (const [text, expected] of [
   ['Declined: pin 12: wrong', 'Declined: pin [Filtered]'],
   ['Declined: cvv 123: wrong', 'Declined: cvv [Filtered]'],
   ['Declined: password 1234: wrong', 'Declined: password [Filtered]'],
+  ['Declined: password 12: wrong', 'Declined: password [Filtered]'],
+  // A key of words but a number's or a secret's keeps its number as a word of it
+  ['Save failed: address 2: 12 Vine St', 'Save failed: address 2: [Filtered]'],
   ['Declined: PIN for card 4242: 1234', 'Declined: PIN for card [Filtered]'],
   ['Guest name 2: Jane Citizen', 'Guest name 2: [Filtered]'],
   ['(name): Jane Citizen', '(name): [Filtered]'],
@@ -827,6 +830,19 @@ for (const text of [
   'Build 1.2.3.4 failed',
   'Join failed: ab12 cdef ghij',
   'Mayday at 12 then',
+  // Shaped like an IBAN but of no country's, or too short for its country's
+  'Order QZ43 1234 5678 9012 3456 shipped',
+  'Order QZ431234567890123456 shipped',
+  'Order DE5212345678 shipped',
+  // IDs that each of the checks on an IBAN, a card, a phone number, a number glued to a key word
+  // and a month keeps
+  'GET /api/games/A9C754BD4AE581A00256693222771B51/opt-out',
+  'GET /api/games/be35f05758317681/opt-out',
+  'GET /api/games/4A14E5E8-9F2D-4641-8337-964824792307/opt-out',
+  'GET /api/games/934BB9FA-F160-4FFC-8E9A-640794972727/opt-out',
+  'GET /api/games/acc1091ab4ab8aa9265aff5d6a3e25a0/opt-out',
+  'GET /api/games/ACC43295-71D9-42E6-8743-16D5BB5A3D9A/opt-out',
+  'GET /api/games/e93e4a91-febd-4890-8945-ccfce758a85e/opt-out',
 ]) {
   test(`"${text}" is kept as it is`, () => {
     assert.equal(scrubbed(text), text);
@@ -1273,6 +1289,10 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
   const lists = 'Join failed (guestPlayerNames=Jane Citizen, Bob Smith; {"names":["Jane","Bob"],"token":{"a":"b"}}; Phone no: +61 412 345 678; pin=1234 (attempt 2); card email=Jane Citizen)';
   assert.equal(scrubbed(scrubbed(lists)), scrubbed(lists));
   // Shapes glued together are each filtered the first time, as the second would filter them
+  assert.equal(scrubbed('Call 0412 345 678-4242424242424242'), 'Call [phone]-[card]');
+  assert.equal(scrubbed('Pay to DE89370400440532013000abc now'), 'Pay to [iban] now');
+  assert.equal(scrubbed('Pay to de89-3704-0044-0532-0130-00 now'), 'Pay to [iban] now');
+  assert.equal(scrubbed('Call guest_x0412-345-678 now'), 'Call guest_x[phone] now');
   assert.equal(scrubbed('Refresh failed: 0412 345 678eyJabc.def'), 'Refresh failed: [phone][Filtered]');
   assert.equal(scrubbed('Payout failed: DE89370400440532013000GB33BUKB20201555555555DE89370400440532013000'), 'Payout failed: [iban]');
   for (const glued of ['0412 345 678DE89370400440532013000', '4242424242424242eyJa.b', 'x 0412345678GB33BUKB20201555555555 y',

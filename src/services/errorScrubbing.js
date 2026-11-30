@@ -324,14 +324,14 @@ const OPEN_QUOTE = /(["'`])$/;
 const NUMBER_LAST = new RegExp(String.raw`^([^]*?${SPACE}+)#?\d+$`);
 /**
  * Where the value of a key read with a number as its last word starts, when the words before it are
- * a number's or a secret's key: at the number ("pin 12: wrong"). A name's key keeps its number as a
- * word of it ("Guest name 2: Jane").
+ * a number's key: at the number ("pin 12: wrong"). A name's key keeps its number as a word of it
+ * ("Guest name 2: Jane"); a secret's number is read as a value after it ("password 12: wrong").
  */
 function valueStart(match) {
   const head = NUMBER_LAST.exec(match[1])?.[1];
   if (head === undefined) return undefined;
   const key = normaliseKey(head);
-  if (BARE_NAME_KEY.test(key) || !(classifyWrittenKey(head.trim()).numberKey || BARE_SECRET_KEY.test(key))) return undefined;
+  if (BARE_NAME_KEY.test(key) || !classifyWrittenKey(head.trim()).numberKey) return undefined;
   return match.index + head.length;
 }
 
@@ -372,20 +372,19 @@ const GROUP = String.raw`[ \u00a0\u2009\u202f\u2010-\u2013-]`;
 // it's a card number
 const CARD = new RegExp(String.raw`(?<![\dA-Za-z])\d(?:(?:${GROUP}|\.)?\d){12,18}(?![\dA-Za-z])`, 'g');
 // Two letters, two digits and 11 to 31 letters or digits, in groups of four or not, of spaces or
-// dashes, all in capitals; or in lower case, of spaces, starting its run. It takes the rest of its run of letters and digits,
+// dashes, all in capitals or all in lower case. It takes the rest of its run of letters and digits,
 // so IBANs glued together go as one. It is replaced only when it starts with an IBAN of a country
-// that has them, of that country's length, holding 4 digits or more; and, but for one written as
-// IBANs are printed (in capitals, in groups of four), whose check digits are right and whose account
+// that has them, of that country's length or more, holding 4 digits or more; and, but for one
+// written as IBANs are printed (in groups of four), whose check digits are right and whose account
 // part is digits after up to four letters, so IDs of letters and digits (UUIDs, cuids, Sentry's) are
 // kept.
-const IBAN = /(?:(?<![A-Za-z])[A-Z]{2}\d{2}(?:[ -]?[A-Z0-9]{4}){2,7}(?:[ -]?[A-Z0-9]{1,3})?|(?<![A-Za-z\d])[a-z]{2}\d{2}(?: ?[a-z0-9]{4}){2,7}(?: ?[a-z0-9]{1,3})?)[A-Za-z0-9]*/g;
+const IBAN = /(?<![A-Za-z])(?:[A-Z]{2}\d{2}(?:[ -]?[A-Z0-9]{4}){2,7}(?:[ -]?[A-Z0-9]{1,3})?|[a-z]{2}\d{2}(?:[ -]?[a-z0-9]{4}){2,7}(?:[ -]?[a-z0-9]{1,3})?)[A-Za-z0-9]*/g;
 // A + and 8 to 12 more digits, or a 0 and 8 to 12 more, or an area code in brackets and 7 to 12
 // more, in groups (of spaces, one or two, or dashes) or not, that is no part of a longer number. A
 // country code can come before an area code in brackets (+1 (202) 555-0123, +61 (0) 412 345 678),
 // or be in brackets itself ((+61) 412 345 678). Or groups of dots (0412.345.678), or no + before
 // the country code of Australia, New Zealand, the UK or North America (61412345678). It can be
-// glued on to a word ("guest_0412 345 678"), or to a word of letters when it is in no groups
-// ("x0412345678"),
+// glued on to a word ("guest_0412 345 678"), or to a word of letters ("x0412345678"),
 // and one that starts with a + to a number before it, but can't go on into letters, or a dash and
 // a run with letters: an ID of letters and digits (a UUID) holds none.
 const G = `${GROUP}{0,2}`;
@@ -394,8 +393,7 @@ const PHONE = new RegExp(String.raw`(?:${[
   String.raw`(?<!\+)\+(?:${G}\d){8,12}`,
   String.raw`(?<![\d+])\(\+\d{1,3}\)(?:${G}\d){7,11}`,
   String.raw`(?<![\d+])\(\d{1,4}\)(?:${G}\d){7,12}`,
-  String.raw`(?<![\dA-Za-z+-])0(?:${G}\d){8,12}`,
-  String.raw`(?<=(?<![\dA-Za-z-])[A-Za-z]{1,20})0\d{8,12}`,
+  String.raw`(?:(?<![\dA-Za-z+-])|(?<=(?<![\dA-Za-z-])[A-Za-z]{1,20}))0(?:${G}\d){8,12}`,
   String.raw`(?<![\d+.])(?:\+\d{1,3}|0\d{1,4})(?:\.\d{2,4}){2,4}`,
   String.raw`(?<![\dA-Za-z+.-])(?:(?:61|64|44)\d{8,11}|1[2-9]\d{2}[2-9]\d{6})`,
 ].join('|')})(?![\dA-Za-z]|-[\dA-Za-z-]{0,40}[A-Za-z])`, 'g');
@@ -428,7 +426,6 @@ const IBAN_LENGTHS = Object.fromEntries(('AD24 AE23 AL28 AT20 AZ28 BA20 BE16 BG2
   + 'EE20 EG29 ES24 FI18 FO18 FR27 GB22 GE22 GI23 GL18 GR27 GT28 HR21 HU28 IE22 IL23 IQ23 IS26 IT27 JO30 KW30 KZ20 LB28 LC32 '
   + 'LI21 LT20 LU20 LV21 LY25 MC27 MD24 ME22 MK19 MR27 MT31 MU30 NL18 NO15 PK24 PL28 PS29 PT25 QA29 RO24 RS22 SA24 SC31 SD18 '
   + 'SE24 SI19 SK24 SM27 ST25 SV28 TL23 TN24 TR26 UA29 VA22 VG24 XK20').split(' ').map((entry) => [entry.slice(0, 2), Number(entry.slice(2))]));
-const IBAN_START = /^[A-Z]{2}\d{2}/;
 const ACCOUNT_PART = /^[A-Z]{0,4}\d+$/;
 // An IBAN in groups of four, of one separator throughout
 const GROUPED_IBAN = /^[A-Za-z]{2}\d{2}([ -])[A-Za-z0-9]{4}(?:\1[A-Za-z0-9]{4})*(?:\1[A-Za-z0-9]{1,3})?$/;
@@ -443,14 +440,11 @@ function passesMod97(iban) {
 const ibanFiltered = (match) => {
   const compact = match.replace(/[ -]/g, '').toUpperCase();
   const length = IBAN_LENGTHS[compact.slice(0, 2)];
-  // An IBAN fills its run, but for IBANs glued together
-  const rest = compact.slice(length);
-  const fills = compact.length >= length && (rest === '' || (IBAN_LENGTHS[rest.slice(0, 2)] !== undefined && IBAN_START.test(rest)));
-  if (!length || !fills || (compact.slice(0, length).match(/\d/g) ?? []).length < 4) return match;
+  if (!length || compact.length < length || (compact.slice(0, length).match(/\d/g) ?? []).length < 4) return match;
   const grouped = /[ -]/.test(match);
   if (grouped && !GROUPED_IBAN.test(match)) return match;
-  // As IBANs are printed: in capitals, in groups of four, of its country's length
-  const printed = grouped && compact.length === length && /^[A-Z]/.test(match);
+  // As IBANs are printed: in groups of four, of its country's length
+  const printed = grouped && compact.length === length;
   // Else its check digits must be right, and its account part be digits, but for up to four letters
   // before them (a bank's code), as an ID's is not
   const account = compact.slice(4, length);

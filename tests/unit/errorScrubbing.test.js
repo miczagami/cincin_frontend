@@ -1806,6 +1806,10 @@ for (const [text, expected] of [
   // or by a dash and a dot
   ['0412345678-.pin=hunter2xyz', '[phone]-.pin=[Filtered]'],
   ['[Filtered]-.pin=hunter2xyz', '[Filtered]-.pin=[Filtered]'],
+  // joined on by any run of dots and dashes, the shape in quotes or brackets or not
+  ['0412345678.-.pin=hunter2xyz', '[phone].-.pin=[Filtered]'],
+  ['"0412345678"-.pin=hunter2xyz', '"[phone]"-.pin=[Filtered]'],
+  ['(jane@x.com).-.name: Jane Citizen', '([email]).-.name: [Filtered]'],
   ['password.[Filtered]=hunter2', 'password.[Filtered]=[Filtered]'],
   ['password_[Filtered] is hunter2', 'password_[Filtered] is [Filtered]'],
   // or in brackets, or after a marker of any kind, or before a Stripe ID's or after a phone's word
@@ -2006,6 +2010,8 @@ test('scrubbing takes time in proportion to the text: four times as much text th
       'a bare card number that never ends': `cardNumber=${long('4242 ')}`,
       'digits in groups that never end': long('4242 '),
       'digits in groups of four that hold no card number': long('5432 '),
+      'many markers, each before a run of dots and dashes and a word': long('[phone].-.-.x'),
+      'a run of dots and dashes after a marker': `[phone]${long('.-')}x=`,
       'many joined addresses': long('jane@x.com+'),
       'joined addresses with no domain after the first': `jane@x.com${long('+a@')}`,
       'account numbers with no value': long('account number '),

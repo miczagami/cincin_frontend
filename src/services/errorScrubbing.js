@@ -277,12 +277,13 @@ const SEPARATOR = [
 // A key starts after no word, or after a quote written as in a URL, or an
 // opening square bracket written as in a URL, or at a letter glued on after a closing square bracket
 // ("[object Object]password=", "users[0]email="), or at an A/C glued on after a number ("678A/C"),
-// or after what scrubbing put in place of a shape (in brackets or not) and a dot, a dash or both
-// ("[phone].password=", "[phone]-pin=", "[phone]-.pin="): after a dot, only where it starts its run,
-// as one glued on after a word, a dot or a bracket is read as an index of a key that starts before
-// it, so a run of them ("[Filtered].[Filtered].") is read once. Its words are read up to the first separator, so a
-// second scrub reads the key the first read ("Phone on record [Filtered]" is read as "Phone on").
-const keyBefore = (separator) => String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A-Za-z_])|\d(?=[Aa]\/[Cc](?![\w/]))|${ANY_MARKER}\]?(?=-))|[\w\]-]\.(?<!(?<![\w\].]|\w-)${ANY_MARKER}\]?-?\.)|%(?=5[BbDd]|2[27]))((?:${KEY_WORD}|${MARKER_WORD})(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${separator})`;
+// or after what scrubbing put in place of a shape (in quotes or brackets or not) and a dot, a dash or
+// a run of up to 16 of both ("[phone].password=", "[phone]-pin=", "[phone].-.pin=", '"[phone]"-.pin='):
+// after a dot, only where it starts its run, as one glued on after a word, a dot or a bracket is read
+// as an index of a key that starts before it, so a run of them ("[Filtered].[Filtered].") is read
+// once. Its words are read up to the first separator, so a second scrub reads the key the first read
+// ("Phone on record [Filtered]" is read as "Phone on").
+const keyBefore = (separator) => String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A-Za-z_])|\d(?=[Aa]\/[Cc](?![\w/]))|${ANY_MARKER}\]?(?=-))|[\w\]-]\.(?<!(?<![\w\].]|\w-)${ANY_MARKER}[\]"'\`>)]{0,3}[-.]{0,16}\.)|%(?=5[BbDd]|2[27]))((?:${KEY_WORD}|${MARKER_WORD})(?:${SPACE}+(?:${KEY_PART})){0,4}?)(?:${separator})`;
 const KEY = new RegExp(keyBefore(SEPARATOR), 'g');
 // A key read on past a number in its words, which no number's key is: "password for user 42 is"
 const KEY_PAST_NUMBER = new RegExp(keyBefore(SEPARATOR_NOT_BEFORE_NUMBER.join('|')), 'y');

@@ -248,6 +248,22 @@ const keyBefore = (separator) => String.raw`(?<![\w\]-](?<!%2[27]|%5[Bb]|\](?=[A
 const KEY = new RegExp(keyBefore(SEPARATOR), 'g');
 // A key read on past a number in its words, which no number's key is: "password for user 42 is"
 const KEY_PAST_NUMBER = new RegExp(keyBefore(SEPARATOR_NOT_BEFORE_NUMBER.join('|')), 'y');
+// The spaces before each word of a key after its first
+const NEXT_KEY_WORD = new RegExp(`${SPACE}+`, 'g');
+/**
+ * The key read on past the number after the key matched as `found`, from its first word or, when
+ * that one is too many words before the separator, from a word after it ("The new password for game
+ * 12 set to", "Display name for user 42 (guest) is"), or null when there is none.
+ */
+function keyPastNumber(text, found) {
+  for (let at = 0; ; at = NEXT_KEY_WORD.lastIndex) {
+    KEY_PAST_NUMBER.lastIndex = found.index + at;
+    const match = KEY_PAST_NUMBER.exec(text);
+    if (match) return match;
+    NEXT_KEY_WORD.lastIndex = at;
+    if (!NEXT_KEY_WORD.exec(found[1])) return null;
+  }
+}
 // The rest of a line
 const LINE = /[^\r\n]*/y;
 // What a line that goes on to the next ends with
@@ -452,8 +468,7 @@ function scrubKeyValues(text) {
     // A number after a key of no number is a word of the key, which goes on past it ("password for
     // user 42 is"), when it does
     if (match[2] !== undefined && !kind.numberKey) {
-      KEY_PAST_NUMBER.lastIndex = match.index;
-      match = KEY_PAST_NUMBER.exec(text);
+      match = keyPastNumber(text, match);
       kind = match ? classifyWrittenKey(match[1]) : NOT_A_KEY;
       // Its words are no keys of their own, as a second scrub, which finds its value filtered, reads
       if (match) KEY.lastIndex = KEY_PAST_NUMBER.lastIndex;

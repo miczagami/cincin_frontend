@@ -721,6 +721,12 @@ for (const [text, expected] of [
   ['Display name for guest 2 changed to Jane Citizen', 'Display name for guest 2 changed to [Filtered]'],
   ['Join failed: password for game 12 set to hunter2', 'Join failed: password for game 12 set to [Filtered]'],
   ['Reset failed: password for player #3 was hunter2', 'Reset failed: password for player #3 was [Filtered]'],
+  // with more words before the key, or a word after the number
+  ['The new password for game 12 set to hunter2', 'The new password for game 12 set to [Filtered]'],
+  ['crumb x password for user 42 is hunter2', 'crumb x password for user 42 is [Filtered]'],
+  ['a b c token for device 12345 is abcdef123456', 'a b c token for device 12345 is [Filtered]'],
+  ['[Game] Display name for guest 2 changed to Jane Citizen', '[Game] Display name for guest 2 changed to [Filtered]'],
+  ['Display name for user 42 (guest) is Jane Citizen', 'Display name for user 42 (guest) is [Filtered]'],
   // A word with a digit after a secret's key, before a separator, is the secret, not a word of the key
   ['Upload failed: secret 9f8e7d6c: bad', 'Upload failed: secret [Filtered]'],
   ['Push failed: token 7a7a7a7a7a: revoked', 'Push failed: token [Filtered]'],

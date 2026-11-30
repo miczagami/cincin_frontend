@@ -151,8 +151,8 @@ function scrubFailingRows(text) {
 // or the end; or else to the first @ whose host a space, a / or the end ends ("p@ss?w0rd@db/x");
 // or else to the first whose host a ? or a # ends too, holding no ? or # ("s3cret@db?ssl=1"),
 // each at most LINK_REACH characters on. When no host follows any of them ("s3cret@db","b":
-// "ops@x"), it runs to the last @ before a space, a ?, a # or another link, at most
-// LINK_PASSWORD_REACH on, as a password can be long. Its scheme, of up to 32 characters, can be
+// "ops@x", "Abc#123@db","to":"ops@x"), it runs to the last @ before a space or another link, at
+// most LINK_PASSWORD_REACH on, as a password can be long. Its scheme, of up to 32 characters, can be
 // glued on to a word or a number ("12/04/1990https://", "DatabaseUrlpostgresql://"). One filtered
 // (and its @ with it) is not read again, on to the @ of a link after it.
 const LINK_REACH = 256;
@@ -164,7 +164,7 @@ const LINK_PASSWORD = new RegExp(String.raw`([A-Za-z][\w+.-]{0,31}:\/\/[^\s:@/]*
   String.raw`${PASSWORD_CHARACTER}{0,${LINK_REACH}}@(?=${HOST}(?:[\s/]|$))`,
   String.raw`\S{0,${LINK_REACH}}?@(?=[^\s/@]*(?:[\s/]|$))`,
   String.raw`[^\s?#]{0,${LINK_REACH}}?@(?=${HOST}(?:[\s/?#]|$))`,
-  String.raw`${PASSWORD_CHARACTER}{0,${LINK_PASSWORD_REACH}}@`,
+  String.raw`(?:(?!:\/\/)\S){0,${LINK_PASSWORD_REACH}}@`,
 ].join('|')})`, 'g');
 // A part of a path of 20 or more word characters or dashes, after a part that names a reset, a
 // verification, an invite, a token, a magic link or a shared one: the token the link carries

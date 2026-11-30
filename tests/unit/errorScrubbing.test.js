@@ -1033,6 +1033,8 @@ for (const [text, expected] of [
   [`{"url":"postgres://u:s3cret@db:5432","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]example.com"}'],
   [`Connect failed: postgresql://u:${'p'.repeat(300)}@db/x`, 'Connect failed: postgresql://u:[Filtered]db/x'],
   [`{"dsn":"redis://u:s3cr/et@cache","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"redis://u:[Filtered]example.com"}'],
+  [`{"dsn":"postgres://u:Abc#123@db","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"postgres://u:[Filtered]example.com"}'],
+  [`{"dsn":"postgres://u:Abc?123@db","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"postgres://u:[Filtered]example.com"}'],
   // A scheme glued on to a long word
   ['ConnectionFailedForDatabaseUrlpostgresql://u:s3cret@db/x', 'ConnectionFailedForDatabaseUrlpostgresql://u:[Filtered]db/x'],
   // A token-like part of a path after a reset, verify, invite, token or magic part

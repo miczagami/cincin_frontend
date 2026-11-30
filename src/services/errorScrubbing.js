@@ -210,7 +210,7 @@ const WORD_SEPARATOR = String.raw`(?:${SEPARATOR_WORDS.map(anyCase).join('|')}|(
 // After the first, a word of a key can be one in round brackets with no separator or digit in it
 // ("Password (old)"), a number ("Guest name 2", "Name #2"), or what scrubbing put in place of a
 // shape, in quotes or brackets or not ("Password for [date] is", "Password for "[email]" is")
-const SHAPE_MARKER = String.raw`["'<(\[]?\[(?:Filtered|email|date|phone|card|iban)\][\]"'>)]?`;
+const SHAPE_MARKER = String.raw`["'<(\[]?\[(?:email|date|phone|card|iban)\][\]"'>)]?`;
 const KEY_PART = String.raw`${KEY_WORD}|\([^()\r\n=:\d]*\)|#?\d+|${SHAPE_MARKER}`;
 // What separates a key from its value: =, :, =>, ->, a fullwidth colon, a dash, the end of an XML
 // element's tag, %3D or %3A (written as in a URL once or twice), with any quotes; a -, | or ~ with
@@ -429,6 +429,8 @@ function scrubKeyValues(text) {
       KEY_PAST_NUMBER.lastIndex = match.index;
       match = KEY_PAST_NUMBER.exec(text);
       kind = match ? classifyWrittenKey(match[1]) : NOT_A_KEY;
+      // Its words are no keys of their own, as a second scrub, which finds its value filtered, reads
+      if (match) KEY.lastIndex = KEY_PAST_NUMBER.lastIndex;
     }
     // A value of a key that isn't sensitive may hold keys of its own, as a URL does
     if (!kind.sensitive) continue;

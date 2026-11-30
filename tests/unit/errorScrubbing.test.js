@@ -1638,6 +1638,10 @@ for (const [text, expected] of [
   ['Request failed: xBasic dXNlcjpwYXNz', 'Request failed: xBasic [Filtered]'],
   ['Payout to 678A/C 12345678 failed', 'Payout to 678A/C [Filtered]'],
   ['Retry 9signed in as Jane Citizen', 'Retry 9signed in as [Filtered]'],
+  // A key read on past a number or what scrubbing put in place of a shape, then its separator on the
+  // next line, or a number after it: a second scrub reads it as the first did
+  ['iban 0412 345 678\n: x', 'iban [Filtered]\n: x'],
+  ['user.name 3704 [phone] 00:x', 'user.name 3704 [phone] 00:[Filtered]'],
   // A card number after a short number in groups of its own
   ['Paid qty 3 4242 4242 4242 4242 ok', 'Paid qty 3 [card] ok'],
   ['Paid 12 4242-4242-4242-4242', 'Paid 12 [card]'],

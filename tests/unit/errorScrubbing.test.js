@@ -1141,6 +1141,7 @@ for (const [text, expected] of [
   ['http://u:p@db=Jane Citizen', 'http://u:[Filtered]=[Filtered]'],
   ['http://u:p@db: 1234', 'http://u:[Filtered]: [Filtered]'],
   ['http://u:p@db%3A1234', 'http://u:[Filtered]%3A[Filtered]'],
+  ['http://u:p@db%253A1234', 'http://u:[Filtered]%253A[Filtered]'],
   ['http://u:p@db%3DJane Citizen', 'http://u:[Filtered]%3D[Filtered]'],
   ['http://u:p@db\uff1aJane Citizen', 'http://u:[Filtered]\uff1a[Filtered]'],
   ['GET postgres://u:p4ss@db:Jane Citizen', 'GET postgres://u:[Filtered]:[Filtered]'],
@@ -1261,6 +1262,7 @@ for (const [text, expected] of [
   ['GET https://u:p@token abc123def456 failed', 'GET https://u:[Filtered]@token [Filtered]'],
   ['http://u:p@password hunter2', 'http://u:[Filtered]@password [Filtered]'],
   ['http://u:p@ss@name Jane Citizen', 'http://u:[Filtered]@name [Filtered]'],
+  ['http://u:p@name2 Jane Citizen', 'http://u:[Filtered]@name2 [Filtered]'],
   ['http://u:p@password1=hunter2', 'http://u:[Filtered]@password[Filtered]'],
   ['http://u:p@secret_key is hunter2', 'http://u:[Filtered]@secret_key is [Filtered]'],
   ['http://u:p@pin--:1234', 'http://u:[Filtered]@pin--:[Filtered]'],
@@ -1268,6 +1270,7 @@ for (const [text, expected] of [
   ['http://u:p@api-key abcdef1234', 'http://u:[Filtered]@api-key [Filtered]'],
   ['http://u:p@first-name: Jane Citizen', 'http://u:[Filtered]@first-name: [Filtered]'],
   ['http://u:p@pass-code 482913', 'http://u:[Filtered]@pass-code [Filtered]'],
+  ['http://u:p@secret-key abc123def456', 'http://u:[Filtered]@secret-key [Filtered]'],
   ['postgres://u:s3cret@auth-db:5432/app', 'postgres://u:[Filtered]/app'],
   ['postgres://u:s3cret@token-service/app', 'postgres://u:[Filtered]/app'],
   ['postgres://u:s3cret@password.example.com/app', 'postgres://u:[Filtered]/app'],
@@ -1809,6 +1812,9 @@ test('a card number in free text is filtered in groups of any spacing, from 13 t
   assert.equal(scrubbed('Paid with 4242-4242-4242-4242 today'), 'Paid with [card] today');
   assert.equal(scrubbed('Paid with 6222 0000 0000 0000 004 today'), 'Paid with [card] today');
   assert.equal(scrubbed('Paid with 3782 822463 10005 today'), 'Paid with [card] today');
+  assert.equal(scrubbed('Paid with 4222222222222 today'), 'Paid with [card] today');
+  // but not digits in groups no card is printed in, though they pass the Luhn check
+  assert.equal(scrubbed('Ref 424 2424 2424 24242 today'), 'Ref 424 2424 2424 24242 today');
 });
 
 test('an object written under a personal key is filtered, with the rest of its line', () => {

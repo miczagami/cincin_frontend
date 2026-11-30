@@ -1415,7 +1415,7 @@ test('a string takes no longer to scrub however long it is past what is read', (
   assert.ok(sixteen < 3 * one + 0.05, `${one.toFixed(3)}s for a megabyte, ${sixteen.toFixed(3)}s for 16`);
 });
 
-test('scrubbing takes time in proportion to the text: twice as much text that defeats a pattern takes less than three times as long', () => {
+test('scrubbing takes time in proportion to the text: four times as much text that defeats a pattern takes less than eight times as long', () => {
   // Texts of about `size` characters. Each would make a pattern re-read the rest of the text from
   // every position it could start at.
   const textsOf = (size) => {
@@ -1599,18 +1599,23 @@ test('scrubbing takes time in proportion to the text: twice as much text that de
     return (performance.now() - started) / 1000;
   };
   const KB = 2 ** 10;
-  const once = textsOf(256 * KB);
-  const twice = textsOf(512 * KB);
+  const once = textsOf(64 * KB);
+  const fourTimes = textsOf(256 * KB);
+  // Time in proportion to the text takes four times as long; time in proportion to its square,
+  // sixteen times
+  const isLinear = (one, four) => four < 8 * one + 0.05;
   for (const name of Object.keys(once)) {
-    // The least of three tries of each, taken in turn, so a busy machine or a garbage collection
-    // slows a try without failing the test
-    let [one, two] = [Infinity, Infinity];
-    for (let i = 0; i < 3; i += 1) {
-      one = Math.min(one, secondsToScrub(once[name]));
-      assert.ok(one < 5, `${name}: ${one.toFixed(2)}s`);
-      two = Math.min(two, secondsToScrub(twice[name]));
+    // The least of three tries of each, taken in turn, and of up to three more rounds of them while
+    // the times look out of proportion, so a busy machine (other test files run alongside) or a
+    // garbage collection slows a try without failing the test, as it can't slow every one
+    let [one, four] = [Infinity, Infinity];
+    for (let round = 0; round < 4 && !(round > 0 && isLinear(one, four)); round += 1) {
+      for (let i = 0; i < 3; i += 1) {
+        one = Math.min(one, secondsToScrub(once[name]));
+        assert.ok(one < 5, `${name}: ${one.toFixed(2)}s`);
+        four = Math.min(four, secondsToScrub(fourTimes[name]));
+      }
     }
-    // Time in proportion to the text takes twice as long; time in proportion to its square, four times
-    assert.ok(two < 3 * one + 0.1 && two < 5, `${name}: ${one.toFixed(3)}s, then ${two.toFixed(3)}s for twice the text`);
+    assert.ok(isLinear(one, four) && four < 5, `${name}: ${one.toFixed(3)}s, then ${four.toFixed(3)}s for four times the text`);
   }
 });

@@ -370,14 +370,19 @@ function scrubKeyValues(text) {
   return out + text.slice(copied);
 }
 
-// 1990-04-12 (with or without a time), 1990/04/12, 12/04/1990, 12.4.1990, 12-04-1990, no part of a
-// longer number, and 12 April 1990, 12th April 1990, 12-Apr-1990, April 12, 1990
+// 1990-04-12 (with or without a time), 1990/04/12, 12/04/1990, 12.4.1990, 12-04-1990, 12 04 1990,
+// no part of a longer number; 12 April 1990, 12th April 1990, 12th of April 1990, 12-Apr-1990,
+// 12.Apr.1990, 12/Apr/1990, 12 April, 1990, April 12, 1990, Apr-12-1990; and 12/04/90 or 12-04-90,
+// no part of a longer number or a version (v1.10.20)
 const MONTH = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?![A-Za-z])\.?`;
 const DAY = String.raw`\d{1,2}(?:st|nd|rd|th)?`;
-const DATE = new RegExp(
-  String.raw`(?<!\d)(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|\d{4}[/.]\d{1,2}[/.]\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|${DAY}[ -]${MONTH}[ -]\d{4})(?!\d)|${MONTH} ${DAY},? \d{4}(?!\d)`,
-  'gi',
-);
+const DAY_NUMBER = String.raw`(?:3[01]|[12]\d|0?[1-9])`;
+const MONTH_NUMBER = String.raw`(?:1[0-2]|0?[1-9])`;
+const DATE = new RegExp([
+  String.raw`(?<!\d)(?:\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?|\d{4}[/.]\d{1,2}[/.]\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|${DAY}(?: of)?[ ./-]${MONTH},?[ ./-]\d{4}|${DAY_NUMBER} ${MONTH_NUMBER} (?:19|20)\d{2})(?!\d)`,
+  String.raw`${MONTH}[ -]${DAY},?[ -]\d{4}(?!\d)`,
+  String.raw`(?<![\w./-])${DAY_NUMBER}([/-])${DAY_NUMBER}\1\d{2}(?![\d/-])`,
+].join('|'), 'gi');
 // Record IDs, which no shape is read inside: a UUID, a run of 16 or more lower-case hex digits, a
 // letter among them (Sentry's event, trace and span IDs), or a cuid (Prisma's), whole: "c", then
 // its time in base 36, which starts with l to p until about 2034, and the rest, 25 lower-case

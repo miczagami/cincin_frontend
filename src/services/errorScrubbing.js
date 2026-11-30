@@ -941,10 +941,9 @@ function cardEnd(run, groups, first) {
   }
   return -1;
 }
-/** '[card]' for a card number a run starts with (cardEnd), and the rest of the run after it. */
+/** '[card]' for a card number a run of card digits starts with (cardEnd), and the rest of the run after it. */
 function cardAtStart(run) {
-  const groups = digitGroups(run);
-  const end = groups.length > 0 && groups[0][0] === 0 ? cardEnd(run, groups, 0) : -1;
+  const end = cardEnd(run, digitGroups(run), 0);
   return end === -1 ? run : `[card]${run.slice(end)}`;
 }
 /**

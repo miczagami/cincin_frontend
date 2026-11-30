@@ -1647,6 +1647,9 @@ for (const [text, expected] of [
   ['password was\nhunter2\n=>code', 'password was[Filtered]\n=>code'],
   ['token is\nabc123\n%3A x', 'token is[Filtered]\n%3A x'],
   ['phone are\n0412 345 678\n=> text', 'phone are[Filtered]\n=> text'],
+  // A key after what scrubbing put in place of a shape and a dot
+  ['x 12/04/1990-+61412345678.password=hunter2', 'x [date]-[phone].password=[Filtered]'],
+  ['x 1990-04-12.password=hunter2', 'x [date].password=[Filtered]'],
   // A card number after a short number in groups of its own
   ['Paid qty 3 4242 4242 4242 4242 ok', 'Paid qty 3 [card] ok'],
   ['Paid 12 4242-4242-4242-4242', 'Paid 12 [card]'],

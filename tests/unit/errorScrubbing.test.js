@@ -1133,6 +1133,9 @@ for (const [text, expected] of [
   ['GET http://u:pw@db>x', 'GET http://u:[Filtered]>[Filtered]'],
   // or after a scheme glued on to it, which the scheme takes
   ['postgres://u:pw1secret@dbredis://:pw2secret@r', 'postgres://u:[Filtered]dbredis://:[Filtered]'],
+  // or after its domain, which no address takes
+  ['postgres://u:pw@db.example.comhttp://v:s3cret@h', 'postgres://u:[Filtered]db.example.comhttp://v:[Filtered]'],
+  ['dsn=postgresql://u:pa?ss@db.example.comredis://:hunter2@r:6379', 'dsn=postgresql://u:[Filtered]db.example.comredis://:[Filtered]'],
   // A double quote in a password is read past, but for one that closes a string (a , : } or ] or
   // the end after it), which ends the link in JSON, so the keys after it stay
   ['postgres://u:hun"ter2@db/app', 'postgres://u:[Filtered]/app'],

@@ -96,6 +96,13 @@ const classifyKey = (key) => classifyReadings(keyReadings(key));
 // Each pattern starts a match only where its text can start (after a character that couldn't be
 // part of it), so a long run of the characters it reads is read once, not once from each position
 // in it: the browser scrubs on the main thread.
+// What can be written between the groups of a card or phone number: a space, a no-break, figure,
+// thin or narrow space, or a dash of any kind
+const GROUP = String.raw`[ \u00a0\u2007\u2009\u202f\u2010-\u2014-]`;
+// The groups of a number glued on after a token that ends with digits ("sk-ant-abc_0412 345 678",
+// ".../services/T0/B0/XyZ/0412 345 678"), and what is glued on to the last: the token reads the
+// number's first group, and these the rest, so no group of it is left
+const GROUPS_AFTER = String.raw`(?:(?:(?<=\d)(?:${GROUP}{1,2}|\.)\d+)+[\w-]*)?`;
 // An address joined on to the one before ("jane@x.com+bob@y.com") can't start a match of its own,
 // as the lookbehind reads the text as it was, so a match runs on to the end of the run, up to its
 // last ".tld". That tail can't fail, so it reads the run once.
@@ -105,19 +112,19 @@ const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+(?:@|%40|&#64;|&#x40;)[A-Z0-9.-]+
 // (its header can hold "-eyJ" too, and a number can be glued on before it), so a match starts only
 // where a run starts: the lookahead finds that first "eyJ", and what comes before it in the run is
 // kept. A run with no token in it is read once, not once from each "eyJ" in it.
-const JWT = /(?<![\w-])(?=([\w-]*?)(?<![A-Za-z_])eyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?/g;
-const BEARER = /(?<![A-Z])(Bearer|Basic)\s+[\w.~+/=-]+/gi;
+const JWT = new RegExp(String.raw`(?<![\w-])(?=([\w-]*?)(?<![A-Za-z_])eyJ)\1eyJ[\w-]*\.[\w-]+(?:\.[\w-]*)?${GROUPS_AFTER}`, 'g');
+const BEARER = new RegExp(String.raw`(?<![A-Z])(Bearer|Basic)\s+[\w.~+/=-]+${GROUPS_AFTER}`, 'gi');
 // A private key (or any block in PEM), from its BEGIN line to its END line, or to the end of the
 // text when it has none
 const PEM = /-----BEGIN [A-Z0-9 ]*-----(?:(?!-----END )[\s\S])*(?:-----END [A-Z0-9 ]*-----)?/g;
 // Stripe's secret and webhook keys, and its customer, payment method, payment and checkout IDs
-const STRIPE_KEY = /(?<![A-Za-z_-])(?:(?:sk|rk|pk)_(?:live|test)|whsec)_\w+/g;
-const STRIPE_ID = /(?<![A-Za-z_-])(?:cus|pm|pi|seti|acct|cs_(?:live|test))_\w{6,}/g;
+const STRIPE_KEY = new RegExp(String.raw`(?<![A-Za-z_-])(?:(?:sk|rk|pk)_(?:live|test)|whsec)_\w+${GROUPS_AFTER}`, 'g');
+const STRIPE_ID = new RegExp(String.raw`(?<![A-Za-z_-])(?:cus|pm|pi|seti|acct|cs_(?:live|test))_\w{6,}${GROUPS_AFTER}`, 'g');
 // Slack's and GitHub's tokens, and Anthropic's, OpenAI's, SendGrid's, AWS's and Google's keys, by
 // their shape alone
-const SERVICE_TOKEN = /(?<![A-Za-z_-])(?:xox[abposr]-[\w-]+|gh[pousr]_\w{20,}|github_pat_\w+|sk-(?:ant|proj)-[\w-]+|SG\.[\w-]{8,}\.[\w-]{8,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,})/g;
+const SERVICE_TOKEN = new RegExp(String.raw`(?<![A-Za-z_-])(?:xox[abposr]-[\w-]+|gh[pousr]_\w{20,}|github_pat_\w+|sk-(?:ant|proj)-[\w-]+|SG\.[\w-]{8,}\.[\w-]{8,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,})${GROUPS_AFTER}`, 'g');
 // A Slack webhook's path, which posts to its channel
-const SLACK_WEBHOOK = /(hooks\.slack\.com\/services\/)[\w/-]+/gi;
+const SLACK_WEBHOOK = new RegExp(String.raw`(hooks\.slack\.com\/services\/)[\w/-]+${GROUPS_AFTER}`, 'gi');
 // The row Postgres failed to write, which holds its columns' values: from its opening bracket to
 // the next that closes a line, over lines too, or to the end of the text
 const FAILING_ROW = /Failing row contains \(/g;
@@ -481,9 +488,6 @@ const outsideIds = (marker, { runs = true } = {}) => (match, ...rest) => {
   if (inId(text, at, match.length, runs)) return match;
   return typeof marker === 'function' ? marker(match) : marker;
 };
-// What can be written between the groups of a card or phone number: a space, a no-break, figure,
-// thin or narrow space, or a dash of any kind
-const GROUP = String.raw`[ \u00a0\u2007\u2009\u202f\u2010-\u2014-]`;
 // Or what can be between an IBAN's: one of those or a dot
 const IBAN_GAP = String.raw`[.${GROUP.slice(1)}`;
 const IBAN_GAPS = new RegExp(IBAN_GAP, 'g');

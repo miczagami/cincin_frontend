@@ -935,6 +935,20 @@ for (const [text, expected] of [
   ['Upload failed: key AKIAIOSFODNN7EXAMPLE0412345678', 'Upload failed: key [Filtered][phone]'],
   ['Google: AIzaSyA1234567890abcdefghijklmnopqrstu failed', 'Google: [Filtered] failed'],
   ['POST https://hooks.slack.com/services/T000/B000/XXXXXXXX failed', 'POST https://hooks.slack.com/services/[Filtered] failed'],
+  // A token with a phone number glued on after it, by a /, a _ or no gap: no group of the number is left
+  ['POST https://hooks.slack.com/services/T0/B0/XyZ/0412 345 678 failed', 'POST https://hooks.slack.com/services/[Filtered] failed'],
+  ['key sk-ant-abc123_0412 345 678', 'key [Filtered]'],
+  ['key sk-proj-abc123_0412 345 678', 'key [Filtered]'],
+  ['key SG.abcdefghij.klmnopqrst_0412 345 678', 'key [Filtered]'],
+  ['key AIzaSyA1234567890abcdefghijklmnopqrstu_0412 345 678', 'key [Filtered]'],
+  ['key ghp_abcdefghijklmnopqrstuvwxyz_0412 345 678', 'key [Filtered]'],
+  ['id cus_abc123def_0412 345 678', 'id [stripe id]'],
+  ['id cus_N12345678900412 345 678', 'id [stripe id]'],
+  ['key sk_live_abc123_0412 345 678', 'key [stripe key]'],
+  ['Bearer abc123_0412 345 678', 'Bearer [Filtered]'],
+  [`Sent ${JWT}_0412 345 678`, 'Sent [Filtered]'],
+  ['key sk-ant-abc_0412.345.678', 'key [Filtered]'],
+  ['key sk-ant-abc_0412-345-678 failed', 'key [Filtered] failed'],
   // The row Postgres failed to write, which holds its columns' values, to its closing bracket
   ['Insert failed: Failing row contains (a, jane@x.com, Jane Citizen, 2).', 'Insert failed: Failing row contains [Filtered].'],
   ['Failing row contains (a,\nJane Citizen, 2).\nnext', 'Failing row contains [Filtered].\nnext'],
@@ -1574,6 +1588,9 @@ for (const [text, expected] of [
   ['2026-11-29T10:00:00Zcus_N1234567890/x', '[date][stripe id]/x'],
   ['Paid 4242424242424242 062-000: x', 'Paid [card] [Filtered]'],
   ['GET https://u:p@h/x?q=@ops/x', 'GET https://u:[Filtered]h/x?q=@ops/x'],
+  // A JWT glued on after a token that took a phone number's groups with it
+  [`${JWT}0412 345 678${JWT}`, '[Filtered].[Filtered]'],
+  [`Sent eyJabc.def4242 4242 4242 4242${JWT} ok`, 'Sent [Filtered].[Filtered] ok'],
   ['Paid 12sk_live_abc123', 'Paid 12[stripe key]'],
   ['Ref 12ghp_abcdefghijklmnopqrstuvwxyz0123', 'Ref 12[Filtered]'],
   ['Pay de89 3704 0044 0532 0130 00x ok', 'Pay [iban]x ok'],
@@ -1883,6 +1900,9 @@ test('scrubbing takes time in proportion to the text: four times as much text th
       'a phone number before a dash and a long run of digits': `x 0412345678-${long('1')}`,
       'a run shaped like many IBANs of hex': long('be12'),
       'many days before what could be a month': long('7-Febc-'),
+      // Tokens with the groups of a number after them
+      'a token before many groups of digits': `Bearer 1${long(' 1')}`,
+      'many tokens each before a group of digits and a word': long('sk-ant-1 1a '),
     };
   };
   // Read whole, with no cut, as in an event a text is read up to the length it is cut to

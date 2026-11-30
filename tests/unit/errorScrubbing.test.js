@@ -665,6 +665,11 @@ for (const [text, expected] of [
   ['Save failed: address 2: 12 Vine St', 'Save failed: address 2: [Filtered]'],
   ['Declined: PIN for card 4242: 1234', 'Declined: PIN for card [Filtered]'],
   ['Guest name 2: Jane Citizen', 'Guest name 2: [Filtered]'],
+  // and a number's key keeps none of the numbers after it, the groups of a card or an IBAN a phone
+  // number or an IBAN before them was read from
+  ['Error x (02) 9876 5432 4242 4242 4242 4242: hunter2', 'Error x [phone] [Filtered]'],
+  ['changed to 4829134242 4242 4242 4242 ~ = hunter2', 'changed to [phone] [Filtered]'],
+  ['set to DE89370400440532013000DE89 3704 0044 0532 0130 00:x', 'set to [iban] [Filtered]'],
   ['(name): Jane Citizen', '(name): [Filtered]'],
   // Quotes written as in HTML, a JavaScript string or a URL, and separators written as in a URL twice
   ['&quot;displayName&quot;:&quot;Jane Citizen&quot;', '&quot;displayName&quot;:&quot;[Filtered]'],
@@ -748,6 +753,20 @@ for (const [text, expected] of [
   ['"0412 345 678" is Jane Citizen', '"[phone]" is [Filtered]'],
   ['`12/04/1990` is Jane Citizen', '`[date]` is [Filtered]'],
   [`${JWT} is Jane Citizen`, '[Filtered] is [Filtered]'],
+  // and before a separator on the next line
+  ['1990-05-14\n: hunter2', '[date]\n: [Filtered]'],
+  ['(jane@x.com)\r\n= Jane Citizen', '([email])\r\n= [Filtered]'],
+  ['jane@x.com\n=> hunter2', '[email]\n=> [Filtered]'],
+  ['0412 345 678\n-> hunter2', '[phone]\n-> [Filtered]'],
+  ['jane@x.com\n%3A hunter2', '[email]\n%3A [Filtered]'],
+  // in up to three brackets or quotes, each spaced from the next or not
+  ['["jane@example.com"] is hunter2', '["[email]"] is [Filtered]'],
+  ['("jane@example.com"): Jane Citizen', '("[email]"): [Filtered]'],
+  ['[ 0412 345 678 ] = hunter2', '[ [phone] ] = [Filtered]'],
+  ['((jane@example.com)): hunter2', '(([email])): [Filtered]'],
+  ['(`jane@example.com`) is hunter2', '(`[email]`) is [Filtered]'],
+  ['(  1990-05-14  ): hunter2', '(  [date]  ): [Filtered]'],
+  ['" [date] ": Jane Citizen', '" [date] ": [Filtered]'],
   // After a name's word, a word that starts with a capital, as the backend reads it
   ['Name Jane', 'Name [Filtered]'],
   ['--name Jane', '--name [Filtered]'],
@@ -767,6 +786,11 @@ for (const [text, expected] of [
   // A word shaped as a cuid that holds a long word of a key is a key, as no cuid holds one
   ['cookietokenvalue123456789 hunter2xyz', 'cookietokenvalue123456789 [Filtered]'],
   ['cltokenvaluexyz1234567890: hunter2xyz', 'cltokenvaluexyz1234567890: [Filtered]'],
+  ['cpasswordvaluexabcdefghij: hunter2xyz', 'cpasswordvaluexabcdefghij: [Filtered]'],
+  ['cmusernamefieldabcdefghij=Jane Citizen', 'cmusernamefieldabcdefghij=[Filtered]'],
+  // A key's word with a number glued on to it, read as its shape, before its value
+  ['passwordvalue12345678901 hunter2xyz', 'passwordvalue[phone] [Filtered]'],
+  ['cookietokenvalue12345678901 hunter2xyz', 'cookietokenvalue[phone] [Filtered]'],
 ]) {
   test(`"${text}" is filtered from the word after its key`, () => {
     assert.equal(scrubbed(text), expected);
@@ -1032,38 +1056,56 @@ for (const [text, expected] of [
     .map((glued) => [`Login failed: ${glued}`, `Login failed: ${glued.replace(/\d.*/, '')}[Filtered]`]),
   ['-----BEGIN RSA PRIVATE KEY-----\nMIIEvQIBADANBgkq\n-----END RSA PRIVATE KEY-----\nnext', '[Filtered]\nnext'],
   ['Key: -----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkq\nhkiG9w0BAQEFAASC', 'Key: [Filtered]'],
-  // A password in a link, after its user, with the @ after it: it can hold an @, a /, a ? or a #,
-  // and ends at the first @ a host follows
-  ['Connect failed: postgresql://cincin:s3cret@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]db:5432/x'],
-  ['Connect failed: redis://:s3cret@redis:6379', 'Connect failed: redis://:[Filtered]redis:6379'],
-  ['Connect failed: postgresql://user:p@ss@db/x', 'Connect failed: postgresql://user:[Filtered]db/x'],
-  ['Connect failed: postgresql://u:s3/cret@db/x', 'Connect failed: postgresql://u:[Filtered]db/x'],
-  ['Connect failed: postgresql://cincin:pa?ss@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]db:5432/x'],
-  ['Connect failed: postgresql://cincin:pa#ss@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]db:5432/x'],
-  ['Connect failed: redis://:hunter2?x@redis', 'Connect failed: redis://:[Filtered]redis'],
-  [`{"url":"postgres://u:s3cret@db?ssl=1","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, `{"url":"postgres://u:[Filtered]db?ssl=1","a":"${'x'.repeat(300)}","b":"[email]"}`],
-  ['GET https://u:x@example.com/a?cc=ops@example.com failed', 'GET https://u:[Filtered]example.com/a?cc=[email] failed'],
+  // A password in a link, after its user, with the @ after it and the rest of its run (a link's user
+  // can't be told from a host, so its host, port and path go too): it can hold an @, a /, a ? or a #
+  ['Connect failed: postgresql://cincin:s3cret@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]'],
+  ['Connect failed: redis://:s3cret@redis:6379', 'Connect failed: redis://:[Filtered]'],
+  ['Connect failed: postgresql://user:p@ss@db/x', 'Connect failed: postgresql://user:[Filtered]'],
+  ['Connect failed: postgresql://u:s3/cret@db/x', 'Connect failed: postgresql://u:[Filtered]'],
+  ['Connect failed: postgresql://cincin:pa?ss@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]'],
+  ['Connect failed: postgresql://cincin:pa#ss@db:5432/x', 'Connect failed: postgresql://cincin:[Filtered]'],
+  ['Connect failed: redis://:hunter2?x@redis', 'Connect failed: redis://:[Filtered]'],
+  [`{"url":"postgres://u:s3cret@db?ssl=1","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, `{"url":"postgres://u:[Filtered]","a":"${'x'.repeat(300)}","b":"[email]"}`],
+  ['GET https://u:x@example.com/a?cc=ops@example.com failed', 'GET https://u:[Filtered] failed'],
   ['GET https://example.com/a?u=x:y@z.com failed', 'GET https://example.com/a?u=x:[email] failed'],
   // A password that holds an @ and then a ?, a # or a /, up to the @ of the host
-  ['Connect failed: postgresql://cincin:p@ss?w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]db/x'],
-  ['Connect failed: postgresql://cincin:p@ss#w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]db/x'],
-  ['Connect failed: redis://:p@ss?x@redis', 'Connect failed: redis://:[Filtered]redis'],
-  ['Connect failed: postgresql://cincin:p@ss/w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]db/x'],
-  // and, when no host follows any @ near it, up to the last @ before a space, a ? or a #, and the
-  // domain after it, of the address that @ is in
-  [`{"url":"postgres://u:s3cret@db","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]"}'],
-  [`{"url":"postgres://u:s3cret@db:5432","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]"}'],
+  ['Connect failed: postgresql://cincin:p@ss?w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]'],
+  ['Connect failed: postgresql://cincin:p@ss#w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]'],
+  ['Connect failed: redis://:p@ss?x@redis', 'Connect failed: redis://:[Filtered]'],
+  ['Connect failed: postgresql://cincin:p@ss/w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]'],
+  // and in JSON, up to the double quote that ends the link, so the keys after it stay
+  [`{"url":"postgres://u:s3cret@db","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, `{"url":"postgres://u:[Filtered]","a":"${'x'.repeat(300)}","b":"[email]"}`],
+  [`{"url":"postgres://u:s3cret@db:5432","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, `{"url":"postgres://u:[Filtered]","a":"${'x'.repeat(300)}","b":"[email]"}`],
   ['Connect failed: redis://:s3cret@redis?client=jane.citizen@citizenfamily.net', 'Connect failed: redis://:[Filtered]'],
-  ['Connect failed: postgresql://cincin:p@ss?w0rd@db.example.com/x', 'Connect failed: postgresql://cincin:[Filtered]db.example.com/x'],
-  [`Connect failed: postgresql://u:${'p'.repeat(300)}@db.example.com:5432/x`, 'Connect failed: postgresql://u:[Filtered]db.example.com:5432/x'],
-  [`Connect failed: postgresql://u:${'p'.repeat(300)}@db/x`, 'Connect failed: postgresql://u:[Filtered]db/x'],
-  // but not past another link: its password and host are its own
-  [`Connect failed: postgresql://u:${'p'.repeat(300)}@db?x,redis://u2:pw@cache?y`, 'Connect failed: postgresql://u:[Filtered]db?x,redis://u2:[Filtered]cache?y'],
-  [`{"dsn":"redis://u:s3cr/et@cache","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"redis://u:[Filtered]"}'],
-  [`{"dsn":"postgres://u:Abc#123@db","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"postgres://u:[Filtered]"}'],
-  [`{"dsn":"postgres://u:Abc?123@db","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"postgres://u:[Filtered]"}'],
+  // An address that a password is read to, or that is glued on after it by any sign, goes whole with
+  // it, its domain too, whatever follows: a host can't be told from an address's domain
+  ['{"dsn":"postgres://u:s3cret@db","to":"jane.citizen@citizenfamily.net"}', '{"dsn":"postgres://u:[Filtered]","to":"[Filtered]'],
+  ['{"url":"postgres://u:s3cret@db","b":"ops@example.com"}', '{"url":"postgres://u:[Filtered]","b":"[email]"}'],
+  // up to its last @ before the quote that a host follows, not to the first, though an @ is after it
+  ['{"u":"postgresql://u:a@b/c)d@db","b":"ops@x.org"}', '{"u":"postgresql://u:[Filtered]","b":"[email]"}'],
+  ...['.', ':1', '/x', '-retry'].map((end) => [`Connect failed: redis://:s3cret@redis?client=jane.citizen@citizen-family.net${end}`, 'Connect failed: redis://:[Filtered]']),
+  ['GET http://127.0.0.1:4194/a/b/jane@example.com/tail failed', 'GET http://127.0.0.1:[Filtered] failed'],
+  [`GET http://127.0.0.1:4194/${'a/'.repeat(150)}jane@example.com/tail failed`, 'GET http://127.0.0.1:[Filtered] failed'],
+  ['Connect failed: postgresql://cincin:p@ss?w0rd@db.example.com/x', 'Connect failed: postgresql://cincin:[Filtered]'],
+  ['GET http://u:pw@127.0.0.1:4194,jane@mail-x.org failed', 'GET http://u:[Filtered] failed'],
+  ...['(', ';', ':', '!', '*', "'", '~', '$', '|', '+', '%3F', '?a=1;'].map((sign) => [`GET http://u:pw@db${sign}jane@mail-x.org failed`, 'GET http://u:[Filtered] failed']),
+  // up to a space, a quote, a > or a closing bracket
+  ['GET "http://u:pw@db/x" failed', 'GET "http://u:[Filtered]" failed'],
+  ['(see http://u:pw@db/x) ok', '(see http://u:[Filtered]) ok'],
+  // a dotted user's too, whose password starts with digits
+  ['postgresql://postgres.abcdefgh:1234#hunter2/x@db.example.com/postgres', 'postgresql://postgres.abcdefgh:[Filtered]'],
+  ['postgresql://app.user:2024/pw/s3cret@db.example.com', 'postgresql://app.user:[Filtered]'],
+  // a host after a password with none of them before its @ too
+  ['Connect failed: postgresql://cincin:s3cret@db.example.com/x', 'Connect failed: postgresql://cincin:[Filtered]'],
+  [`Connect failed: postgresql://u:${'p'.repeat(300)}@db.example.com:5432/x`, 'Connect failed: postgresql://u:[Filtered]'],
+  [`Connect failed: postgresql://u:${'p'.repeat(300)}@db/x`, 'Connect failed: postgresql://u:[Filtered]'],
+  // and another link glued on after it
+  [`Connect failed: postgresql://u:${'p'.repeat(300)}@db?x,redis://u2:pw@cache?y`, 'Connect failed: postgresql://u:[Filtered]'],
+  [`{"dsn":"redis://u:s3cr/et@cache","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, `{"dsn":"redis://u:[Filtered]","a":"${'x'.repeat(260)}","to":"[Filtered]`],
+  [`{"dsn":"postgres://u:Abc#123@db","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, `{"dsn":"postgres://u:[Filtered]","a":"${'x'.repeat(260)}","to":"[Filtered]`],
+  [`{"dsn":"postgres://u:Abc?123@db","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, `{"dsn":"postgres://u:[Filtered]","a":"${'x'.repeat(260)}","to":"[Filtered]`],
   // A scheme glued on to a long word
-  ['ConnectionFailedForDatabaseUrlpostgresql://u:s3cret@db/x', 'ConnectionFailedForDatabaseUrlpostgresql://u:[Filtered]db/x'],
+  ['ConnectionFailedForDatabaseUrlpostgresql://u:s3cret@db/x', 'ConnectionFailedForDatabaseUrlpostgresql://u:[Filtered]'],
   // A token-like part of a path after a reset, verify, invite, token or magic part
   ['pathname=/auth/reset-password/abcdefghij0123456789xyz', 'pathname=/auth/reset-password/[Filtered]'],
   ['GET /verify/abcdefghij0123456789xyz failed', 'GET /verify/[Filtered] failed'],
@@ -1223,6 +1265,10 @@ test('lists of IDs are kept, though a phone number can be read across the space 
   assert.equal(scrubbed('Merged 9c1d2e3f4a5b6c7df0412 34567890-abcd-4bcd-8bcd-0123456789ab'), 'Merged 9c1d2e3f4a5b6c7df0412 34567890-abcd-4bcd-8bcd-0123456789ab');
   // A phone number glued on to an ID's run is still read, and the run is no ID
   assert.equal(scrubbed('Merged 9c1d2e3f4a5b6c7df0412 345 678 into one'), 'Merged 9c1d2e3f4a5b6c7df[phone] into one');
+  assert.equal(scrubbed('Merged 9c1d2e3f4a5b6c7df0412 345678 into one'), 'Merged 9c1d2e3f4a5b6c7df[phone] into one');
+  // and one between two runs of hex digits, with a group of its own between them: the runs are no
+  // IDs side by side
+  assert.doesNotMatch(scrubbed('Merged deadbeefdeadbeef0412 345 678abcdef0123456789 into one'), /412|345|678/);
 });
 
 test('cuids made over the coming months are kept, though their time part soon starts with letters', () => {
@@ -1689,18 +1735,18 @@ test('scrubbing an event twice gives the same event as scrubbing it once', () =>
 for (const [text, expected] of [
   ['1990-04-12sk_live_abc123', '[date][stripe key]'],
   ['Paid 12/04/1990sk_live_abc123 ok', 'Paid [date][stripe key] ok'],
-  ['12/04/1990https://u:p@h/x', '[date]https://u:[Filtered]h/x'],
+  ['12/04/1990https://u:p@h/x', '[date]https://u:[Filtered]'],
   ['2026-11-29T10:00:00ZBearer abc12345', '[date]Bearer [Filtered]'],
   ['0412 345 678(02) 9876 5432', '[phone][phone]'],
   ['61412345678(02) 9876 5432', '[phone][phone]'],
   ['Call (02) 9876 5432(02) 9876 5433', 'Call [phone][phone]'],
   ['(02) 9876 5432Acc#12345678 address', '[phone]Acc#[Filtered]'],
   ['de89370400440532013000nameholder Phone', '[iban]nameholder [Filtered]'],
-  ['#2:https://u:p@h/x.Error:.https://u:p@h/x Jane.', '#2:https://u:[Filtered]h/x.Error:.https://u:[Filtered]h/x Jane.'],
+  ['#2:https://u:p@h/x.Error:.https://u:p@h/x Jane.', '#2:https://u:[Filtered] Jane.'],
   ['2026-11-29T10:00:00Zsk_live_abc123 ok', '[date][stripe key] ok'],
   ['2026-11-29T10:00:00Zcus_N1234567890/x', '[date][stripe id]/x'],
   ['Paid 4242424242424242 062-000: x', 'Paid [card] [Filtered]'],
-  ['GET https://u:p@h/x?q=@ops/x', 'GET https://u:[Filtered]h/x?q=@ops/x'],
+  ['GET https://u:p@h/x?q=@ops/x', 'GET https://u:[Filtered]'],
   // A token's scheme, A/C or "signed in as" glued on after letters or digits
   ['Request failed: xBearer abc12345', 'Request failed: xBearer [Filtered]'],
   ['Request failed: xBasic dXNlcjpwYXNz', 'Request failed: xBasic [Filtered]'],
@@ -1724,6 +1770,9 @@ for (const [text, expected] of [
   [`${JWT}.password=hunter2`, '[Filtered].password=[Filtered]'],
   ['key sk-ant-abc123.password=hunter2', 'key [Filtered].password=[Filtered]'],
   ['[Filtered]-password=hunter2', '[Filtered]-password=[Filtered]'],
+  // or by a dash and a dot
+  ['0412345678-.pin=hunter2xyz', '[phone]-.pin=[Filtered]'],
+  ['[Filtered]-.pin=hunter2xyz', '[Filtered]-.pin=[Filtered]'],
   ['password.[Filtered]=hunter2', 'password.[Filtered]=[Filtered]'],
   ['password_[Filtered] is hunter2', 'password_[Filtered] is [Filtered]'],
   // or in brackets, or after a marker of any kind, or before a Stripe ID's or after a phone's word
@@ -1747,6 +1796,13 @@ for (const [text, expected] of [
   ['key sk_live_abc123 1990-04-12', 'key [stripe key] [date]'],
   ['Bearer abc123 12 04 1990', 'Bearer [Filtered] [date]'],
   ['sk-ant-abc_04/12/1990', '[Filtered]'],
+  // but groups that only start as a date does, no whole date, are the token's
+  ['sk-ant-abc_1.06.12.34.56.78', '[Filtered]'],
+  ['sk_live_abc123 51.367.7282.2.953', '[stripe key]'],
+  ['Bearer abc123 12/04/199', 'Bearer [Filtered]'],
+  ['Bearer abc123 12 05 2018 345', 'Bearer [Filtered]'],
+  ['Bearer abc123 12 April', 'Bearer [Filtered] April'],
+  ['pm_abc12345 12th April', '[stripe id] April'],
   // A number apart from a token, glued on to no digit of it, is kept
   ['Sent with Bearer abc 3 times', 'Sent with Bearer [Filtered] 3 times'],
   // A value after a ">" with no "<" before its key, which is no XML element's, goes on no further
@@ -1772,6 +1828,10 @@ for (const [text, expected] of [
   // Twelve digits in a card's groups, though they pass the Luhn check, are no card
   ['Ref 4242 0000 0000 0001 1 ok', 'Ref 4242 [phone] ok'],
   ['Paid (02) 9876 5432.4242424242424242 1. x', 'Paid [phone].[card] [Filtered]'],
+  // A phone number whose groups run on into a UUID after it, up to the UUID (which a phone's marker
+  // then reads as its value, as the backend does)
+  ['SMS to 0412345678 3af51700-0412-4123-8123-ab12cd34ef56', 'SMS to [phone] [Filtered]'],
+  ['SMS to +61 412 345 678 8c433548-0412-4123-8123-ab12cd34ef56', 'SMS to [phone] [Filtered]'],
 ]) {
   test(`"${text}" is filtered in one scrub, glued shapes and all`, () => {
     assert.equal(scrubbed(text), expected);
@@ -2080,6 +2140,22 @@ test('scrubbing takes time in proportion to the text: four times as much text th
       // Tokens with the groups of a number after them
       'a token before many groups of digits': `Bearer 1${long(' 1')}`,
       'many tokens each before a group of digits and a word': long('sk-ant-1 1a '),
+      // What scrubbing puts in place of a token, and tokens, joined by dots, each a place a key could start
+      'many markers of a filtered value joined by dots': long('[Filtered].'),
+      'many markers of a filtered value, each before a dot and a word': long('[Filtered].x'),
+      'many markers of a filtered value glued on after a word and a dash, each before a dot': long('x-[Filtered].x'),
+      'many markers of a cut joined by dots': long('[cut].'),
+      'many markers of a Stripe key joined by dots': long('[stripe key].'),
+      'many Stripe customer IDs joined by dots': long('cus_N1234567890.'),
+      'many Stripe payment method IDs joined by dots': long('pm_abc12345678.'),
+      'many Stripe secret keys joined by dots': long('sk_live_abcdef1234567890.'),
+      'many Anthropic keys joined by dots': long('sk-ant-abc123.'),
+      'many Slack tokens joined by dots': long('xoxb-1234-abcd.'),
+      // Markers in brackets and quotes spaced from them
+      'many markers, each in brackets spaced from it': long('( [email] ) '),
+      'many brackets spaced from each other': long('( '),
+      'a marker in brackets before a long run of spaces': `( [email]${long(' ')})`,
+      'many markers, each in three brackets': long('((([date]'),
     };
   };
   // Read whole, with no cut, as in an event a text is read up to the length it is cut to

@@ -108,20 +108,25 @@ test('a console line is scrubbed before the SDK cuts its breadcrumb to 2048 char
   }
 });
 
-test('a console line of an object that refers to itself is added at once, and its data is sent scrubbed', async () => {
+test('a console line of an object that refers to itself is added without its data being read, and its data is sent scrubbed', async () => {
   // A console breadcrumb carries the arguments as they were logged: the SDK makes them safe to read
   // (no cycles, a few levels deep) only before beforeSend, so what reads them as a crumb is added
   // must not walk them
   const guest = { email: 'jane.citizen@example.com', game: 'g-42' };
   for (let i = 0; i < 4; i += 1) guest[`self${i}`] = guest;
+  // Each read of the object's fields or keys is counted
+  let reads = 0;
+  const logged = new Proxy(guest, {
+    get: (target, key, receiver) => { reads += 1; return Reflect.get(target, key, receiver); },
+    ownKeys: (target) => { reads += 1; return Reflect.ownKeys(target); },
+  });
   Sentry.getIsolationScope().clearBreadcrumbs();
   Sentry.getCurrentScope().clearBreadcrumbs();
-  const started = performance.now();
-  Sentry.addBreadcrumb({ category: 'console', level: 'log', message: 'guest [object Object]', data: { arguments: ['guest', guest], logger: 'console' } });
-  const took = performance.now() - started;
+  Sentry.addBreadcrumb({ category: 'console', level: 'log', message: 'guest [object Object]', data: { arguments: ['guest', logged], logger: 'console' } });
+  const readsAsAdded = reads;
   reportError(new Error('Failed after a console line of an object'), { source: 'app' });
   await Sentry.flush(2000);
-  assert.ok(took < 100, `${Math.round(took)} ms`);
+  assert.equal(readsAsAdded, 0);
   const crumb = sent.at(-1).breadcrumbs.find((c) => c.message === 'guest [object Object]');
   const data = JSON.stringify(crumb.data);
   assert.ok(data.includes('g-42'), data);

@@ -99,8 +99,8 @@ const classifyKey = (key) => classifyReadings(keyReadings(key));
 // An address joined on to the one before ("jane@x.com+bob@y.com") can't start a match of its own,
 // as the lookbehind reads the text as it was, so a match runs on to the end of the run, up to its
 // last ".tld". That tail can't fail, so it reads the run once.
-// The @ can be written as in a URL (%40).
-const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+(?:@|%40)[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9._%+@-]*\.[A-Z]{2,})?/gi;
+// The @ can be written as in a URL (%40) or in HTML (&#64;, &#x40;).
+const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+(?:@|%40|&#64;|&#x40;)[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9._%+@-]*\.[A-Z]{2,})?/gi;
 // A JWT starts at the first "eyJ" of its run of word characters and dashes that follows no letter
 // (its header can hold "-eyJ" too, and a number can be glued on before it), so a match starts only
 // where a run starts: the lookahead finds that first "eyJ", and what comes before it in the run is
@@ -147,8 +147,9 @@ const SIGNED_IN = /\b((?:signed|logged)[^\S\r\n]+in[^\S\r\n]+as[^\S\r\n]+)[^\r\n
 // line after its key, and its value starts on the separator's line.
 // Any space but a line break
 const SPACE = String.raw`[^\S\r\n]`;
-// An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D, as in a URL
-const KEY_INDEX = String.raw`(?:\[|%5[Bb])${SPACE}*(?:(?:"[^"\r\n\]]*"|'[^'\r\n\]]*'|[\w.-]+)${SPACE}*)?(?:\]|%5[Dd])`;
+// An index after a key's name: [1], ['1'], [ 1 ], ['first name'], or %5B1%5D or %5B%27name%27%5D,
+// as in a URL
+const KEY_INDEX = String.raw`(?:\[|%5[Bb])${SPACE}*(?:(?:"[^"\r\n\]]*"|'[^'\r\n\]]*'|%2[27](?:[\w .-]|%20)*%2[27]|[\w.-]+)${SPACE}*)?(?:\]|%5[Dd])`;
 const KEY_WORD = String.raw`(?:\d*\.?${KEY_INDEX})*\.?(?:\d+\.)?(?:[Aa]\/[Cc]|[\d-]*[A-Za-z_][\w-]*)(?:\.?${KEY_INDEX}|\.[\w-]+)*(?:\]|%5[Dd])?(?:\(s\)|\*|\))?`;
 // A quote, a backtick or either escaped once or more (JSON written in a string: {\"name\":\"Jane\"}),
 // or a quote written as in HTML (&quot;, &#34;), a JavaScript string (\u0022) or a URL (%22)

@@ -856,6 +856,9 @@ for (const [text, expected] of [
   ['Age check failed for 12-Apr-1990', 'Age check failed for [date]'],
   ['Age check failed for 12th April 1990', 'Age check failed for [date]'],
   ['Age check failed for Apr 12, 1990', 'Age check failed for [date]'],
+  // An email whose @ is written as in HTML
+  ['Invite failed for jane&#64;example.com today', 'Invite failed for [email] today'],
+  ['Invite failed for jane&#x40;example.com today', 'Invite failed for [email] today'],
   ...['14 May, 1990', '14th of May 1990', '14.May.1990', '14/May/1990', 'May-14-1990', '14 05 1990', '14-05-90', '14/05/90']
     .map((date) => [`Age check failed for ${date} today`, 'Age check failed for [date] today']),
   ['born 1990-05-14', 'born [date]'],
@@ -957,6 +960,8 @@ for (const [text, expected] of [
   ['Join failed: guestPlayerNames%5b0%5d=Jane%20Citizen', 'Join failed: guestPlayerNames%5b0%5d=[Filtered]'],
   ['SMS failed: user%5Bphone%5D=0412345678', 'SMS failed: user%5Bphone%5D=[Filtered]'],
   ['Join failed: name%3DJane%20Citizen', 'Join failed: name%3D[Filtered]'],
+  ['Join failed: user%5B%27name%27%5D=Jane', 'Join failed: user%5B%27name%27%5D=[Filtered]'],
+  ['Join failed: user%5B%22first%20name%22%5D=Jane', 'Join failed: user%5B%22first%20name%22%5D=[Filtered]'],
   ['Join failed: name%3aJane%20Citizen', 'Join failed: name%3a[Filtered]'],
   ['Join failed: name%3dJane%20Citizen', 'Join failed: name%3d[Filtered]'],
   ['Join failed: names%5B 1 %5D=Bob Smith', 'Join failed: names%5B 1 %5D=[Filtered]'],
@@ -1751,6 +1756,8 @@ test('scrubbing takes time in proportion to the text: four times as much text th
       'a link with a password of many @': `a://b:${long('@c')}`,
       'a link with a password whose host never ends': `a://b:c@${long('d')}`,
       'many emails written as in a URL with no domain': long('a%40'),
+      'many emails written as in HTML with no domain': long('a&#64;'),
+      'a key of many indexes in quotes written as in a URL that never close': `a${long('%5B%27b')}`,
       // Separators and keys as written in more places
       'many keys before a dash with spaces around it': long('name - '),
       'many words before a bar': long('a | '),

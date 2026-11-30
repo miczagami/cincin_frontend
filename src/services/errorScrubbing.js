@@ -430,19 +430,23 @@ const IBAN = /(?<![A-Za-z])[A-Za-z]{2}\d{2}(?:[ -]?[A-Za-z0-9]{4}){2,7}(?:[ -]?[
 // What can be between a phone number's digits: one or two of a GROUP
 const PHONE_GAP = `${GROUP}{0,2}`;
 // A + and 8 to 12 more digits, or a 0 and 8 to 12 more, or an area code in brackets and 7 to 12
-// more, in groups (of spaces, one or two, or dashes) or not, that is no part of a longer number. A
-// country code can come before an area code in brackets (+1 (202) 555-0123, +61 (0) 412 345 678),
-// or be in brackets itself ((+61) 412 345 678). Or groups of dots (0412.345.678), or no + before
-// the country code of Australia, New Zealand, the UK or North America (61412345678). It can be glued
-// on to letters before or after it ("guest_0412 345 678", "Call 0412 345 678abc"), but for an ID's.
+// more (a mobile's, "(0412)", and 6), in groups (of spaces, one or two, or dashes) or not, that is no
+// part of a longer number. A country code can come before an area code in brackets (+1 (202)
+// 555-0123, +61 (0) 412 345 678), or be in brackets itself ((+61) 412 345 678). Or groups of dots
+// (0412.345.678, +61 412.345.678), or no + before the country code of Australia, New Zealand, the UK
+// or North America (61412345678, 61 412 345 678), or a North American number of three, three and
+// four digits, apart the same way or not, with a 1 before it or not (202-555-0123, 1-202-555-0123).
+// It can be glued on to letters before or after it ("guest_0412 345 678", "Call 0412 345 678abc"),
+// but for an ID's.
 const PHONE = new RegExp(String.raw`(?:${[
   String.raw`(?<!\+)\+\d{1,3}${PHONE_GAP}\(\d{1,4}\)(?:${PHONE_GAP}\d){6,10}`,
   String.raw`(?<!\+)\+(?:${PHONE_GAP}\d){8,12}`,
   String.raw`(?<!\+)\(\+\d{1,3}\)(?:${PHONE_GAP}\d){7,11}`,
-  String.raw`(?<!\+)\(\d{1,4}\)(?:${PHONE_GAP}\d){7,12}`,
+  String.raw`(?<!\+)\((?:\d{1,4}\)(?:${PHONE_GAP}\d){7,12}|0\d{3}\)(?:${PHONE_GAP}\d){6})`,
   String.raw`(?<![\d+])0(?:${PHONE_GAP}\d){8,12}`,
-  String.raw`(?<![\d+.])(?:\+\d{1,3}|0\d{1,4})(?:\.\d{2,4}){2,4}`,
-  String.raw`(?<![\d+.])(?:(?:61|64|44)\d{8,11}|1[2-9]\d{2}[2-9]\d{6})`,
+  String.raw`(?<![\d+.])(?:(?:\+\d{1,3}|0\d{1,4})(?:\.\d{2,4}){2,4}|\+\d{1,3} \d{2,4}(?:\.\d{2,4}){2,3})`,
+  String.raw`(?<![\d+.])(?:(?:61|64|44)(?:${PHONE_GAP}\d){8,11}|1[2-9]\d{2}[2-9]\d{6})`,
+  String.raw`(?<![\d+.])(?:1[ .-])?[2-9]\d{2}([ .-]?)\d{3}\1\d{4}`,
 ].join('|')})(?!\d)`, 'g');
 // A number of four digits or more glued to a word a number can follow ("phone0412345678",
 // "pin1234", "account_12 3456", "code482913"), or of three to a card's security code word

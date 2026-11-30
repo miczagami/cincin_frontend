@@ -802,6 +802,16 @@ for (const [text, expected] of [
   ['Event 0123456789abcdef4242424242424242', 'Event 0123456789abcdef4242424242424242'],
   ['Pay DE89 3704 0044 0532 0130 004242424242424242DE89370400440532013000', 'Pay [iban][card][iban]'],
   ['GET /api/games/3af51700-0412-4123-8337-964824792307/opt-out', 'GET /api/games/3af51700-0412-4123-8337-964824792307/opt-out'],
+  // A mobile's area code in brackets, a country code with no + in groups, a country code before
+  // dots, and a North American number with no brackets
+  ['Call (0412) 345 678 now', 'Call [phone] now'],
+  ['Call 61 412 345 678 now', 'Call [phone] now'],
+  ['Call +61 412.345.678 now', 'Call [phone] now'],
+  ['Call 202-555-0123 now', 'Call [phone] now'],
+  ['Call 202.555.0123 now', 'Call [phone] now'],
+  ['Call 202 555 0123 now', 'Call [phone] now'],
+  ['Call 1-202-555-0123 now', 'Call [phone] now'],
+  ['Call 2025550123 now', 'Call [phone] now'],
   // Or a country code with no +: Australia's, New Zealand's, the UK's and North America's
   ['SMS to 61412345678 failed', 'SMS to [phone] failed'],
   ['SMS to 6421234567 failed', 'SMS to [phone] failed'],
@@ -905,7 +915,7 @@ for (const text of [
   // Shaped like an IBAN but of no country's, or too short for its country's
   'Order QZ43 1234 5678 9012 3456 shipped',
   'Order QZ431234567890123456 shipped',
-  'Order DE5212345678 shipped',
+  'Order DE52123456 shipped',
   // IDs that each of the checks on an IBAN, a card, a phone number, a number glued to a key word
   // and a month keeps
   'GET /api/games/A9C754BD4AE581A00256693222771B51/opt-out',

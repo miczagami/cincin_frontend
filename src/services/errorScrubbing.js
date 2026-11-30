@@ -169,13 +169,18 @@ const LINK_PASSWORD_REACH = 1024;
 const HOST = String.raw`[^\s/@?#]*`;
 // A character of a link that is no start of another link, and of a password read to its last @ near
 // it, which is no space, ? or # either
+// The domain of an email address after the @ that a password is read to past a ?, a # or the @s
+// near it: the address was in the link's query or after it ("?client=jane.citizen@citizenfamily.net",
+// "b":"ops@example.com"), and its domain goes with the password; but not a host a path or a port
+// follows ("p@ss?w0rd@db.example.com/x")
+const EMAIL_DOMAIN = String.raw`(?:(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?![\w.:/-]))?`;
 const LINK_CHARACTER = String.raw`(?:(?!:\/\/)\S)`;
 const PASSWORD_CHARACTER = String.raw`(?:(?!:\/\/)[^\s?#])`;
 const LINK_PASSWORD = new RegExp(String.raw`([A-Za-z][\w+.-]{0,31}:\/\/[^\s:@/]*:)(?!\[Filtered\])(?:${[
   String.raw`${PASSWORD_CHARACTER}{0,${LINK_REACH}}@(?=${HOST}(?:[\s/]|$))`,
-  String.raw`\S{0,${LINK_REACH}}?@(?=[^\s/@]*(?:[\s/]|$))`,
+  String.raw`\S{0,${LINK_REACH}}?@(?=[^\s/@]*(?:[\s/]|$))${EMAIL_DOMAIN}`,
   String.raw`[^\s?#]{0,${LINK_REACH}}?@(?=${HOST}(?:[\s/?#]|$))`,
-  String.raw`${LINK_CHARACTER}{0,${LINK_PASSWORD_REACH}}@`,
+  String.raw`${LINK_CHARACTER}{0,${LINK_PASSWORD_REACH}}@${EMAIL_DOMAIN}`,
 ].join('|')})`, 'g');
 // A part of a path of 20 or more word characters or dashes, after a part that names a reset, a
 // verification, an invite, a token, a magic link or a shared one: the token the link carries

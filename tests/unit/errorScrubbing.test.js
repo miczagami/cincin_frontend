@@ -1043,15 +1043,19 @@ for (const [text, expected] of [
   ['Connect failed: postgresql://cincin:p@ss#w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]db/x'],
   ['Connect failed: redis://:p@ss?x@redis', 'Connect failed: redis://:[Filtered]redis'],
   ['Connect failed: postgresql://cincin:p@ss/w0rd@db/x', 'Connect failed: postgresql://cincin:[Filtered]db/x'],
-  // and, when no host follows any @ near it, up to the last @ before a space, a ? or a #
-  [`{"url":"postgres://u:s3cret@db","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]example.com"}'],
-  [`{"url":"postgres://u:s3cret@db:5432","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]example.com"}'],
+  // and, when no host follows any @ near it, up to the last @ before a space, a ? or a #, and the
+  // domain after it, of the address that @ is in
+  [`{"url":"postgres://u:s3cret@db","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]"}'],
+  [`{"url":"postgres://u:s3cret@db:5432","a":"${'x'.repeat(300)}","b":"ops@example.com"}`, '{"url":"postgres://u:[Filtered]"}'],
+  ['Connect failed: redis://:s3cret@redis?client=jane.citizen@citizenfamily.net', 'Connect failed: redis://:[Filtered]'],
+  ['Connect failed: postgresql://cincin:p@ss?w0rd@db.example.com/x', 'Connect failed: postgresql://cincin:[Filtered]db.example.com/x'],
+  [`Connect failed: postgresql://u:${'p'.repeat(300)}@db.example.com:5432/x`, 'Connect failed: postgresql://u:[Filtered]db.example.com:5432/x'],
   [`Connect failed: postgresql://u:${'p'.repeat(300)}@db/x`, 'Connect failed: postgresql://u:[Filtered]db/x'],
   // but not past another link: its password and host are its own
   [`Connect failed: postgresql://u:${'p'.repeat(300)}@db?x,redis://u2:pw@cache?y`, 'Connect failed: postgresql://u:[Filtered]db?x,redis://u2:[Filtered]cache?y'],
-  [`{"dsn":"redis://u:s3cr/et@cache","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"redis://u:[Filtered]example.com"}'],
-  [`{"dsn":"postgres://u:Abc#123@db","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"postgres://u:[Filtered]example.com"}'],
-  [`{"dsn":"postgres://u:Abc?123@db","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"postgres://u:[Filtered]example.com"}'],
+  [`{"dsn":"redis://u:s3cr/et@cache","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"redis://u:[Filtered]"}'],
+  [`{"dsn":"postgres://u:Abc#123@db","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"postgres://u:[Filtered]"}'],
+  [`{"dsn":"postgres://u:Abc?123@db","a":"${'x'.repeat(260)}","to":"ops@example.com"}`, '{"dsn":"postgres://u:[Filtered]"}'],
   // A scheme glued on to a long word
   ['ConnectionFailedForDatabaseUrlpostgresql://u:s3cret@db/x', 'ConnectionFailedForDatabaseUrlpostgresql://u:[Filtered]db/x'],
   // A token-like part of a path after a reset, verify, invite, token or magic part

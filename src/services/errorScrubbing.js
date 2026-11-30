@@ -99,6 +99,8 @@ const classifyKey = (key) => classifyReadings(keyReadings(key));
 // What can be written between the groups of a card or phone number: a space, a no-break, figure,
 // thin or narrow space, or a dash of any kind
 const GROUP = String.raw`[ \u00a0\u2007\u2009\u202f\u2010-\u2014-]`;
+// Or what can be between an IBAN's: one of those or a dot
+const IBAN_GAP = String.raw`[.${GROUP.slice(1)}`;
 const MONTH = String.raw`(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?![A-Za-z])\.?`;
 const DAY = String.raw`\d{1,2}(?:st|nd|rd|th)?`;
 const DAY_NUMBER = String.raw`(?:3[01]|[12]\d|0?[1-9])`;
@@ -124,8 +126,10 @@ const GROUPS_AFTER = String.raw`(?:(?:(?<=\d)${GROUP_GAP}(?!${WHOLE_DATE})\d+)+[
 // An address joined on to the one before ("jane@x.com+bob@y.com") can't start a match of its own,
 // as the lookbehind reads the text as it was, so a match runs on to the end of the run, up to its
 // last ".tld". That tail can't fail, so it reads the run once.
-// The @ can be written as in a URL (%40) or in HTML (&#64;, &#x40;).
-const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+(?:@|%40|&#64;|&#x40;)[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9._%+@-]*\.[A-Z]{2,})?/gi;
+// The @ can be written as in a URL (%40) or in HTML (&#64;, &#x40;). A domain that ends with a
+// country's code an IBAN's digits run on from ("jane@x.DE89 3704 0044 0532 0130 00") takes the IBAN
+// with it, as the two can't be told apart.
+const EMAIL = new RegExp(String.raw`(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+(?:@|%40|&#64;|&#x40;)[A-Z0-9.-]+\.[A-Z]{2,}(?:[A-Z0-9._%+@-]*\.[A-Z]{2,})?(?:(?<=\.[A-Z]{2})\d{2}(?:${IBAN_GAP}?[A-Z0-9]{4}){2,7}(?:${IBAN_GAP}?[A-Z0-9]{1,3})?)?`, 'gi');
 // A JWT starts at the first "eyJ" of its run of word characters and dashes that follows no letter
 // (its header can hold "-eyJ" too, and a number can be glued on before it), so a match starts only
 // where a run starts: the lookahead finds that first "eyJ", and what comes before it in the run is
@@ -650,8 +654,6 @@ const outsideIds = (marker, { idRuns = true, part = /^[^]*/ } = {}) => (match, .
   if (inId(text, at, part.exec(match)[0].length, idRuns)) return match;
   return typeof marker === 'function' ? marker(match) : marker;
 };
-// Or what can be between an IBAN's: one of those or a dot
-const IBAN_GAP = String.raw`[.${GROUP.slice(1)}`;
 const IBAN_GAPS = new RegExp(IBAN_GAP, 'g');
 // 13 to 19 digits that start with 2 to 6, as cards' do (a time in milliseconds starts with 1), in
 // groups or not (of one or two spaces or dashes, dots, underscores or slashes), that are no part of

@@ -551,6 +551,9 @@ for (const [text, expected] of [
   // An IBAN anywhere in text, in groups or not
   ['Payout to DE89370400440532013000 failed', 'Payout to [iban] failed'],
   ['Payout failed: iban DE89 3704 0044 0532 0130 00', 'Payout failed: iban [iban]'],
+  // An address whose domain ends with a country's code that an IBAN's digits run on from: both go
+  ['Mail jane@x.DE89 3704 0044 0532 0130 00 bounced', 'Mail [email] bounced'],
+  ['Mail jane@x.de89370400440532013000 bounced', 'Mail [email] bounced'],
 ]) {
   test(`${JSON.stringify(text)} is scrubbed of the phone numbers and IBANs in it`, () => {
     assert.equal(scrubbed(text), expected);

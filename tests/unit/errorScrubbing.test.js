@@ -1190,6 +1190,17 @@ for (const [text, expected] of [
   ['{"url":"http://localhost:3000","to":"@jc","password":\n"hunter2"}', '{"url":"http://localhost:[Filtered]'],
   ['postgres://u:hunter2","x@db.example.com/app', 'postgres://u:[Filtered]'],
   ['postgres://u:ab://cd,"x@db.example.com/app', 'postgres://u:[Filtered]'],
+  // with no part of it left to a token, shape or glued rule, which would take only that part
+  ['postgres://u:eyJabc.def!s3cret",XYZ@db/app', 'postgres://u:[Filtered]'],
+  ['postgres://u:eyJabc.def!hun",ter2@db', 'postgres://u:[Filtered]'],
+  ['postgres://u:hunter2token9x",x@db/app', 'postgres://u:[Filtered]'],
+  ['GET postgres://u:hunter2token9x",ab@db/app failed', 'GET postgres://u:[Filtered]'],
+  ['postgres://u:Xk9secret7Qz",ab@db/app', 'postgres://u:[Filtered]'],
+  ['postgres://u:sk_live_abc123",x@db/x', 'postgres://u:[Filtered]'],
+  ['postgres://u:ghp_abcdefghijklmnopqrstuvwxyz0123.s3cretXYZ://x@db/app', 'postgres://u:[Filtered]'],
+  ['postgres://u:xoxb-123-abc.s3cret",XYZ@db/app', 'postgres://u:[Filtered]'],
+  ['postgres://app:Pass1234word",x@db/app', 'postgres://app:[Filtered]'],
+  ['postgres://u:hunter2#cvc123",x@db', 'postgres://u:[Filtered]'],
   // up to 256 characters, but no further, as no password is so long
   [`postgres://u:a",${'x'.repeat(253)}@db`, 'postgres://u:[Filtered]'],
   [`postgres://u:a",${'x'.repeat(254)}@db`, `postgres://u:a",${'x'.repeat(254)}@db`],
@@ -1197,6 +1208,24 @@ for (const [text, expected] of [
   ['http://localhost:3000/x?password=ab@cd hunter2', 'http://localhost:[Filtered]'],
   ['GET http://localhost:3000/x?a=1&token=a@b c123def456 failed\nnext', 'GET http://localhost:[Filtered]\nnext'],
   ['http://localhost:3000/x#access_token=a@b c123def456', 'http://localhost:[Filtered]'],
+  ['GET http://localhost:3000/x;token=a@b c123def456 failed', 'GET http://localhost:[Filtered]'],
+  // a key after a : too
+  ['http://localhost:3000/x?a=1&password:ab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['http://localhost:3000/x?x:password=ab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['http://localhost:3000/x?password/x=ab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['http://localhost:3000/x?password%3F=ab@cd hunter2', 'http://localhost:[Filtered]'],
+  // or in the path
+  ['http://localhost:3000/x/password=ab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['http://localhost:3000/x/password:ab@cd hunter2', 'http://localhost:[Filtered]'],
+  // with its = or : written as in a URL
+  ['http://localhost:3000/x?password%3Dab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['http://localhost:3000/x?password%3Aab@cd hunter2', 'http://localhost:[Filtered]'],
+  // or after a ? or & written so, but for a % in a key's own name
+  ['http://localhost:3000/x?a=1%26password=ab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['http://localhost:3000/x?a%26pw=ab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['http://localhost:3000/x%26pw=ab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['http://localhost:3000/x%3Fpw%3Dab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['http://localhost:3000/x?pass%77ord=ab@cd hunter2', 'http://localhost:[Filtered]'],
   // A user can hold brackets and quotes
   ['http://admin[1]:hunter2@db/x', 'http://admin[1]:[Filtered]/x'],
   ['postgres://"admin":hunter2@db', 'postgres://"admin":[Filtered]'],
@@ -1269,7 +1298,6 @@ for (const [text, expected] of [
   ['http://u:p@password1=hunter2', 'http://u:[Filtered]@password[Filtered]'],
   ['http://u:p@secret_key is hunter2', 'http://u:[Filtered]@secret_key is [Filtered]'],
   ['http://u:p@pin--:1234', 'http://u:[Filtered]@pin--:[Filtered]'],
-  ['GET postgres://u:p4ss@passwordJane Citizen', 'GET postgres://u:[Filtered]@passwordJane [Filtered]'],
   ['http://u:p@api-key abcdef1234', 'http://u:[Filtered]@api-key [Filtered]'],
   ['http://u:p@first-name: Jane Citizen', 'http://u:[Filtered]@first-name: [Filtered]'],
   ['http://u:p@pass-code 482913', 'http://u:[Filtered]@pass-code [Filtered]'],
@@ -1278,6 +1306,21 @@ for (const [text, expected] of [
   ['postgres://u:s3cret@token-service/app', 'postgres://u:[Filtered]/app'],
   ['postgres://u:s3cret@password.example.com/app', 'postgres://u:[Filtered]/app'],
   ['postgres://u:p4ss@passwordZq9valueQ', 'postgres://u:[Filtered]'],
+  // A host that only starts with a key's word has a value glued on to it, which goes: its key's word
+  // is left for the key rules
+  ['GET postgres://u:p4ss@passwordhunter2', 'GET postgres://u:[Filtered]@password[Filtered]'],
+  ['GET postgres://u:p4ss@passwordJane Citizen', 'GET postgres://u:[Filtered]@password[Filtered] [Filtered]'],
+  ['GET postgres://u:p4ss@secret_keyJane Citizen', 'GET postgres://u:[Filtered]@secret[Filtered] [Filtered]'],
+  ['GET postgres://u:p4ss@sessionId abc123def failed', 'GET postgres://u:[Filtered]@session[Filtered] [Filtered]'],
+  // but one whose last word is a key's word whole is a key ("accessToken")
+  ['GET postgres://u:p4ss@accessToken abc123def', 'GET postgres://u:[Filtered]@accessToken [Filtered]'],
+  ['GET postgres://u:p4ss@guestNames Jane Citizen', 'GET postgres://u:[Filtered]@guestNames [Filtered]'],
+  ['GET postgres://u:p4ss@guest_name Jane Citizen', 'GET postgres://u:[Filtered]@guest_name [Filtered]'],
+  // or one that ends with a key's word, with no break before it ("guestsecret")
+  ['GET postgres://u:p4ss@guestsecret Zq9valueQ failed', 'GET postgres://u:[Filtered]@guestsecret [Filtered]'],
+  ['http://u:p@pin_ 1234', 'http://u:[Filtered]@pin_ [Filtered]'],
+  // and one that starts with a key's word but is no key is a host ("passport")
+  ['postgres://u:s3cret@passport/app', 'postgres://u:[Filtered]/app'],
   ['https://u:p@password":"Zq9valueQ', 'https://u:[Filtered]":"[Filtered]'],
   // and before any other quote, its value filtered as a key's
   ['https://u:p@password\\":\\"Zq9valueQ', 'https://u:[Filtered]@password\\":\\"[Filtered]'],

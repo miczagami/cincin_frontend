@@ -251,9 +251,11 @@ const PASSWORD_TO_AN_AT = String.raw`(?:${TOKEN_MARKER}|${PASSWORD_CHARACTER}){0
 const PASSWORD_ACROSS = String.raw`\S{1,${LINK_FALLBACK_REACH}}`;
 const LINK_PASSWORD_FIRST = new RegExp(String.raw`${LINK_USER}(?:(${PASSWORD_TO_AN_AT})@|${PASSWORD_ACROSS}@)`, 'g');
 // The keys of a query or a path in a password read so ("localhost:3000/x?password=ab@",
-// "/x/password:ab@"): after a ?, &, ;, # or /, or a ? or & written as in a URL, and before an = or a :,
-// or either written as in a URL
-const QUERY_KEY = /(?:[?&;#/]|%26|%3[Ff])((?:(?!%26|%3[Ff])[^\s=:?&;#/])+)(?:[=:]|%3[AaDd])/g;
+// "/x/password:ab@"), up to an = or a :, or either written as in a URL: after a ?, &, ; or #, a key
+// that can hold a / or a : ("x:password=", "password/x="), as each word of it is read; and after a /,
+// or a ? or & written as in a URL, a key up to the next of them, so a key after one is read on its own
+// ("a%26pw=")
+const QUERY_KEYS = [/[?&;#]([^\s=?&;#]+)(?:[=:]|%3[AaDd])/g, /(?:\/|%26|%3[Ff])((?:(?!%26|%3[Ff])[^\s=?&;#/])+)(?:[=:]|%3[AaDd])/g];
 /**
  * `text` with each link's password filtered up to its @, which is left for its host to be read after
  * the shapes (LINK_PASSWORD); or, when what was read holds a sensitive key of a query, whose value can
@@ -268,7 +270,7 @@ function scrubLinkPasswords(text) {
   for (let match = LINK_PASSWORD_FIRST.exec(text); match; match = LINK_PASSWORD_FIRST.exec(text)) {
     out += text.slice(copied, match.index) + match[1] + FILTERED;
     if (match[2] === undefined) return out; // one past where its run ends, with the rest of the text
-    const keyInIt = [...match[2].matchAll(QUERY_KEY)].some((key) => classifyKey(key[1]).sensitive);
+    const keyInIt = QUERY_KEYS.some((keys) => [...match[2].matchAll(keys)].some((key) => classifyKey(key[1]).sensitive));
     const end = keyInIt ? lineEnd(text, LINK_PASSWORD_FIRST.lastIndex) : LINK_PASSWORD_FIRST.lastIndex - 1;
     copied = end;
     LINK_PASSWORD_FIRST.lastIndex = Math.max(end, LINK_PASSWORD_FIRST.lastIndex);

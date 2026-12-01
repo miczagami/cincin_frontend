@@ -1211,12 +1211,19 @@ for (const [text, expected] of [
   ['GET http://localhost:3000/x;token=a@b c123def456 failed', 'GET http://localhost:[Filtered]'],
   // a key after a : too
   ['http://localhost:3000/x?a=1&password:ab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['http://localhost:3000/x?x:password=ab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['http://localhost:3000/x?password/x=ab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['http://localhost:3000/x?password%3F=ab@cd hunter2', 'http://localhost:[Filtered]'],
   // or in the path
   ['http://localhost:3000/x/password=ab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['http://localhost:3000/x/password:ab@cd hunter2', 'http://localhost:[Filtered]'],
   // with its = or : written as in a URL
   ['http://localhost:3000/x?password%3Dab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['http://localhost:3000/x?password%3Aab@cd hunter2', 'http://localhost:[Filtered]'],
   // or after a ? or & written so, but for a % in a key's own name
   ['http://localhost:3000/x?a=1%26password=ab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['http://localhost:3000/x?a%26pw=ab@cd hunter2', 'http://localhost:[Filtered]'],
+  ['http://localhost:3000/x%26pw=ab@cd hunter2', 'http://localhost:[Filtered]'],
   ['http://localhost:3000/x%3Fpw%3Dab@cd hunter2', 'http://localhost:[Filtered]'],
   ['http://localhost:3000/x?pass%77ord=ab@cd hunter2', 'http://localhost:[Filtered]'],
   // A user can hold brackets and quotes
@@ -1308,6 +1315,10 @@ for (const [text, expected] of [
   // but one whose last word is a key's word whole is a key ("accessToken")
   ['GET postgres://u:p4ss@accessToken abc123def', 'GET postgres://u:[Filtered]@accessToken [Filtered]'],
   ['GET postgres://u:p4ss@guestNames Jane Citizen', 'GET postgres://u:[Filtered]@guestNames [Filtered]'],
+  ['GET postgres://u:p4ss@guest_name Jane Citizen', 'GET postgres://u:[Filtered]@guest_name [Filtered]'],
+  ['http://u:p@pin_ 1234', 'http://u:[Filtered]@pin_ [Filtered]'],
+  // and one that starts with a key's word but is no key is a host ("passport")
+  ['postgres://u:s3cret@passport/app', 'postgres://u:[Filtered]/app'],
   ['https://u:p@password":"Zq9valueQ', 'https://u:[Filtered]":"[Filtered]'],
   // and before any other quote, its value filtered as a key's
   ['https://u:p@password\\":\\"Zq9valueQ', 'https://u:[Filtered]@password\\":\\"[Filtered]'],

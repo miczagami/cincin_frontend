@@ -284,7 +284,8 @@ const LINK_PASSWORD = new RegExp(String.raw`${LINK_USER}(?:${PASSWORD_TO_AN_AT}(
 // more of it ("auth-db", "token-service"), but for one whose words joined are a key's word whole
 // ("api-key", "first-name", WHOLE_KEY_WORD). Its last word is a key's word whole ("accessToken",
 // "secret_key"): one that only starts with a key's word has a value glued on to it ("passwordhunter2",
-// "nameJane"), which goes, its key's word left for the key rules ("password[Filtered]")
+// "nameJane"), which goes, its key's word left for the key rules ("password[Filtered]"); one that ends
+// with a key's word with no break before it is a key ("guestsecret", ENDING_KEY_WORD)
 const KEY_WORD_HOST = /^([A-Za-z_]+(?:-+[A-Za-z_]+)*\d*-*)(?::\d+)?$/;
 const DASH_BETWEEN = /[A-Za-z_]-+[A-Za-z_]/;
 // A key's words: apart by "_", or a capital after a small letter ("access_token", "accessToken")
@@ -302,7 +303,8 @@ const lastWordOf = (name) => name.match(/^[A-Za-z_]+/)[0].split(KEY_WORD_BREAK).
 function linkFiltered(match, user, at, host, offset, text) {
   const name = host === undefined ? undefined : KEY_WORD_HOST.exec(host)?.[1];
   const dashed = name && DASH_BETWEEN.test(name);
-  const keyWord = name && isWholeKeyWord(normaliseKey(dashed ? name : lastWordOf(name)));
+  const keyWord = name && (dashed ? isWholeKeyWord(normaliseKey(name))
+    : isWholeKeyWord(normaliseKey(lastWordOf(name))) || ENDING_KEY_WORD.test(normaliseKey(name.match(/^[A-Za-z_]+/)[0])));
   const leading = name && !dashed && !keyWord ? LEADING_KEY_WORD.exec(name)?.[0] : undefined;
   if (!(keyWord || leading) || text[offset + match.length] === '"' || !classifyKey(name).sensitive) return `${user}${FILTERED}`;
   return `${user}${FILTERED}${at ?? ''}${leading ? `${leading}${FILTERED}` : host}`;
@@ -662,6 +664,9 @@ const WHOLE_KEY_WORD = new RegExp(`^(?:${[...Object.keys(SENSITIVE_WORDS), ...Ob
 // spelling ("password" of "passwordJane")
 const LEADING_KEY_WORD = new RegExp(`^(?:${[...Object.keys(SENSITIVE_WORDS), ...Object.keys(WHOLE_KEYS), ...LONG_SPELLINGS]
   .sort((a, b) => b.length - a.length).join('|')})`, 'i');
+// A key's word a name ends with, a sensitive word or a long spelling, with no break before it
+// ("guestsecret", "apisession"; one that ends with code or key is a key's word whole)
+const ENDING_KEY_WORD = new RegExp(`(?:${[...Object.keys(SENSITIVE_WORDS), ...LONG_SPELLINGS].join('|')})$`);
 /** Whether a word is a record ID's, no key's: a cuid that holds no long word of a key. */
 const isRecordId = (word) => CUID.test(word) && !LONG_KEY_WORD.test(word);
 // Where a cuid's time ends: its c and 8 characters

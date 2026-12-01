@@ -1316,6 +1316,8 @@ for (const [text, expected] of [
   ['GET postgres://u:p4ss@accessToken abc123def', 'GET postgres://u:[Filtered]@accessToken [Filtered]'],
   ['GET postgres://u:p4ss@guestNames Jane Citizen', 'GET postgres://u:[Filtered]@guestNames [Filtered]'],
   ['GET postgres://u:p4ss@guest_name Jane Citizen', 'GET postgres://u:[Filtered]@guest_name [Filtered]'],
+  // or one that ends with a key's word, with no break before it ("guestsecret")
+  ['GET postgres://u:p4ss@guestsecret Zq9valueQ failed', 'GET postgres://u:[Filtered]@guestsecret [Filtered]'],
   ['http://u:p@pin_ 1234', 'http://u:[Filtered]@pin_ [Filtered]'],
   // and one that starts with a key's word but is no key is a host ("passport")
   ['postgres://u:s3cret@passport/app', 'postgres://u:[Filtered]/app'],

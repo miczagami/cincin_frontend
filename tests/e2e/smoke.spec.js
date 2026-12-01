@@ -5,6 +5,7 @@
  */
 import { test, expect } from '@playwright/test';
 import { signIn, signUp, pickBottle, emailedLink, currentUserId, PASSWORD, api } from './helpers';
+import { ROUND_OPTIONS, GUESS_TIMER_OPTIONS } from '../../src/utils/gameLimits.js';
 
 test('login survives a page reload', async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
@@ -89,12 +90,19 @@ test('pass-the-phone game from scan to results', async ({ browser }) => {
   await pickBottle(page);
   await expect(page.getByText(/Penfolds Bin 389/).first()).toBeVisible();
 
-  await test.step('create with a guest and start', async () => {
+  await test.step('create with a guest, the most rounds and the shortest guess timer, and start', async () => {
+    // #34: every choice offered is one the server accepts, the extremes included
+    const rounds = Math.max(...ROUND_OPTIONS);
+    await page.getByRole('button', { name: `${Math.min(...GUESS_TIMER_OPTIONS)}s`, exact: true }).click();
+    await page.getByRole('button', { name: `${rounds}`, exact: true }).click();
     await page.getByPlaceholder('Add player name').fill('Guesty');
     await page.getByRole('button', { name: 'Add' }).click();
     await page.getByRole('button', { name: /start|create/i }).last().click();
     await expect(page).toHaveURL(/\/game\/lobby\//);
     await expect(page.getByText('Guesty')).toBeVisible();
+    const gameId = page.url().split('/game/lobby/')[1];
+    const { game } = await api(page, 'GET', `/games/${gameId}/state`);
+    expect(game.maxRounds).toBe(rounds);
     await page.getByRole('button', { name: /start game/i }).click();
     await expect(page).toHaveURL(/\/game\/play\//);
   });

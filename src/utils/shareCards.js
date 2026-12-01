@@ -14,6 +14,14 @@ export const CARD_HEIGHT = 1920;
 const SIDE = 140; // the margin rows keep from each edge
 const ROW_HEIGHT = 84;
 
+/**
+ * The footer every share card signs off with (#15, J7 on #44): the link and the responsible-tasting
+ * line, one line, drawn by layoutCard() at the same size and place on every card.
+ */
+export const BRAND_FOOTER = Object.freeze([
+  Object.freeze({ text: 'playcincin.com · Taste responsibly · Sip or spit · 18+', tone: 'muted' }),
+]);
+
 /** The Palate Wrapped card for a month the API sent. */
 export function wrappedCard(wrapped) {
   return {
@@ -21,7 +29,7 @@ export function wrappedCard(wrapped) {
     title: 'Your Palate DNA',
     stats: wrappedSharedStats(wrapped),
     sections: [{ rows: wrappedHighlights(wrapped) }],
-    footer: [{ text: 'playcincin.com', tone: 'muted' }, { text: 'play your palate', tone: 'gold' }],
+    footer: BRAND_FOOTER,
   };
 }
 
@@ -108,8 +116,6 @@ export function seasonTopThree(leaderboard) {
     .slice(0, 3);
 }
 
-export const SEASON_FOOTER = 'playcincin.com · Taste responsibly · Sip or spit · 18+';
-
 /** The awards the season card names (#15), in the order it names them. */
 const CARD_AWARDS = ['Champion', 'Sharpest Palate', 'Steady Palate'];
 
@@ -147,7 +153,7 @@ export function seasonCard({ clubName, season, leaderboard, awards }) {
       rows: CARD_AWARDS.flatMap((label) => awards.filter((a) => a.label === label).slice(0, 1))
         .map((award) => ({ label: award.label, value: award.winnerName, tone: 'cream' })),
     }],
-    footer: [{ text: SEASON_FOOTER, tone: 'muted' }],
+    footer: BRAND_FOOTER,
   };
 }
 

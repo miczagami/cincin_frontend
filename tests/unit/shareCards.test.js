@@ -80,10 +80,7 @@ test('the Wrapped card fits its 1080×1920 canvas, with no line over another and
   assertFits(wrappedCard(OCTOBER));
 });
 
-test('the Wrapped card keeps its footer: the link and the tagline', () => {
-  const texts = textsOn(wrappedCard(OCTOBER));
-  assert.deepEqual(texts.slice(-2), ['playcincin.com', 'play your palate']);
-});
+
 
 test('a Wrapped share says the accuracy, the notes found and the top flavour, never the games (#34, J4)', () => {
   assert.equal(wrappedShareText(OCTOBER),
@@ -169,6 +166,19 @@ test('the season card shows no game counts or point totals, not even the Champio
 
 test('the season card fits its 1080×1920 canvas, with no line over another and its footer clear of its content', () => {
   assertFits(seasonCard(SEASON));
+});
+
+test('the Wrapped card signs off with the responsible-tasting footer (#44, J7)', () => {
+  const texts = textsOn(wrappedCard(OCTOBER));
+  assert.deepEqual(texts.slice(-1), ['playcincin.com · Taste responsibly · Sip or spit · 18+']);
+  assert.ok(!texts.includes('play your palate'), `the old tagline footer is still drawn: ${JSON.stringify(texts)}`);
+});
+
+test('both cards draw the one footer, at the same size and place on the canvas (#44, J7)', () => {
+  const footerOps = (card) => partsOf(card).footer;
+  const wrapped = footerOps(wrappedCard(OCTOBER));
+  assert.ok(wrapped.length > 0, 'the Wrapped card draws no footer');
+  assert.deepEqual(wrapped, footerOps(seasonCard(SEASON)));
 });
 
 test('a season with nobody on 3 games says what ranks a player', () => {

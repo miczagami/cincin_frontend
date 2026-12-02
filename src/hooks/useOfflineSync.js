@@ -16,8 +16,10 @@ import { useEffect, useCallback, useState, useRef } from 'react';
 import {
   getPendingGames,
   markGameSynced,
+  markGameRefused,
   clearSyncedGames,
 } from '../utils/offlineGame';
+import { syncOfflineGames, gamesToSync, syncStatusAfter } from '../utils/offlineSync';
 import { offlineSync } from '../services/api';
 
 export default function useOfflineSync() {
@@ -50,46 +52,27 @@ export default function useOfflineSync() {
 
     if (queued.length === 0) return;
 
+    // ── Idempotency guard ──
+    // Skip games already being synced (multi-tab or rapid trigger), and any already marked synced
+    // (belt + suspenders with getPendingGames filter): nothing to show when that leaves none
+    const toSync = gamesToSync(queued, inFlightRef.current);
+    if (toSync.length === 0) return;
+
     setSyncStatus('syncing');
-    let synced = 0;
-    let errors = 0;
+    toSync.forEach((game) => inFlightRef.current.add(game.localId));
 
-    for (const game of queued) {
-      // ── Idempotency guard ──
-      // Skip if this localId is already being synced (multi-tab or rapid trigger)
-      if (inFlightRef.current.has(game.localId)) {
-        continue;
-      }
-
-      // Skip if already marked synced (belt + suspenders with getPendingGames filter)
-      if (game.synced) {
-        continue;
-      }
-
-      inFlightRef.current.add(game.localId);
-
-      try {
-        await offlineSync.sync({
-          ...game,
-          // Include localId so the backend can deduplicate on its end too
-          localId: game.localId,
-        });
-        await markGameSynced(game.localId);
-        synced++;
-      } catch (err) {
-        // If the server returns 409 (conflict/duplicate), treat as success
-        // — the game was already synced (e.g. from another tab).
-        const status = err?.response?.status || err?.status;
-        if (status === 409) {
-          await markGameSynced(game.localId);
-          synced++;
-        } else {
-          errors++;
-          console.warn('[OfflineSync] Failed to sync game:', game.localId, err.message);
-        }
-      } finally {
-        inFlightRef.current.delete(game.localId);
-      }
+    // A game that failed to sync stays queued and is tried again next time, unless the server
+    // refused it as one it can never take (offlineSync.js)
+    let counts;
+    try {
+      counts = await syncOfflineGames(toSync, {
+        // Include localId so the backend can deduplicate on its end too
+        send: (game) => offlineSync.sync({ ...game, localId: game.localId }),
+        markSynced: markGameSynced,
+        markRefused: markGameRefused,
+      });
+    } finally {
+      toSync.forEach((game) => inFlightRef.current.delete(game.localId));
     }
 
     // Clean up successfully synced entries from IndexedDB
@@ -99,14 +82,10 @@ export default function useOfflineSync() {
       // Non-critical — will be cleaned next cycle
     }
 
-    const result = {
-      synced,
-      errors,
-      total: queued.length,
-    };
+    const result = { ...counts, total: queued.length };
 
     setLastSyncResult(result);
-    setSyncStatus(errors > 0 ? 'error' : 'success');
+    setSyncStatus(syncStatusAfter(counts));
     await checkPending();
 
     // Reset status after a delay

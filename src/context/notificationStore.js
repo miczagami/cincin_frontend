@@ -18,30 +18,29 @@ const useNotificationStore = create((set, get) => ({
   items: [],
   unreadCount: 0,
   hasMore: true,
-  page: 1,
   isLoading: false,
   error: null,
 
   // ─── Actions ───
 
   /**
-   * Fetch notifications (paginated).
-   * @param {boolean} refresh - if true, resets to page 1
+   * Fetch notifications (paginated). The API pages by `offset` (GET /api/notifications): the next
+   * page starts after the notifications the list holds.
+   * @param {boolean} refresh - if true, starts again from the newest
    */
   fetchNotifications: async (refresh = false) => {
-    const page = refresh ? 1 : get().page;
+    const offset = refresh ? 0 : get().items.length;
     set({ isLoading: true, error: null });
     try {
-      const data = await notifications.list({ page, limit: 20 });
+      const data = await notifications.list({ offset, limit: 20 });
       const newItems = refresh
         ? data.notifications
         : [...get().items, ...data.notifications];
       set({
         items: newItems,
         unreadCount:
-          data.unreadCount ?? newItems.filter((n) => !n.readAt).length,
+          data.unreadCount ?? newItems.filter((n) => !n.read).length,
         hasMore: data.notifications.length === 20,
-        page: page + 1,
         isLoading: false,
       });
       return data;
@@ -63,7 +62,7 @@ const useNotificationStore = create((set, get) => ({
       set((state) => ({
         items: state.items.map((n) =>
           n.id === notificationId
-            ? { ...n, readAt: new Date().toISOString() }
+            ? { ...n, read: true }
             : n
         ),
         unreadCount: Math.max(0, state.unreadCount - 1),
@@ -80,10 +79,7 @@ const useNotificationStore = create((set, get) => ({
     try {
       await notifications.markAllRead();
       set((state) => ({
-        items: state.items.map((n) => ({
-          ...n,
-          readAt: n.readAt || new Date().toISOString(),
-        })),
+        items: state.items.map((n) => ({ ...n, read: true })),
         unreadCount: 0,
       }));
     } catch {
@@ -134,7 +130,7 @@ const useNotificationStore = create((set, get) => ({
       body: payload.body,
       data: payload.data || {},
       createdAt: new Date().toISOString(),
-      readAt: null,
+      read: false,
     };
 
     set((state) => ({
@@ -148,7 +144,7 @@ const useNotificationStore = create((set, get) => ({
    */
   refreshUnreadCount: async () => {
     try {
-      const data = await notifications.list({ page: 1, limit: 1 });
+      const data = await notifications.list({ limit: 1 });
       set({ unreadCount: data.unreadCount ?? 0 });
     } catch {
       // Silently fail

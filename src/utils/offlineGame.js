@@ -120,16 +120,24 @@ export async function saveOfflineGame(gameData) {
   return entry.localId;
 }
 
+// A game the server refused (offlineSync.js) is never sent again, but kept on the device: it is the
+// player's game, and the server keeps of it only the payload each sync sends (every sync's, refused
+// or not)
+export function isWaitingToSync(game) {
+  return !game.synced && !game.refused;
+}
+
 export async function getPendingGames() {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const req = db.transaction(PENDING_GAMES_STORE, 'readonly').objectStore(PENDING_GAMES_STORE).getAll();
-    req.onsuccess = () => resolve((req.result || []).filter((g) => !g.synced));
+    req.onsuccess = () => resolve((req.result || []).filter(isWaitingToSync));
     req.onerror = () => reject(req.error);
   });
 }
 
-export async function markGameSynced(localId) {
+// Set `fields` on the game `localId` in the offline queue
+async function updatePendingGame(localId, fields) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(PENDING_GAMES_STORE, 'readwrite');
@@ -137,11 +145,19 @@ export async function markGameSynced(localId) {
     const req = store.get(localId);
     req.onsuccess = () => {
       const game = req.result;
-      if (game) { game.synced = true; game.syncedAt = Date.now(); store.put(game); }
+      if (game) store.put({ ...game, ...fields });
       resolve();
     };
     req.onerror = () => reject(req.error);
   });
+}
+
+export function markGameSynced(localId) {
+  return updatePendingGame(localId, { synced: true, syncedAt: Date.now() });
+}
+
+export function markGameRefused(localId) {
+  return updatePendingGame(localId, { refused: true, refusedAt: Date.now() });
 }
 
 export async function clearSyncedGames() {
@@ -208,10 +224,12 @@ export class OfflineGameEngine {
     return result;
   }
 
+  // The player whose turn it is opts out (locks their score) in place of guessing
   optOut() {
     const player = this.currentPlayer;
     if (!player || player.status !== 'ACTIVE') return false;
     player.status = 'OPTED_OUT';
+    this.history.push({ optOut: true, round: this.round, playerIndex: this.turnIndex });
     return true;
   }
 
@@ -272,7 +290,7 @@ export class OfflineGameEngine {
           : 0,
       })).sort((a, b) => b.score - a.score),
       rounds: this.round,
-      totalGuesses: this.history.length,
+      totalGuesses: this.history.filter((entry) => !entry.optOut).length,
       bottle: this.bottle,
     };
   }
@@ -289,14 +307,19 @@ export class OfflineGameEngine {
     };
   }
 
+  // Each round's turns in the order they were played: a guess, or a player opting out in its place
+  // ({ optOut: true }), which the server replays where it was made. The server makes the guests
+  // only when it syncs, so the app can't know their IDs: a guest's turn names them by their place in
+  // guestPlayerNames (guestIndex), and the host's has none.
   buildRoundsPayload() {
+    const guests = this.players.filter((p) => p.isGuest);
     const rounds = {};
     for (const entry of this.history) {
       if (!rounds[entry.round]) rounds[entry.round] = { guesses: [] };
+      const player = this.players[entry.playerIndex];
       rounds[entry.round].guesses.push({
-        guessText: entry.guessText,
-        isGuest: this.players[entry.playerIndex]?.isGuest || false,
-        guestPlayerId: this.players[entry.playerIndex]?.guestId || null,
+        ...(entry.optOut ? { optOut: true } : { guessText: entry.guessText }),
+        ...(player?.isGuest && { guestIndex: guests.indexOf(player) }),
       });
     }
     return Object.values(rounds);

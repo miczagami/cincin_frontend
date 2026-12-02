@@ -5,7 +5,9 @@
  * it; everyone else waits for them.
  *
  * The server only says so when its own end fails, so these tests pass the event to the page on
- * its socket, as the server would send it, and leave the rest of the socket to the backend.
+ * its socket, as the server would send it, and leave the rest of the socket to the backend. While
+ * the game is in progress the server tells it again to a player who comes back and joins the room
+ * (a reload), so the notice survives one (miczagami/cincin_backend#31).
  */
 import { test, expect } from '@playwright/test';
 import { signIn, api, BOTTLE_ID } from './helpers';
@@ -13,24 +15,39 @@ import { signIn, api, BOTTLE_ID } from './helpers';
 /**
  * Pass the page's game socket through to the backend, and let the test send the page server
  * events of its own. `joined` settles once the page has asked to join the game's room, by when the
- * game screen is listening.
+ * game screen is listening. `tellOnJoin(event, payload)` has every later join, on a page reloaded
+ * too, told that event first, as the server tells a player coming back to a game whose end failed.
+ * `settledAfterJoin()`, called before a reload, settles once the page has loaded the game's state
+ * after the server answered its join: what the page shows then is what it keeps.
  */
 async function socketWithServerEvents(page) {
   let client;
   let markJoined;
+  let toldOnJoin = null;
+  let joinAnswered = false;
   const joined = new Promise((resolve) => { markJoined = resolve; });
+  // A Socket.IO event, framed as Engine.IO message (4) of packet type EVENT (2)
+  const frame = (event, payload) => `42${JSON.stringify([event, payload])}`;
   await page.routeWebSocket(/\/socket\.io\//, (ws) => {
     client = ws;
     const server = ws.connectToServer();
     ws.onMessage((message) => {
+      const join = String(message).includes('"game:join"');
+      if (join) joinAnswered = false;
+      if (join && toldOnJoin) ws.send(toldOnJoin);
       server.send(message);
-      if (String(message).includes('"game:join"')) markJoined();
+      if (join) markJoined();
     });
-    server.onMessage((message) => ws.send(message));
+    server.onMessage((message) => {
+      // An ack (packet type 3): the only one asked for while a page opens is its join's
+      if (String(message).startsWith('43')) joinAnswered = true;
+      ws.send(message);
+    });
   });
-  // A Socket.IO event, framed as Engine.IO message (4) of packet type EVENT (2)
-  const emit = (event, payload) => client.send(`42${JSON.stringify([event, payload])}`);
-  return { joined, emit };
+  const emit = (event, payload) => client.send(frame(event, payload));
+  const tellOnJoin = (event, payload) => { toldOnJoin = frame(event, payload); };
+  const settledAfterJoin = () => page.waitForResponse((res) => joinAnswered && /\/api\/games\/[^/]+\/state$/.test(res.url()));
+  return { joined, emit, tellOnJoin, settledAfterJoin };
 }
 
 /** A multi-device game the host and player 2 are both playing, each on its game screen. */
@@ -112,4 +129,45 @@ test("a game the server couldn't end leaves no notice on the host's next game", 
   // The next game, a pass-the-phone one, names whose turn it is
   await expect(host.getByText(/'s turn$/)).toBeVisible();
   await expect(host.getByText(HOST_NOTICE)).toHaveCount(0);
+});
+
+test("a host who reloads a game the server couldn't end, after their own End failed too, is asked again to end it", async ({ browser }) => {
+  const { game, host, sockets } = await multiDeviceGame(browser);
+  let ends = 0;
+  await host.route('**/api/games/*/end', (route) => {
+    ends += 1;
+    return ends === 1 ? route.fulfill({ status: 500, json: { error: 'Internal server error' } }) : route.continue();
+  });
+  const endFailed = { gameId: game.id, error: 'The game could not be ended. Please try again.' };
+  sockets.host.emit('game:end-failed', endFailed);
+  await host.getByRole('button', { name: /^end game$/i }).click();
+  const dialog = host.getByRole('dialog', { name: 'End Game?' });
+  await dialog.getByRole('button', { name: /^end game$/i }).click();
+  await expect(dialog.getByText("The game couldn't be ended. Please try again.")).toBeVisible();
+
+  // The game is still in progress, so the server tells the host again as they come back
+  sockets.host.tellOnJoin('game:end-failed', endFailed);
+  const settled = sockets.host.settledAfterJoin();
+  await host.reload();
+  await settled;
+
+  await expect(host.getByText(HOST_NOTICE)).toBeVisible();
+  await host.getByRole('button', { name: /^end game$/i }).click();
+  await dialog.getByRole('button', { name: /^end game$/i }).click();
+  await expect(host).toHaveURL(new RegExp(`/game/results/${game.id}`));
+});
+
+test("a player who reloads a game the server couldn't end still waits for the host, with nothing to end", async ({ browser }) => {
+  const { game, player, sockets } = await multiDeviceGame(browser);
+  const endFailed = { gameId: game.id, error: 'The game could not be ended. Please try again.' };
+  sockets.player.emit('game:end-failed', endFailed);
+  await expect(player.getByText('Waiting for the host to finish the game')).toBeVisible();
+
+  sockets.player.tellOnJoin('game:end-failed', endFailed);
+  const settled = sockets.player.settledAfterJoin();
+  await player.reload();
+  await settled;
+
+  await expect(player.getByText('Waiting for the host to finish the game')).toBeVisible();
+  await expect(player.getByRole('button', { name: /^end game$/i })).toHaveCount(0);
 });

@@ -13,6 +13,7 @@ import { useNavigate } from 'react-router-dom';
 import useNotificationStore from '../../context/notificationStore';
 import useToast from '../../hooks/useToast';
 import { ScreenHeader, Button, Spinner } from '../../components/ui';
+import { notificationAppPath } from '../../utils/notificationLinks';
 
 const NOTIF_ICONS = {
   game_invite: '🎮',
@@ -76,27 +77,9 @@ export default function NotificationsPage() {
   const handleNotificationTap = (notif) => {
     if (!notif.readAt) markRead(notif.id);
 
-    const data = notif.data || {};
-    switch (notif.type) {
-      case 'game_invite':
-        if (data.gameCode) navigate(`/game/join?code=${data.gameCode}`);
-        break;
-      case 'club_game_approved':
-      case 'club_game_rejected':
-      case 'season_ending':
-      case 'season_ended':
-        if (data.clubId) navigate(`/clubs/${data.clubId}`);
-        break;
-      case 'palate_updated':
-      case 'palate_wrapped':
-        navigate('/palate/profile');
-        break;
-      case 'payment_failed':
-        navigate('/subscription');
-        break;
-      default:
-        break;
-    }
+    // The screen its push opens; tapping one whose screen is this list leaves the player here
+    const path = notificationAppPath(notif.type, notif.data);
+    if (path !== '/notifications') navigate(path);
   };
 
   return (

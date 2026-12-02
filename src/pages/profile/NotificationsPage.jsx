@@ -22,7 +22,7 @@ const NOTIF_ICONS = {
   season_ending: '⏰',
   season_ended: '🏆',
   palate_updated: '📊',
-  palate_wrapped: '🎨',
+  monthly_palate_wrapped: '🎨',
   payment_failed: '💳',
   club_membership_reduced: '👥',
   weekly_digest: '📬',

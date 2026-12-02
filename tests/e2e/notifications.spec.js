@@ -83,3 +83,20 @@ test('tapping a notification whose screen is the list marks it read and keeps th
   await member.goBack();
   await expect(member).not.toHaveURL(/\/notifications$/);
 });
+
+test('a monthly Palate Wrapped notification shows its own icon', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  // Sent by a monthly job the test can't run, so the list is answered as the API would answer it
+  await page.route('**/api/notifications?*', (route) => route.fulfill({ json: {
+    notifications: [{
+      id: 'n-wrapped', type: 'monthly_palate_wrapped', title: 'Your Monthly Palate Wrapped is ready!',
+      body: 'See how your palate performed in October.', data: { month: 9, year: 2026, appPath: '/palate/wrapped' },
+      read: false, createdAt: new Date().toISOString(),
+    }],
+    total: 1, unreadCount: 1, limit: 20, offset: 0,
+  } }));
+
+  await page.goto('/notifications');
+
+  await expect(notification(page, 'Monthly Palate Wrapped')).toContainText('🎨');
+});

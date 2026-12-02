@@ -39,7 +39,7 @@ const useNotificationStore = create((set, get) => ({
       set({
         items: newItems,
         unreadCount:
-          data.unreadCount ?? newItems.filter((n) => !n.readAt).length,
+          data.unreadCount ?? newItems.filter((n) => !n.read).length,
         hasMore: data.notifications.length === 20,
         page: page + 1,
         isLoading: false,
@@ -63,7 +63,7 @@ const useNotificationStore = create((set, get) => ({
       set((state) => ({
         items: state.items.map((n) =>
           n.id === notificationId
-            ? { ...n, readAt: new Date().toISOString() }
+            ? { ...n, read: true }
             : n
         ),
         unreadCount: Math.max(0, state.unreadCount - 1),
@@ -80,10 +80,7 @@ const useNotificationStore = create((set, get) => ({
     try {
       await notifications.markAllRead();
       set((state) => ({
-        items: state.items.map((n) => ({
-          ...n,
-          readAt: n.readAt || new Date().toISOString(),
-        })),
+        items: state.items.map((n) => ({ ...n, read: true })),
         unreadCount: 0,
       }));
     } catch {
@@ -134,7 +131,7 @@ const useNotificationStore = create((set, get) => ({
       body: payload.body,
       data: payload.data || {},
       createdAt: new Date().toISOString(),
-      readAt: null,
+      read: false,
     };
 
     set((state) => ({

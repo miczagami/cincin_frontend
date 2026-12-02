@@ -2,7 +2,7 @@
  * Tapping a notification in the app's list opens the screen its push opens (#49).
  */
 import { test, expect } from '@playwright/test';
-import { signIn, api } from './helpers';
+import { signIn, api, currentUserId } from './helpers';
 
 const heading = (page, name) => page.getByRole('heading', { name });
 
@@ -52,4 +52,34 @@ test('a notification can be opened from the keyboard: Enter on it opens its scre
   await host.keyboard.press('Enter');
 
   await expect(host).toHaveURL((url) => url.pathname === `/clubs/${club.id}`);
+});
+
+test('the list shows which notifications are unread, as the API reports them', async ({ browser }) => {
+  const host = await signIn(browser, 'host@test.com');
+  const { club: readClub } = await clubJoinedByPlayer3(browser, host, 'Read Club');
+  const { notifications } = await api(host, 'GET', '/notifications');
+  const seen = notifications.find((n) => n.body.endsWith(readClub.name));
+  await api(host, 'PATCH', `/notifications/${seen.id}/read`);
+  const { club: unreadClub } = await clubJoinedByPlayer3(browser, host, 'Unread Club');
+
+  await host.goto('/notifications');
+
+  await expect(notification(host, `joined ${unreadClub.name}`)).toHaveAccessibleName(/^Unread/);
+  await expect(notification(host, `joined ${readClub.name}`)).not.toHaveAccessibleName(/Unread/);
+});
+
+test('tapping a notification whose screen is the list marks it read and keeps the player on the list', async ({ browser }) => {
+  const host = await signIn(browser, 'host@test.com');
+  const { club, member } = await clubJoinedByPlayer3(browser, host, 'Leaving Club');
+  await api(host, 'DELETE', `/clubs/${club.id}/members/${await currentUserId(member)}`);
+  await member.goto('/notifications');
+  const removed = notification(member, 'You have been removed from the club.').first();
+  await expect(removed).toHaveAccessibleName(/^Unread/);
+
+  await removed.click();
+
+  await expect(removed).not.toHaveAccessibleName(/Unread/);
+  // Still on the list, with no second copy of it in the history: Back leaves the list
+  await member.goBack();
+  await expect(member).not.toHaveURL(/\/notifications$/);
 });

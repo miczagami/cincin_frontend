@@ -75,7 +75,7 @@ export default function NotificationsPage() {
   }, [isLoading, hasMore, fetchNotifications]);
 
   const handleNotificationTap = (notif) => {
-    if (!notif.readAt) markRead(notif.id);
+    if (!notif.read) markRead(notif.id);
 
     // The screen its push opens; tapping one whose screen is this list leaves the player here
     const path = notificationAppPath(notif.type, notif.data);
@@ -107,7 +107,8 @@ export default function NotificationsPage() {
       {/* Notification list */}
       <div className="mt-4">
         {items.map((notif) => {
-          const isUnread = !notif.readAt;
+          // The API marks each one `read` (GET /api/notifications)
+          const isUnread = !notif.read;
           return (
             // A button, so keyboard and screen-reader users can open it too
             <button
@@ -124,6 +125,7 @@ export default function NotificationsPage() {
               ) : (
                 <span className="block w-2 flex-shrink-0" />
               )}
+              {isUnread && <span className="sr-only">Unread: </span>}
               <span className="text-lg flex-shrink-0 mt-0.5">{getIcon(notif.type)}</span>
               <span className="block flex-1 min-w-0">
                 <span className="block text-sm font-semibold text-cin-cream">{notif.title}</span>

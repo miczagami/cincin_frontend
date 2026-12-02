@@ -98,3 +98,25 @@ test('a monthly Palate Wrapped notification shows its own icon', async ({ browse
 
   await expect(notification(page, 'Monthly Palate Wrapped')).toContainText('🎨');
 });
+
+test('Load More shows the notifications after those the list shows', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  // 25 notifications, answered as the API answers a page of them: from `offset`, at most `limit`
+  const all = Array.from({ length: 25 }, (_, i) => ({
+    id: `n-${i + 1}`, type: 'club_removed', title: `Notice number ${i + 1}.`, body: 'Club news', data: {},
+    read: true, createdAt: new Date(Date.now() - i * 60_000).toISOString(),
+  }));
+  await page.route('**/api/notifications?*', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const offset = Number(params.get('offset')) || 0;
+    const limit = Number(params.get('limit')) || 30;
+    route.fulfill({ json: { notifications: all.slice(offset, offset + limit), total: all.length, unreadCount: 0, limit, offset } });
+  });
+  await page.goto('/notifications');
+  await expect(notification(page, 'Notice number 20\\.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Load More' }).click();
+
+  await expect(notification(page, 'Notice number 25\\.')).toBeVisible();
+  await expect(notification(page, 'Notice number 1\\.')).toHaveCount(1);
+});

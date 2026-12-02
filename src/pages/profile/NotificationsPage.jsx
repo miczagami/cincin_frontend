@@ -13,7 +13,7 @@ import { useNavigate } from 'react-router-dom';
 import useNotificationStore from '../../context/notificationStore';
 import useToast from '../../hooks/useToast';
 import { ScreenHeader, Button, Spinner } from '../../components/ui';
-import { notificationAppPath } from '../../utils/notificationLinks';
+import { notificationAppPath, NOTIFICATIONS_PATH } from '../../utils/notificationLinks';
 
 const NOTIF_ICONS = {
   game_invite: '🎮',
@@ -79,7 +79,7 @@ export default function NotificationsPage() {
 
     // The screen its push opens; tapping one whose screen is this list leaves the player here
     const path = notificationAppPath(notif.type, notif.data);
-    if (path !== '/notifications') navigate(path);
+    if (path !== NOTIFICATIONS_PATH) navigate(path);
   };
 
   return (

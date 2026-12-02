@@ -19,7 +19,7 @@ import {
   markGameRefused,
   clearSyncedGames,
 } from '../utils/offlineGame';
-import { syncOfflineGames } from '../utils/offlineSync';
+import { syncOfflineGames, gamesToSync, syncStatusAfter } from '../utils/offlineSync';
 import { offlineSync } from '../services/api';
 
 export default function useOfflineSync() {
@@ -54,8 +54,8 @@ export default function useOfflineSync() {
 
     // ── Idempotency guard ──
     // Skip games already being synced (multi-tab or rapid trigger), and any already marked synced
-    // (belt + suspenders with getPendingGames filter)
-    const toSync = queued.filter((game) => !inFlightRef.current.has(game.localId) && !game.synced);
+    // (belt + suspenders with getPendingGames filter): nothing to show when that leaves none
+    const toSync = gamesToSync(queued, inFlightRef.current);
     if (toSync.length === 0) return;
 
     setSyncStatus('syncing');
@@ -85,7 +85,7 @@ export default function useOfflineSync() {
     const result = { ...counts, total: queued.length };
 
     setLastSyncResult(result);
-    setSyncStatus(counts.errors > 0 || counts.refused > 0 ? 'error' : 'success');
+    setSyncStatus(syncStatusAfter(counts));
     await checkPending();
 
     // Reset status after a delay

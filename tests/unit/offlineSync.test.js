@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OfflineGameEngine, isWaitingToSync } from '../../src/utils/offlineGame.js';
-import { syncOfflineGames } from '../../src/utils/offlineSync.js';
+import { syncOfflineGames, gamesToSync, syncStatusAfter } from '../../src/utils/offlineSync.js';
 
 const BOTTLE = {
   id: 'b-1',
@@ -32,6 +32,45 @@ test("an offline game sends each guest's guess with their place among the guests
     { guesses: [{ guessText: 'blackberry' }, { guessText: 'cedar', guestIndex: 0 }, { guessText: 'plum', guestIndex: 1 }] },
     { guesses: [{ guessText: 'oak' }] },
   ]);
+});
+
+// A player opts out (locks their score) on their turn, so the server replays the turns after it
+// as they were played: the game sends each opt-out where it was made, among the round's guesses
+test("an offline game sends the host's opt-out in its place among the round's turns", () => {
+  const engine = new OfflineGameEngine({
+    bottle: BOTTLE,
+    players: [{ name: 'Host' }, { name: 'Sam', isGuest: true }],
+  });
+  engine.submitGuess('blackberry');
+  engine.advanceTurn();
+  engine.submitGuess('cedar');
+  engine.advanceTurn();
+  engine.optOut();
+  engine.advanceTurn();
+  engine.submitGuess('plum');
+  engine.advanceTurn();
+
+  assert.deepEqual(engine.toSyncPayload().rounds, [
+    { guesses: [{ guessText: 'blackberry' }, { guessText: 'cedar', guestIndex: 0 }] },
+    { guesses: [{ optOut: true }, { guessText: 'plum', guestIndex: 0 }] },
+  ]);
+});
+
+test("a guest's opt-out is sent with their place among the guests, and isn't counted a guess", () => {
+  const engine = new OfflineGameEngine({
+    bottle: BOTTLE,
+    players: [{ name: 'Host' }, { name: 'Sam', isGuest: true }, { name: 'Alex', isGuest: true }],
+  });
+  engine.submitGuess('blackberry');
+  engine.advanceTurn();
+  engine.optOut();
+  engine.advanceTurn();
+  engine.submitGuess('cedar');
+
+  assert.deepEqual(engine.toSyncPayload().rounds, [
+    { guesses: [{ guessText: 'blackberry' }, { optOut: true, guestIndex: 0 }, { guessText: 'cedar', guestIndex: 1 }] },
+  ]);
+  assert.equal(engine.getResults().totalGuesses, 2);
 });
 
 // What becomes of each waiting game, by how the server answered its sync
@@ -88,4 +127,30 @@ test('a game the server synced or refused no longer waits to sync', () => {
   assert.equal(isWaitingToSync({ localId: 'offline-1', synced: false }), true);
   assert.equal(isWaitingToSync({ localId: 'offline-1', synced: true }), false);
   assert.equal(isWaitingToSync({ localId: 'offline-1', synced: false, refused: true }), false);
+});
+
+// Which waiting games a sync sends: not one a sync already under way is sending (another tab, or a
+// reconnect while one runs), nor one marked synced
+test('a sync sends the waiting games no sync is sending already', () => {
+  const waiting = [{ localId: 'offline-1' }, { localId: 'offline-2' }, { localId: 'offline-3', synced: true }];
+
+  assert.deepEqual(gamesToSync(waiting, new Set(['offline-1'])), [{ localId: 'offline-2' }]);
+});
+
+test('while every waiting game is being sent already, a sync sends none', () => {
+  assert.deepEqual(gamesToSync([{ localId: 'offline-1' }], new Set(['offline-1'])), []);
+});
+
+// What the player is shown when a sync ends
+test('a sync whose every game synced ends in success', () => {
+  assert.equal(syncStatusAfter({ synced: 2, refused: 0, errors: 0 }), 'success');
+});
+
+test('a sync where a game failed, to be tried again, ends in error', () => {
+  assert.equal(syncStatusAfter({ synced: 1, refused: 0, errors: 1 }), 'error');
+});
+
+// A refused game never syncs, though it stays on the device: the player is told
+test('a sync where the server refused a game ends in error, though every other synced', () => {
+  assert.equal(syncStatusAfter({ synced: 1, refused: 1, errors: 0 }), 'error');
 });

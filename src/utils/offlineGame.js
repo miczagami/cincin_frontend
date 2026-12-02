@@ -121,7 +121,8 @@ export async function saveOfflineGame(gameData) {
 }
 
 // A game the server refused (offlineSync.js) is never sent again, but kept on the device: it is the
-// player's game, and the server keeps a copy only of one it refused to replay
+// player's game, and the server keeps of it only the payload each sync sends (every sync's, refused
+// or not)
 export function isWaitingToSync(game) {
   return !game.synced && !game.refused;
 }
@@ -223,10 +224,12 @@ export class OfflineGameEngine {
     return result;
   }
 
+  // The player whose turn it is opts out (locks their score) in place of guessing
   optOut() {
     const player = this.currentPlayer;
     if (!player || player.status !== 'ACTIVE') return false;
     player.status = 'OPTED_OUT';
+    this.history.push({ optOut: true, round: this.round, playerIndex: this.turnIndex });
     return true;
   }
 
@@ -287,7 +290,7 @@ export class OfflineGameEngine {
           : 0,
       })).sort((a, b) => b.score - a.score),
       rounds: this.round,
-      totalGuesses: this.history.length,
+      totalGuesses: this.history.filter((entry) => !entry.optOut).length,
       bottle: this.bottle,
     };
   }
@@ -304,8 +307,10 @@ export class OfflineGameEngine {
     };
   }
 
-  // The server makes the guests only when it syncs, so the app can't know their IDs: a guest's
-  // guess names them by their place in guestPlayerNames (guestIndex), and the host's has none
+  // Each round's turns in the order they were played: a guess, or a player opting out in its place
+  // ({ optOut: true }), which the server replays where it was made. The server makes the guests
+  // only when it syncs, so the app can't know their IDs: a guest's turn names them by their place in
+  // guestPlayerNames (guestIndex), and the host's has none.
   buildRoundsPayload() {
     const guests = this.players.filter((p) => p.isGuest);
     const rounds = {};
@@ -313,7 +318,7 @@ export class OfflineGameEngine {
       if (!rounds[entry.round]) rounds[entry.round] = { guesses: [] };
       const player = this.players[entry.playerIndex];
       rounds[entry.round].guesses.push({
-        guessText: entry.guessText,
+        ...(entry.optOut ? { optOut: true } : { guessText: entry.guessText }),
         ...(player?.isGuest && { guestIndex: guests.indexOf(player) }),
       });
     }

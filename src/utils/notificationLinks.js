@@ -8,6 +8,9 @@
  * without it, open their type's screen as the backend's buildDeepLink picks it.
  */
 
+/** The app's notification list, which a notification with no screen of its own opens. */
+export const NOTIFICATIONS_PATH = '/notifications';
+
 /** The app path a notification of `type`, carrying `data`, opens. */
 export function notificationAppPath(type, data) {
   const { appPath } = data || {};
@@ -45,6 +48,6 @@ function pathForType(type, data) {
     case 'payment_failed':
       return '/subscription';
     default:
-      return '/notifications';
+      return NOTIFICATIONS_PATH;
   }
 }

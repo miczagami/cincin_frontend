@@ -40,3 +40,19 @@ export async function syncOfflineGames(games, { send, markSynced, markRefused })
   }
   return counts;
 }
+
+/**
+ * The waiting games a sync sends: each one no sync under way is sending (its localId in `inFlight`:
+ * from another tab, or a reconnect while a sync runs) and not marked synced. None while every
+ * waiting game is being sent already.
+ */
+export function gamesToSync(waiting, inFlight) {
+  return waiting.filter((game) => !inFlight.has(game.localId) && !game.synced);
+}
+/**
+ * What the player is shown when a sync that came to `counts` (syncOfflineGames's) ends: an error
+ * when a game failed, or was refused (it never syncs, though it stays on the device), else success.
+ */
+export function syncStatusAfter(counts) {
+  return counts.errors > 0 || counts.refused > 0 ? 'error' : 'success';
+}

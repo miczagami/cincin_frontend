@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ROUND_OPTIONS, GUESS_TIMER_OPTIONS, DEFAULT_ROUNDS, DEFAULT_GUESS_TIMER,
+  FREE_GUESS_TIMER, guessTimerChoices,
 } from '../../src/utils/gameLimits.js';
 import { OfflineGameEngine } from '../../src/utils/offlineGame.js';
 
@@ -57,4 +58,12 @@ test('an offline game stops after its bounded number of rounds', () => {
   });
   for (let round = 1; round <= 20; round++) assert.equal(engine.advanceTurn(), round < 20);
   assert.equal(engine.status, 'ENDED');
+});
+
+test('a free player\'s guess timer is fixed at 60 s; a Pro player picks any offered timer', () => {
+  assert.equal(FREE_GUESS_TIMER, 60);
+  assert.deepEqual(guessTimerChoices(false), [{ value: 45, locked: true }, { value: 60, locked: false },
+    { value: 90, locked: true }, { value: 120, locked: true }]);
+  assert.deepEqual(guessTimerChoices(true).map((c) => c.locked), [false, false, false, false]);
+  assert.deepEqual(guessTimerChoices(true).map((c) => c.value), GUESS_TIMER_OPTIONS);
 });

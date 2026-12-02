@@ -13,7 +13,7 @@ import useGameStore from '../../context/gameStore';
 import useAuthStore from '../../context/authStore';
 import useClubStore from '../../context/clubStore';
 import useToast from '../../hooks/useToast';
-import { GUESS_TIMER_OPTIONS, ROUND_OPTIONS } from '../../utils/gameLimits';
+import { FREE_GUESS_TIMER, ROUND_OPTIONS, guessTimerChoices } from '../../utils/gameLimits';
 import {
   ScreenHeader, Button, Card, Input, Toggle, Pill,
 } from '../../components/ui';
@@ -133,14 +133,16 @@ export default function GameSetupPage() {
       <section className="mb-5">
         <label className="text-xs text-cin-muted mb-2 block">Round Timer</label>
         <div className="flex gap-2 flex-wrap">
-          {GUESS_TIMER_OPTIONS.map((t) => (
+          {guessTimerChoices(isPro).map(({ value: t, locked }) => (
             <button
               key={t}
-              onClick={() => updateConfig({ roundTimer: t })}
+              onClick={() => !locked && updateConfig({ roundTimer: t })}
+              aria-disabled={locked}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all
-                ${config.roundTimer === t
+                ${(isPro ? config.roundTimer : FREE_GUESS_TIMER) === t
                   ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
-                  : 'bg-cin-surface border border-cin-border text-cin-muted'}`}
+                  : 'bg-cin-surface border border-cin-border text-cin-muted'}
+                ${locked ? 'opacity-40 cursor-not-allowed' : ''}`}
             >
               {t}s
             </button>

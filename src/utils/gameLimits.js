@@ -11,7 +11,14 @@ export const MAX_GUESS_TIMER = 300;
 export const ROUND_OPTIONS = [5, 10, 15, 20];
 export const GUESS_TIMER_OPTIONS = [45, 60, 90, 120];
 export const DEFAULT_ROUNDS = 20;
-export const DEFAULT_GUESS_TIMER = 60; // free players get this timer whatever they pick
+export const DEFAULT_GUESS_TIMER = 60;
+/** A free player's guess timer is fixed (the server sets it too); Pro players pick their own. */
+export const FREE_GUESS_TIMER = 60;
+
+/** The guess timers game setup shows, each locked or not for this player. */
+export function guessTimerChoices(isPro) {
+  return GUESS_TIMER_OPTIONS.map((value) => ({ value, locked: !isPro && value !== FREE_GUESS_TIMER }));
+}
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 

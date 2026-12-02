@@ -1,0 +1,91 @@
+// Unit tests: npm run test:unit
+// Syncing a pass-the-phone game played offline (miczagami/cincin_backend#32): the server makes the
+// game's guests only when it syncs, so the app names a guest by their place among the guests; and a
+// game that failed to sync waits to be tried again, unless the server refused it as one it never takes.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { OfflineGameEngine, isWaitingToSync } from '../../src/utils/offlineGame.js';
+import { syncOfflineGames } from '../../src/utils/offlineSync.js';
+
+const BOTTLE = {
+  id: 'b-1',
+  tastingNotes: [
+    { id: 'n-1', note: 'Blackberry', sourceTier: 'CRITIC' },
+    { id: 'n-2', note: 'Cedar', sourceTier: 'CRITIC' },
+  ],
+};
+
+test("an offline game sends each guest's guess with their place among the guests, and the host's with none", () => {
+  const engine = new OfflineGameEngine({
+    bottle: BOTTLE,
+    players: [{ name: 'Host' }, { name: 'Sam', isGuest: true }, { name: 'Alex', isGuest: true }],
+  });
+  for (const guess of ['blackberry', 'cedar', 'plum', 'oak']) {
+    engine.submitGuess(guess);
+    engine.advanceTurn();
+  }
+
+  const payload = engine.toSyncPayload();
+
+  assert.deepEqual(payload.guestPlayerNames, ['Sam', 'Alex']);
+  assert.deepEqual(payload.rounds, [
+    { guesses: [{ guessText: 'blackberry' }, { guessText: 'cedar', guestIndex: 0 }, { guessText: 'plum', guestIndex: 1 }] },
+    { guesses: [{ guessText: 'oak' }] },
+  ]);
+});
+
+// What becomes of each waiting game, by how the server answered its sync
+function syncedWith(answer) {
+  const marked = [];
+  const send = async (game) => {
+    if (answer.status >= 200 && answer.status < 300) return answer.body;
+    throw Object.assign(new Error('Request failed'), answer.status ? { response: answer } : {});
+  };
+  return syncOfflineGames([{ localId: 'offline-1' }], {
+    send,
+    markSynced: async (localId) => marked.push(['synced', localId]),
+    markRefused: async (localId) => marked.push(['refused', localId]),
+  }).then((counts) => ({ counts, marked }));
+}
+
+test('a game the server synced is marked synced', async () => {
+  const { counts, marked } = await syncedWith({ status: 202, body: { status: 'SYNCED', gameId: 'g-1' } });
+  assert.deepEqual(marked, [['synced', 'offline-1']]);
+  assert.deepEqual(counts, { synced: 1, refused: 0, errors: 0 });
+});
+
+test('a game whose sync failed on the server is left waiting, to be tried again', async () => {
+  const { counts, marked } = await syncedWith({ status: 500, data: { status: 'FAILED' } });
+  assert.deepEqual(marked, []);
+  assert.deepEqual(counts, { synced: 0, refused: 0, errors: 1 });
+});
+
+test('a game the server refused to replay is marked refused, not to be tried again', async () => {
+  const { counts, marked } = await syncedWith({ status: 422, data: { status: 'FAILED', error: 'Guest player not found' } });
+  assert.deepEqual(marked, [['refused', 'offline-1']]);
+  assert.deepEqual(counts, { synced: 0, refused: 1, errors: 0 });
+});
+
+test("a game that isn't valid to sync is marked refused, not to be tried again", async () => {
+  const { counts, marked } = await syncedWith({ status: 400, data: { error: 'Validation failed' } });
+  assert.deepEqual(marked, [['refused', 'offline-1']]);
+  assert.deepEqual(counts, { synced: 0, refused: 1, errors: 0 });
+});
+
+test('a game the server already has (409) is marked synced', async () => {
+  const { counts, marked } = await syncedWith({ status: 409, data: { error: 'Duplicate entry' } });
+  assert.deepEqual(marked, [['synced', 'offline-1']]);
+  assert.deepEqual(counts, { synced: 1, refused: 0, errors: 0 });
+});
+
+test("a game that couldn't reach the server is left waiting, to be tried again", async () => {
+  const { counts, marked } = await syncedWith({});
+  assert.deepEqual(marked, []);
+  assert.deepEqual(counts, { synced: 0, refused: 0, errors: 1 });
+});
+
+test('a game the server synced or refused no longer waits to sync', () => {
+  assert.equal(isWaitingToSync({ localId: 'offline-1', synced: false }), true);
+  assert.equal(isWaitingToSync({ localId: 'offline-1', synced: true }), false);
+  assert.equal(isWaitingToSync({ localId: 'offline-1', synced: false, refused: true }), false);
+});

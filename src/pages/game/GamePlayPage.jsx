@@ -48,7 +48,10 @@ export default function GamePlayPage() {
   const [guessText, setGuessText] = useState('');
   const [confirmOptOut, setConfirmOptOut] = useState(false);
   const [confirmEndGame, setConfirmEndGame] = useState(false);
-  // Set when the host's end failed: the API leaves the game running, so they can try again
+  // Set when the host's end failed: the API leaves the game running, so they can try again. It
+  // answers that End only, so a reload drops it: the game goes on with End Game on screen. A game
+  // the server itself couldn't end is told again on the reload (game:end-failed), as it is left
+  // for the host to end.
   const [endGameFailed, setEndGameFailed] = useState(false);
   // While the host's end is in flight: End Game waits, so a second tap sends no second end
   const [endingGame, setEndingGame] = useState(false);

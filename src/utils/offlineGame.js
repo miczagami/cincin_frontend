@@ -289,14 +289,17 @@ export class OfflineGameEngine {
     };
   }
 
+  // The server makes the guests only when it syncs, so the app can't know their IDs: a guest's
+  // guess names them by their place in guestPlayerNames (guestIndex), and the host's has none
   buildRoundsPayload() {
+    const guests = this.players.filter((p) => p.isGuest);
     const rounds = {};
     for (const entry of this.history) {
       if (!rounds[entry.round]) rounds[entry.round] = { guesses: [] };
+      const player = this.players[entry.playerIndex];
       rounds[entry.round].guesses.push({
         guessText: entry.guessText,
-        isGuest: this.players[entry.playerIndex]?.isGuest || false,
-        guestPlayerId: this.players[entry.playerIndex]?.guestId || null,
+        ...(player?.isGuest && { guestIndex: guests.indexOf(player) }),
       });
     }
     return Object.values(rounds);

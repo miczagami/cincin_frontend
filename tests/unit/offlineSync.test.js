@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OfflineGameEngine, isWaitingToSync } from '../../src/utils/offlineGame.js';
-import { syncOfflineGames } from '../../src/utils/offlineSync.js';
+import { syncOfflineGames, gamesToSync, syncStatusAfter } from '../../src/utils/offlineSync.js';
 
 const BOTTLE = {
   id: 'b-1',
@@ -88,4 +88,30 @@ test('a game the server synced or refused no longer waits to sync', () => {
   assert.equal(isWaitingToSync({ localId: 'offline-1', synced: false }), true);
   assert.equal(isWaitingToSync({ localId: 'offline-1', synced: true }), false);
   assert.equal(isWaitingToSync({ localId: 'offline-1', synced: false, refused: true }), false);
+});
+
+// Which waiting games a sync sends: not one a sync already under way is sending (another tab, or a
+// reconnect while one runs), nor one marked synced
+test('a sync sends the waiting games no sync is sending already', () => {
+  const waiting = [{ localId: 'offline-1' }, { localId: 'offline-2' }, { localId: 'offline-3', synced: true }];
+
+  assert.deepEqual(gamesToSync(waiting, new Set(['offline-1'])), [{ localId: 'offline-2' }]);
+});
+
+test('while every waiting game is being sent already, a sync sends none', () => {
+  assert.deepEqual(gamesToSync([{ localId: 'offline-1' }], new Set(['offline-1'])), []);
+});
+
+// What the player is shown when a sync ends
+test('a sync whose every game synced ends in success', () => {
+  assert.equal(syncStatusAfter({ synced: 2, refused: 0, errors: 0 }), 'success');
+});
+
+test('a sync where a game failed, to be tried again, ends in error', () => {
+  assert.equal(syncStatusAfter({ synced: 1, refused: 0, errors: 1 }), 'error');
+});
+
+// A refused game never syncs, though it stays on the device: the player is told
+test('a sync where the server refused a game ends in error, though every other synced', () => {
+  assert.equal(syncStatusAfter({ synced: 1, refused: 1, errors: 0 }), 'error');
 });

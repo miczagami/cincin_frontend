@@ -89,6 +89,37 @@ test('Tab keeps focus inside the end-game dialog', async ({ browser }) => {
   }
 });
 
+/**
+ * Hold the page's animation frames from `hold()` until `release()` runs them, so a test can act
+ * before a frame the app asked for, as on a slow device.
+ */
+async function holdFrames(page) {
+  await page.addInitScript(() => {
+    const raf = window.requestAnimationFrame.bind(window);
+    const waiting = [];
+    // Release runs the held frames there and then, so the test sees what they did
+    window.__frames = { held: false, release: () => { window.__frames.held = false; waiting.splice(0).forEach((cb) => cb(performance.now())); } };
+    window.requestAnimationFrame = (cb) => (window.__frames.held ? waiting.push(cb) : raf(cb));
+  });
+  return {
+    hold: () => page.evaluate(() => { window.__frames.held = true; }),
+    release: () => page.evaluate(() => window.__frames.release()),
+  };
+}
+
+test('focus the host has put on End Game stays there when the dialog\'s first focus comes late', async ({ browser }) => {
+  let frames;
+  const { page } = await hostAtTurn(browser, async (p) => { frames = await holdFrames(p); });
+  await frames.hold();
+  const { dialog, end } = await openEndGame(page);
+  await end.focus();
+
+  await frames.release();
+
+  await expect(end).toBeFocused();
+  await expect(dialog.locator(':focus')).toHaveCount(1);
+});
+
 test('after a click on the end-game dialog\'s text, Shift+Tab still keeps focus inside it', async ({ browser }) => {
   const { page } = await hostAtTurn(browser);
   const { dialog } = await openEndGame(page);

@@ -109,25 +109,28 @@ export default function NotificationsPage() {
         {items.map((notif) => {
           const isUnread = !notif.readAt;
           return (
-            <div
+            // A button, so keyboard and screen-reader users can open it too
+            <button
+              type="button"
               key={notif.id}
               onClick={() => handleNotificationTap(notif)}
-              className={`flex gap-3 py-3.5 border-b border-cin-border cursor-pointer transition-opacity ${
+              className={`flex w-full gap-3 py-3.5 border-b border-cin-border text-left cursor-pointer transition-opacity ${
                 isUnread ? 'opacity-100' : 'opacity-60'
               }`}
             >
+              {/* Spans, as a button holds no blocks */}
               {isUnread ? (
-                <div className="w-2 h-2 rounded-full bg-cin-gold mt-1.5 flex-shrink-0" />
+                <span className="block w-2 h-2 rounded-full bg-cin-gold mt-1.5 flex-shrink-0" />
               ) : (
-                <div className="w-2 flex-shrink-0" />
+                <span className="block w-2 flex-shrink-0" />
               )}
               <span className="text-lg flex-shrink-0 mt-0.5">{getIcon(notif.type)}</span>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-cin-cream">{notif.title}</p>
-                <p className="text-xs text-cin-text mt-0.5 line-clamp-2">{notif.body}</p>
-                <p className="text-[11px] text-cin-muted mt-1">{getRelativeTime(notif.createdAt)}</p>
-              </div>
-            </div>
+              <span className="block flex-1 min-w-0">
+                <span className="block text-sm font-semibold text-cin-cream">{notif.title}</span>
+                <span className="block text-xs text-cin-text mt-0.5 line-clamp-2">{notif.body}</span>
+                <span className="block text-[11px] text-cin-muted mt-1">{getRelativeTime(notif.createdAt)}</span>
+              </span>
+            </button>
           );
         })}
 

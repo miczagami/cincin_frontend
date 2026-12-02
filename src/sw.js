@@ -22,6 +22,7 @@ import { firebaseConfig, firebaseConfigured } from './services/firebaseConfig';
 import { API_BASE_URL } from './services/apiBaseUrl';
 import { isCinCinApiRequest } from './utils/apiRequest';
 import { WORKER_CACHES, PLAYER_LEFT } from './services/workerCaches';
+import { notificationAppPath } from './utils/notificationLinks';
 
 // ─── Offline caching ───
 
@@ -115,7 +116,7 @@ if (firebaseConfigured) {
       badge: '/badge-72.png',
       tag: data.type || 'general', // collapse notifications of the same type
       renotify: true,
-      data: { ...data, url: data.url || appPathFor(data) },
+      data: { ...data, url: data.url || notificationAppPath(data.type, data) },
     });
   });
 }
@@ -131,7 +132,7 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   if (event.action === 'dismiss') return;
   const data = fromFirebase ? shown.FCM_MSG.data || {} : shown;
-  event.waitUntil(openApp(event.action ? appPathFor(data) : data.url || '/'));
+  event.waitUntil(openApp(event.action ? notificationAppPath(data.type, data) : data.url || '/'));
 });
 
 async function openApp(path) {
@@ -147,31 +148,4 @@ async function openApp(path) {
     return open.navigate(url);
   }
   return self.clients.openWindow(url);
-}
-
-/** The app screen a notification of this type opens. */
-function appPathFor(data) {
-  switch (data.type) {
-    case 'game_invite':
-      return data.gameCode ? `/game/join?code=${encodeURIComponent(data.gameCode)}` : '/game/join';
-    case 'season_ended': // that season's final standings and awards
-      if (data.clubId && data.seasonId) return `/clubs/${encodeURIComponent(data.clubId)}/season-end/${encodeURIComponent(data.seasonId)}`;
-      // without a season, its club
-    case 'club_game_submitted': // eslint-disable-line no-fallthrough
-    case 'club_game_approved':
-    case 'club_game_rejected':
-    case 'club_member_joined':
-    case 'club_approval':
-    case 'weekly_standings':
-    case 'season_ending': // the club screen shows the season that is ending
-      return data.clubId ? `/clubs/${encodeURIComponent(data.clubId)}` : '/clubs';
-    case 'palate_updated':
-      return '/palate/profile';
-    case 'monthly_palate_wrapped':
-      return '/palate/wrapped';
-    case 'payment_failed':
-      return '/subscription';
-    default:
-      return '/notifications';
-  }
 }

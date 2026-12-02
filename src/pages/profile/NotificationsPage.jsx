@@ -13,6 +13,7 @@ import { useNavigate } from 'react-router-dom';
 import useNotificationStore from '../../context/notificationStore';
 import useToast from '../../hooks/useToast';
 import { ScreenHeader, Button, Spinner } from '../../components/ui';
+import { notificationAppPath } from '../../utils/notificationLinks';
 
 const NOTIF_ICONS = {
   game_invite: '🎮',
@@ -21,7 +22,7 @@ const NOTIF_ICONS = {
   season_ending: '⏰',
   season_ended: '🏆',
   palate_updated: '📊',
-  palate_wrapped: '🎨',
+  monthly_palate_wrapped: '🎨',
   payment_failed: '💳',
   club_membership_reduced: '👥',
   weekly_digest: '📬',
@@ -74,29 +75,11 @@ export default function NotificationsPage() {
   }, [isLoading, hasMore, fetchNotifications]);
 
   const handleNotificationTap = (notif) => {
-    if (!notif.readAt) markRead(notif.id);
+    if (!notif.read) markRead(notif.id);
 
-    const data = notif.data || {};
-    switch (notif.type) {
-      case 'game_invite':
-        if (data.gameCode) navigate(`/game/join?code=${data.gameCode}`);
-        break;
-      case 'club_game_approved':
-      case 'club_game_rejected':
-      case 'season_ending':
-      case 'season_ended':
-        if (data.clubId) navigate(`/clubs/${data.clubId}`);
-        break;
-      case 'palate_updated':
-      case 'palate_wrapped':
-        navigate('/palate/profile');
-        break;
-      case 'payment_failed':
-        navigate('/subscription');
-        break;
-      default:
-        break;
-    }
+    // The screen its push opens; tapping one whose screen is this list leaves the player here
+    const path = notificationAppPath(notif.type, notif.data);
+    if (path !== '/notifications') navigate(path);
   };
 
   return (
@@ -124,27 +107,32 @@ export default function NotificationsPage() {
       {/* Notification list */}
       <div className="mt-4">
         {items.map((notif) => {
-          const isUnread = !notif.readAt;
+          // The API marks each one `read` (GET /api/notifications)
+          const isUnread = !notif.read;
           return (
-            <div
+            // A button, so keyboard and screen-reader users can open it too
+            <button
+              type="button"
               key={notif.id}
               onClick={() => handleNotificationTap(notif)}
-              className={`flex gap-3 py-3.5 border-b border-cin-border cursor-pointer transition-opacity ${
+              className={`flex w-full gap-3 py-3.5 border-b border-cin-border text-left cursor-pointer transition-opacity ${
                 isUnread ? 'opacity-100' : 'opacity-60'
               }`}
             >
+              {/* Spans, as a button holds no blocks */}
               {isUnread ? (
-                <div className="w-2 h-2 rounded-full bg-cin-gold mt-1.5 flex-shrink-0" />
+                <span className="block w-2 h-2 rounded-full bg-cin-gold mt-1.5 flex-shrink-0" />
               ) : (
-                <div className="w-2 flex-shrink-0" />
+                <span className="block w-2 flex-shrink-0" />
               )}
+              {isUnread && <span className="sr-only">Unread: </span>}
               <span className="text-lg flex-shrink-0 mt-0.5">{getIcon(notif.type)}</span>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-cin-cream">{notif.title}</p>
-                <p className="text-xs text-cin-text mt-0.5 line-clamp-2">{notif.body}</p>
-                <p className="text-[11px] text-cin-muted mt-1">{getRelativeTime(notif.createdAt)}</p>
-              </div>
-            </div>
+              <span className="block flex-1 min-w-0">
+                <span className="block text-sm font-semibold text-cin-cream">{notif.title}</span>
+                <span className="block text-xs text-cin-text mt-0.5 line-clamp-2">{notif.body}</span>
+                <span className="block text-[11px] text-cin-muted mt-1">{getRelativeTime(notif.createdAt)}</span>
+              </span>
+            </button>
           );
         })}
 

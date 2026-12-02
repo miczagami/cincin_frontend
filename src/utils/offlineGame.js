@@ -121,7 +121,8 @@ export async function saveOfflineGame(gameData) {
 }
 
 // A game the server refused (offlineSync.js) is never sent again, but kept on the device: it is the
-// player's game, and the server keeps a copy only of one it refused to replay
+// player's game, and the server keeps of it only the payload each sync sends (every sync's, refused
+// or not)
 export function isWaitingToSync(game) {
   return !game.synced && !game.refused;
 }

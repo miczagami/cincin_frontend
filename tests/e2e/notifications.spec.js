@@ -19,9 +19,7 @@ async function clubJoinedByPlayer3(browser, host, name) {
 
 test("tapping a new-member notification opens the club they joined, as its push does", async ({ browser }) => {
   const host = await signIn(browser, 'host@test.com');
-  const club = await api(host, 'POST', '/clubs', { name: `Notice Club ${Date.now()}`, seasonType: 'ROLLING' });
-  const member = await signIn(browser, 'player3@test.com'); // Pro, so free to join another club
-  await api(member, 'POST', '/clubs/join', { inviteCode: club.inviteCode });
+  const { club } = await clubJoinedByPlayer3(browser, host, 'Notice Club');
   await host.goto('/notifications');
 
   await host.getByText(`joined ${club.name}`).click();

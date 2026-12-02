@@ -34,6 +34,45 @@ test("an offline game sends each guest's guess with their place among the guests
   ]);
 });
 
+// A player opts out (locks their score) on their turn, so the server replays the turns after it
+// as they were played: the game sends each opt-out where it was made, among the round's guesses
+test("an offline game sends the host's opt-out in its place among the round's turns", () => {
+  const engine = new OfflineGameEngine({
+    bottle: BOTTLE,
+    players: [{ name: 'Host' }, { name: 'Sam', isGuest: true }],
+  });
+  engine.submitGuess('blackberry');
+  engine.advanceTurn();
+  engine.submitGuess('cedar');
+  engine.advanceTurn();
+  engine.optOut();
+  engine.advanceTurn();
+  engine.submitGuess('plum');
+  engine.advanceTurn();
+
+  assert.deepEqual(engine.toSyncPayload().rounds, [
+    { guesses: [{ guessText: 'blackberry' }, { guessText: 'cedar', guestIndex: 0 }] },
+    { guesses: [{ optOut: true }, { guessText: 'plum', guestIndex: 0 }] },
+  ]);
+});
+
+test("a guest's opt-out is sent with their place among the guests, and isn't counted a guess", () => {
+  const engine = new OfflineGameEngine({
+    bottle: BOTTLE,
+    players: [{ name: 'Host' }, { name: 'Sam', isGuest: true }, { name: 'Alex', isGuest: true }],
+  });
+  engine.submitGuess('blackberry');
+  engine.advanceTurn();
+  engine.optOut();
+  engine.advanceTurn();
+  engine.submitGuess('cedar');
+
+  assert.deepEqual(engine.toSyncPayload().rounds, [
+    { guesses: [{ guessText: 'blackberry' }, { optOut: true, guestIndex: 0 }, { guessText: 'cedar', guestIndex: 1 }] },
+  ]);
+  assert.equal(engine.getResults().totalGuesses, 2);
+});
+
 // What becomes of each waiting game, by how the server answered its sync
 function syncedWith(answer) {
   const marked = [];

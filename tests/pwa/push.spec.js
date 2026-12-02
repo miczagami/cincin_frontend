@@ -193,6 +193,20 @@ test('a data-only push shows its own notification, with the app icon and the scr
   expect(iconResponse.headers()['content-type']).toContain('image/png');
 });
 
+test('a push carrying the app path the backend stored with it opens that path, whatever its type', async ({ browser, baseURL }) => {
+  const page = await signInWithPushAllowed(browser);
+  const context = page.context();
+
+  await closeAppAndPush(page, baseURL, {
+    data: { type: 'a_type_this_app_does_not_know', title: 'Something new', appPath: '/palate/wrapped' },
+  });
+
+  await expect.poll(() => shownNotifications(context)).toHaveLength(1);
+  const [shown] = await shownNotifications(context);
+  expect(shown.url).toBe('/palate/wrapped');
+  expect((await tapNotification(context, 'view')).opened).toEqual([`${baseURL}/palate/wrapped`]);
+});
+
 /**
  * Tap the worker's one notification (optionally one of its action buttons) and return where the
  * worker tried to open the app. Headless Chromium can't tap a real notification, so this dispatches

@@ -93,3 +93,13 @@ test("a full URL whose host a CSP can't name (an IPv6 address) says that, not th
   assert.throws(() => contentSecurityPolicy({ apiUrl: 'http://[::1]:4000' }),
     (error) => error.message.includes('VITE_API_URL') && error.message.includes("can't appear in a Content-Security-Policy") && !error.message.includes('full URL'));
 });
+
+test("a build that reports errors may send them to its Sentry DSN's ingest host", () => {
+  const policy = policyForBuild({ VITE_SENTRY_DSN: 'https://0123456789abcdef@o123.ingest.de.sentry.io/4567' }, '<html></html>');
+  assert.ok(sources(policy, 'connect-src')?.includes('https://o123.ingest.de.sentry.io'), `connect-src: ${sources(policy, 'connect-src')}`);
+});
+
+test('a VITE_SENTRY_DSN that is not a URL stops the build with an error that names it', () => {
+  assert.throws(() => policyForBuild({ VITE_SENTRY_DSN: 'o123.ingest.de.sentry.io/4567' }, '<html></html>'),
+    (error) => error.message.includes('VITE_SENTRY_DSN'));
+});

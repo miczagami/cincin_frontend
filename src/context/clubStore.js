@@ -13,6 +13,7 @@
 
 import { create } from 'zustand';
 import clubApi from '../services/clubApi';
+import { numberSeasons } from '../utils/seasonNumbers';
 
 // ─── Backend → UI normalisers ───
 const STEADY_PALATE = { emoji: '⚖️', label: 'Steady Palate' };
@@ -172,6 +173,28 @@ const useClubStore = create((set, get) => ({
     }
   },
 
+  /**
+   * The club of the player's own that `inviteCode` invites to, or null when it is none of theirs.
+   * The club list gives each club's invite code. An API from before it did leaves them out, so then
+   * this reads each club's detail.
+   *
+   * That fallback is there only because the app and the API deploy separately, in either order.
+   * Once the API whose GET /clubs lists `inviteCode` (cincin_backend, for #50) is live, remove it,
+   * with its e2e test in tests/e2e/clubs.spec.js ("an API whose club list has no invite codes…").
+   */
+  myClubWithInviteCode: async (inviteCode) => {
+    try {
+      const mine = await clubApi.listMyClubs();
+      const listed = mine.every((club) => 'inviteCode' in club);
+      const clubs = listed ? mine : (await Promise.allSettled(mine.map((club) => clubApi.getClub(club.id))))
+        .filter((d) => d.status === 'fulfilled').map((d) => d.value);
+      const club = clubs.find((c) => c.inviteCode === inviteCode);
+      return club ? { id: club.id, name: club.name } : null;
+    } catch {
+      return null; // can't tell: the join itself will say
+    }
+  },
+
   /** Join a club via invite code (Section 5.3) */
   joinClub: async (inviteCode) => {
     set({ isJoining: true, error: null });
@@ -182,8 +205,9 @@ const useClubStore = create((set, get) => ({
       get().fetchMyClubs();
       return { success: true, data: club };
     } catch (err) {
+      // The join form shows why, so it isn't also the screen's error
       const msg = err.response?.data?.error || 'Failed to join club';
-      set({ error: msg, isJoining: false });
+      set({ isJoining: false });
       return { success: false, error: msg };
     }
   },
@@ -310,7 +334,10 @@ const useClubStore = create((set, get) => ({
       const sid = seasonId || get().activeClub?.currentSeason?.id;
       if (!sid) return { success: false, error: 'No active season' };
       const res = await clubApi.endSeason(clubId, sid);
-      const results = { ...res, awards: toAwardList(res.awards) };
+      // The season card shows which of the club's seasons it was; without the history, it goes without
+      const history = await clubApi.getSeasonHistory(clubId).then(numberSeasons, () => []);
+      const number = history.find((s) => s.id === res.season?.id)?.number;
+      const results = { ...res, season: { ...res.season, number }, awards: toAwardList(res.awards) };
       set({ seasonResults: results });
       return { success: true, data: results };
     } catch (err) {
@@ -321,7 +348,7 @@ const useClubStore = create((set, get) => ({
   /** Fetch season end results (awards, final standings) from season history */
   fetchSeasonResults: async (clubId, seasonId) => {
     try {
-      const seasons = await clubApi.getSeasonHistory(clubId);
+      const seasons = numberSeasons(await clubApi.getSeasonHistory(clubId));
       const season = seasons.find((s) => s.id === seasonId);
       if (!season) throw new Error('Season not found');
       const results = { season, leaderboard: season.finalStandings || [], awards: toAwardList(season.awards) };

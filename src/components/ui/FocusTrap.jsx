@@ -16,8 +16,9 @@
  *   </FocusTrap>
  *
  * Behaviour:
- * - On mount: focuses the first focusable element inside the trap
- * - Tab / Shift+Tab: cycles within the trap boundary
+ * - On mount: focuses the first focusable element inside the trap, unless focus is already inside it
+ * - Tab / Shift+Tab: cycles within the trap boundary, and brings focus that has left it back to
+ *   the first focusable element
  * - Escape: calls onEscape callback (if provided)
  * - On unmount: returns focus to the previously focused element
  */
@@ -50,9 +51,10 @@ export default function FocusTrap({ children, active = true, onEscape }) {
     // Focus the first focusable element inside the trap
     const focusableElements = container.querySelectorAll(FOCUSABLE_SELECTOR);
     if (focusableElements.length > 0) {
-      // Small delay to ensure DOM is ready after render
+      // Small delay to ensure DOM is ready after render. Focus already inside the trap by then (a
+      // fast user, or a slow device's late frame) is where the user put it, so it stays
       requestAnimationFrame(() => {
-        focusableElements[0].focus();
+        if (!container.contains(document.activeElement)) focusableElements[0].focus();
       });
     }
 
@@ -70,6 +72,13 @@ export default function FocusTrap({ children, active = true, onEscape }) {
 
       const firstFocusable = focusable[0];
       const lastFocusable = focusable[focusable.length - 1];
+
+      // Focus that has left the trap (a click on its text, or a button that went disabled) comes back
+      if (!container.contains(document.activeElement)) {
+        e.preventDefault();
+        firstFocusable.focus();
+        return;
+      }
 
       if (e.shiftKey) {
         // Shift+Tab: if on first element, wrap to last

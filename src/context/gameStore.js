@@ -14,6 +14,8 @@ import { create } from 'zustand';
 import { games as gamesApi, scan as scanApi } from '../services/api';
 import socketService from '../services/socketService';
 import useAuthStore from './authStore';
+import { afterEndFailed } from '../utils/gameEnd';
+import { DEFAULT_ROUNDS, DEFAULT_GUESS_TIMER } from '../utils/gameLimits';
 
 // ─── Backend → UI normalisers ───
 // Backend game statuses: LOBBY | IN_PROGRESS | COMPLETED | ABANDONED. The UI uses ENDED for finished games.
@@ -78,13 +80,26 @@ function toResults(r) {
 
 const errorMessage = (err, fallback) => err?.response?.data?.error || err?.message || fallback;
 
+/**
+ * Fetches the game's state from the server and applies it to the store, unless `accept` turns it
+ * down. Returns the state and whether it was applied; throws when the state can't be fetched.
+ */
+async function applyServerState(set, gameId, accept = () => true) {
+  const state = await gamesApi.getState(gameId);
+  const applied = accept(state);
+  if (applied) set((s) => fromGameState(state, s.config));
+  return { state, applied };
+}
+
+const isEnded = (state) => toStatus(state.game.status) === 'ENDED';
+
 const useGameStore = create((set, get) => ({
   // ── Game config ──
   config: {
     multiplayerType: 'PASS_THE_PHONE', // 'PASS_THE_PHONE' | 'MULTI_DEVICE' | 'REMOTE'
     gameMode: 'PARALLEL',
-    roundTimer: 60,
-    maxRounds: 20,
+    roundTimer: DEFAULT_GUESS_TIMER,
+    maxRounds: DEFAULT_ROUNDS,
     optOutTiming: 'START_OF_ROUND',
     scoreboardVisible: true,
     cellarClubId: null, // Phase 3: tag game to club
@@ -108,6 +123,7 @@ const useGameStore = create((set, get) => ({
   waitingForResults: false,
   disconnectedPlayers: [],
   gamePaused: false,
+  endFailedGameId: null, // the game the server couldn't end itself: its host has to (game:end-failed)
 
   // ── Taxonomy ──
   taxonomySuggestions: [],
@@ -126,8 +142,7 @@ const useGameStore = create((set, get) => ({
   refreshState: async (gameId = get().gameId) => {
     if (!gameId) return { success: false };
     try {
-      const state = await gamesApi.getState(gameId);
-      set((s) => fromGameState(state, s.config));
+      const { state } = await applyServerState(set, gameId);
       return { success: true, data: state };
     } catch (err) {
       set({ error: errorMessage(err, 'Failed to load game') });
@@ -274,12 +289,21 @@ const useGameStore = create((set, get) => ({
   },
 
   endGame: async () => {
+    const { gameId } = get();
     try {
       // REST end also broadcasts game:ended to multi-device players
-      await gamesApi.endGame(get().gameId);
+      await gamesApi.endGame(gameId);
       set({ status: 'ENDED' });
       return { success: true };
-    } catch (err) { return { success: false, error: errorMessage(err) }; }
+    } catch (err) {
+      // The end may have reached the API with its answer lost on the way back, or the game may
+      // have ended already (the API then answers 400 "Game is not in progress"): ask the game itself
+      try {
+        const { applied } = await applyServerState(set, gameId, isEnded);
+        if (applied) return { success: true };
+      } catch { /* still unknown: the host can try again */ }
+      return { success: false, error: errorMessage(err) };
+    }
   },
 
   loadResults: async (gameId = get().gameId) => {
@@ -326,6 +350,7 @@ const useGameStore = create((set, get) => ({
       : s.roundResults,
   })),
   handleGameEnded: () => set({ status: 'ENDED' }),
+  handleGameEndFailed: (data) => set((s) => afterEndFailed(s.gameId, data)),
   handleHostDisconnected: () => set({ gamePaused: true }),
   handlePlayerDisconnected: (data) => set((s) => ({
     disconnectedPlayers: s.disconnectedPlayers.includes(data.userId) ? s.disconnectedPlayers : [...s.disconnectedPlayers, data.userId],
@@ -342,9 +367,9 @@ const useGameStore = create((set, get) => ({
     status: null, gameId: null, gameCode: null, bottle: null, noteRange: null, isHost: false,
     players: [], currentPlayer: null, currentRound: 1, turnOrder: [],
     claimedNotes: [], scores: {}, lastGuessResult: null, roundResults: null,
-    submittedPlayers: [], waitingForResults: false, disconnectedPlayers: [], gamePaused: false,
+    submittedPlayers: [], waitingForResults: false, disconnectedPlayers: [], gamePaused: false, endFailedGameId: null,
     guestPlayerNames: [],
-    config: { multiplayerType: 'PASS_THE_PHONE', gameMode: 'PARALLEL', roundTimer: 60, maxRounds: 20, optOutTiming: 'START_OF_ROUND', scoreboardVisible: true, cellarClubId: null },
+    config: { multiplayerType: 'PASS_THE_PHONE', gameMode: 'PARALLEL', roundTimer: DEFAULT_GUESS_TIMER, maxRounds: DEFAULT_ROUNDS, optOutTiming: 'START_OF_ROUND', scoreboardVisible: true, cellarClubId: null },
     isLoading: false, error: null,
     });
   },

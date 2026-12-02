@@ -12,6 +12,7 @@ The app follows **CinCin Brand Guidelines v1** (Espresso, Merlot, Gold, Cream; P
 | Focus rings, reduced motion, skip link | `src/styles/a11y.css` (imported by global.css) |
 | Logo component | `src/components/brand/Logo.jsx`: `<Logo variant="stacked\|horizontal\|mark\|wordmark" tone="light\|dark" />` |
 | Logo on `<canvas>` (share cards) | `drawLogo(ctx, {...})` from the same file |
+| Share cards (Palate Wrapped, season end), 1080×1920 | What each card shows and its layout: `src/utils/shareCards.js`. Painting it to a PNG: `src/utils/cardCanvas.js`, with its text and pills fitted to their room in `src/utils/cardPaint.js`. The good/bad/plain colours of a Wrapped highlight, on screen and on the card: `src/utils/highlightTones.js`. Drawing it ahead of Share, and sharing it: `src/hooks/useCardImage.js`, through `src/utils/shareImage.js` |
 | Static logo files / icons | `public/brand/*.svg`, `public/favicon.svg`, `public/icon-*.png`, `public/apple-touch-icon.png`, `public/badge-72.png` |
 
 Don't hard-code hex values in components. Use a `cin-*` class, or import `colors` / `alpha()` from `src/theme/brand.js` when you need a value in JS (Recharts, canvas, inline styles).

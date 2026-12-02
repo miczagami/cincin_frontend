@@ -52,6 +52,7 @@ export default function useMultiDeviceGame(gameId) {
       [E.ROUND_REVEAL]: store.handleRoundReveal,
       [E.MY_ROUND_RESULT]: store.handleMyRoundResult,
       [E.ENDED]: store.handleGameEnded,
+      [E.END_FAILED]: store.handleGameEndFailed,
       [E.HOST_DISCONNECTED]: store.handleHostDisconnected,
       [E.PLAYER_DISCONNECTED]: store.handlePlayerDisconnected,
       [E.PLAYER_RECONNECTED]: store.handlePlayerReconnected,

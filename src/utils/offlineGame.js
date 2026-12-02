@@ -13,6 +13,8 @@
  * - OfflineGameEngine class for pass-the-phone without network
  */
 
+import { withinGameLimits, DEFAULT_ROUNDS, DEFAULT_GUESS_TIMER } from './gameLimits.js';
+
 const DB_NAME = 'cincin-offline';
 const DB_VERSION = 3; // Priority 5: bumped from 2 to add 'cached-data' store
 const BOTTLE_STORE = 'bottles';
@@ -163,7 +165,9 @@ export class OfflineGameEngine {
     this.players = players.map((p, i) => ({
       ...p, order: i, score: 0, status: 'ACTIVE', guesses: [],
     }));
-    this.config = { mode: 'PARALLEL', maxRounds: 20, roundTimerSecs: 60, optOutTiming: 'START_OF_ROUND', ...config };
+    this.config = withinGameLimits({
+      mode: 'PARALLEL', maxRounds: DEFAULT_ROUNDS, roundTimerSecs: DEFAULT_GUESS_TIMER, optOutTiming: 'START_OF_ROUND', ...config,
+    });
     this.round = 1;
     this.turnIndex = 0;
     this.claimedNotes = new Set();

@@ -26,6 +26,7 @@ const useToastStore = create((set, get) => ({
    * @param {'success'|'error'|'info'|'warning'} toast.type
    * @param {string} toast.message
    * @param {number} [toast.duration=3500] - auto-dismiss ms (0 = persistent)
+   * @returns {number} the toast's id, for dismissToast
    */
   addToast: ({ type = 'info', message, duration = 3500 }) => {
     const id = ++toastId;
@@ -52,6 +53,7 @@ const useToastStore = create((set, get) => ({
         }));
       }, duration + 400);
     }
+    return id;
   },
 
   /**

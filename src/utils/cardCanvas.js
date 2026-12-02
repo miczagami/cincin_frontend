@@ -1,0 +1,72 @@
+/**
+ * Paints a share card (src/utils/shareCards.js) on a 1080×1920 canvas and hands it back as a PNG.
+ * The one card renderer for Palate Wrapped and the season-end card (#44).
+ */
+import { drawLogo } from '../components/brand/Logo';
+import { colors, alpha } from '../theme/brand';
+import { CARD_WIDTH, CARD_HEIGHT, layoutCard } from './shareCards';
+import { HIGHLIGHT_TONES } from './highlightTones';
+import { paintText, paintPill } from './cardPaint';
+
+const TONES = {
+  cream: colors.cream,
+  text: colors.text,
+  muted: colors.muted,
+  gold: colors.gold,
+  ...Object.fromEntries(Object.entries(HIGHLIGHT_TONES).map(([tone, { color }]) => [tone, color])),
+};
+
+/** Canvas text doesn't wait for web fonts, so load the card's Poppins weights first. */
+function fontsReady() {
+  if (!document.fonts) return Promise.resolve();
+  return Promise.all(['400', '500', '600', '700', '800'].map((weight) => document.fonts.load(`${weight} 32px Poppins`)))
+    .catch(() => {});
+}
+
+function paint(ctx, op) {
+  switch (op.type) {
+    case 'backdrop': {
+      ctx.fillStyle = colors.espresso;
+      ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
+      const glow = ctx.createRadialGradient(CARD_WIDTH / 2, 420, 60, CARD_WIDTH / 2, 420, 720);
+      glow.addColorStop(0, alpha(colors.merlot, 0.55));
+      glow.addColorStop(1, alpha(colors.merlot, 0));
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, CARD_WIDTH, 1200);
+      break;
+    }
+    case 'logo':
+      drawLogo(ctx, { cx: op.cx, top: op.top, width: op.width });
+      break;
+    case 'pill':
+      paintPill(ctx, op);
+      break;
+    case 'text':
+      paintText(ctx, op, TONES[op.tone] || colors.cream);
+      break;
+    case 'rule':
+      ctx.strokeStyle = colors.border;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(op.x1, op.y);
+      ctx.lineTo(op.x2, op.y);
+      ctx.stroke();
+      break;
+    default:
+      break;
+  }
+}
+
+/** Draw `card` on a fresh 1080×1920 canvas and resolve to its PNG. */
+export async function cardImage(card) {
+  await fontsReady();
+  const canvas = document.createElement('canvas');
+  canvas.width = CARD_WIDTH;
+  canvas.height = CARD_HEIGHT;
+  const ctx = canvas.getContext('2d');
+  ctx.textBaseline = 'alphabetic';
+  for (const op of layoutCard(card)) paint(ctx, op);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The card could not be drawn'))), 'image/png');
+  });
+}

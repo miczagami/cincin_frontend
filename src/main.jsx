@@ -1,3 +1,5 @@
+// First, so that error monitoring sees errors from every module after it
+import './errorMonitoringStart';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './styles/global.css';

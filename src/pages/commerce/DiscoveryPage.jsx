@@ -7,7 +7,7 @@
  *
  * Features:
  * - Mixed feed: sponsored tastings + organic trending/seasonal content
- * - Sponsored items: double-point games, tasting badges, brand-sponsored
+ * - Sponsored items: brand-sponsored tastings, with a flat one-off bonus (cincin_backend#15)
  * - Organic items: trending bottles, seasonal picks, most-scanned
  * - Pro users see ad-free feed (Section 8.1)
  * - Infinite scroll pagination
@@ -83,8 +83,9 @@ export default function DiscoveryPage() {
               {isSponsored && (
                 <div className="flex justify-between items-center mb-2">
                   <Pill variant="warning">Sponsored</Pill>
-                  {item.pointMultiplier && item.pointMultiplier > 1 && (
-                    <Pill variant="success">{item.pointMultiplier}× Points</Pill>
+                  {/* The API's flat bonus, 0 once the player has earned it for this bottle */}
+                  {item.bonusPoints > 0 && (
+                    <Pill color="green">Featured · Bonus points</Pill>
                   )}
                 </div>
               )}

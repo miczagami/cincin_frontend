@@ -17,6 +17,9 @@ import useGameStore from '../../context/gameStore';
 import useGameTimer from '../../hooks/useGameTimer';
 import useMultiDeviceGame from '../../hooks/useMultiDeviceGame';
 import { Button, Card, Pill, Input } from '../../components/ui';
+import FocusTrap from '../../components/ui/FocusTrap';
+import useToast from '../../hooks/useToast';
+import { endFailedNotice } from '../../utils/gameEnd';
 
 const PHASE = {
   INTERSTITIAL: 'interstitial', // Pass-the-phone only
@@ -35,7 +38,7 @@ export default function GamePlayPage() {
     isHost, isLoading, error, players,
     submitGuess, optOut, advanceToNextTurn, skipTurn, endGame, refreshState,
     loadTaxonomy, searchTaxonomy, taxonomySuggestions,
-    submittedPlayers, waitingForResults, disconnectedPlayers, gamePaused,
+    submittedPlayers, waitingForResults, disconnectedPlayers, gamePaused, endFailedGameId,
   } = useGameStore();
 
   // Phase 3: multi-device WebSocket orchestration
@@ -45,6 +48,17 @@ export default function GamePlayPage() {
   const [guessText, setGuessText] = useState('');
   const [confirmOptOut, setConfirmOptOut] = useState(false);
   const [confirmEndGame, setConfirmEndGame] = useState(false);
+  // Set when the host's end failed: the API leaves the game running, so they can try again
+  const [endGameFailed, setEndGameFailed] = useState(false);
+  // While the host's end is in flight: End Game waits, so a second tap sends no second end
+  const [endingGame, setEndingGame] = useState(false);
+  const endInFlight = useRef(false); // read at once, where endingGame waits for a render
+  // Whether the end-game dialog is open, read when an end fails: the open dialog says so, and a
+  // toast does when it is closed
+  const endGameDialogOpen = useRef(false);
+  // The toast that says an end failed with the dialog closed, which goes once the host tries again
+  const endFailedToast = useRef(null);
+  const toast = useToast();
   const inputRef = useRef(null);
 
   useEffect(() => { loadTaxonomy(); }, [loadTaxonomy]);
@@ -104,6 +118,36 @@ export default function GamePlayPage() {
     }
   };
 
+  const handleEndGame = async () => {
+    if (endInFlight.current) return;
+    endInFlight.current = true;
+    // A failure from the last try goes, so a new one is shown (and announced) afresh
+    setEndGameFailed(false);
+    setEndingGame(true);
+    const result = await endGame();
+    endInFlight.current = false;
+    setEndingGame(false);
+    if (result.success) return;
+    // Closed (Cancel or Escape), the dialog can't say so, though opened again since it can
+    if (endGameDialogOpen.current) setEndGameFailed(true);
+    else endFailedToast.current = toast.error("The game couldn't be ended. Try again from End Game.");
+  };
+
+  const openEndGame = () => {
+    setEndGameFailed(false); // a failure belongs to the dialog it was shown in
+    // The dialog says how this try goes: the toast from a try before it would sit on it (outside its
+    // focus trap), and then on the results
+    toast.dismiss(endFailedToast.current);
+    endGameDialogOpen.current = true;
+    setConfirmEndGame(true);
+  };
+
+  // Stable, so the dialog's focus trap isn't set up afresh on each render
+  const closeEndGame = useCallback(() => {
+    endGameDialogOpen.current = false;
+    setConfirmEndGame(false);
+  }, []);
+
   const handleOptOut = async () => {
     await optOut();
     setConfirmOptOut(false);
@@ -133,6 +177,42 @@ export default function GamePlayPage() {
     </div>
   ) : null;
 
+  // ── The server couldn't end the game itself (game:end-failed): the host ends it, the rest wait ──
+  const endFailed = endFailedGameId === gameId ? endFailedNotice({ isHost }) : null;
+  const EndFailedNotice = endFailed ? (
+    <Card className="mb-4 border-cin-orange/30 text-center" role="status">
+      <p className="text-cin-cream text-sm">{endFailed.message}</p>
+      {endFailed.canEnd && (
+        // Outline, not primary: on the guessing screen Submit Guess stays the one main action
+        <Button variant="outline" className="w-full mt-3 !text-cin-red" onClick={openEndGame}>End Game</Button>
+      )}
+    </Card>
+  ) : null;
+
+  // ── End game confirmation modal ──
+  const endGameDialog = confirmEndGame ? (
+    <FocusTrap active onEscape={closeEndGame}>
+      <div className="fixed inset-0 bg-cin-espresso/80 flex items-center justify-center z-50 px-5" role="dialog" aria-modal="true" aria-labelledby="end-game-title">
+        <Card className="w-full max-w-sm">
+          <h3 id="end-game-title" className="text-cin-cream font-semibold text-lg mb-2">End Game?</h3>
+          <p className="text-cin-muted text-sm mb-4">All players will see results based on current scores.</p>
+          {endGameFailed && (
+            <p className="text-cin-red text-sm mb-4" role="alert">The game couldn't be ended. Please try again.</p>
+          )}
+          <div className="flex gap-3">
+            <Button variant="outline" className="flex-1" onClick={closeEndGame}>Cancel</Button>
+            {/* aria-disabled, not disabled, while the end is pending: a disabled button would drop
+                focus out of the dialog, and Tab would then walk on to the guess behind it */}
+            <Button variant="primary" className="flex-1 !bg-cin-red aria-disabled:opacity-40 aria-disabled:cursor-not-allowed"
+              onClick={handleEndGame} aria-disabled={endingGame}>
+              {endingGame ? 'Ending…' : 'End Game'}
+            </Button>
+          </div>
+        </Card>
+      </div>
+    </FocusTrap>
+  ) : null;
+
   // ── Game paused overlay (Section 4.9: host disconnected) ──
   if (gamePaused) {
     return (
@@ -141,7 +221,9 @@ export default function GamePlayPage() {
           <span className="text-4xl mb-4 block">⏸️</span>
           <h3 className="text-cin-cream text-lg font-bold mb-2">Game Paused</h3>
           <p className="text-cin-muted text-sm">The host has disconnected. Waiting for them to reconnect...</p>
-          <p className="text-cin-muted text-xs mt-2">Game will end if the host doesn't return within 2 minutes.</p>
+          <p className="text-cin-muted text-xs mt-2">
+            {endFailed ? endFailed.message : "Game will end if the host doesn't return within 2 minutes."}
+          </p>
         </Card>
       </div>
     );
@@ -242,12 +324,14 @@ export default function GamePlayPage() {
             </Card>
           )}
 
-          {isMultiDevice ? (
+          {/* No next round comes once the server has failed to end the game */}
+          {endFailed ? EndFailedNotice : isMultiDevice ? (
             <p className="text-cin-muted text-sm">Next round starting soon…</p>
           ) : (
             <Button variant="primary" className="w-full" onClick={handleNextTurn}>Next Turn</Button>
           )}
         </div>
+        {endGameDialog}
       </div>
     );
   }
@@ -256,6 +340,7 @@ export default function GamePlayPage() {
   return (
     <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
       {ConnectionBanner}
+      {EndFailedNotice}
 
       {/* Round & timer header */}
       <div className="flex items-center justify-between mb-4">
@@ -329,26 +414,14 @@ export default function GamePlayPage() {
         </Card>
       )}
 
-      {/* Host end game */}
-      {isHost && (
-        <button className="w-full text-cin-red text-xs mt-4 py-2" onClick={() => setConfirmEndGame(true)}>
+      {/* Host end game (the notice offers it once the server has failed to end the game) */}
+      {isHost && !endFailed?.canEnd && (
+        <button className="w-full text-cin-red text-xs mt-4 py-2" onClick={openEndGame}>
           End Game
         </button>
       )}
 
-      {/* End game confirmation modal */}
-      {confirmEndGame && (
-        <div className="fixed inset-0 bg-cin-espresso/80 flex items-center justify-center z-50 px-5">
-          <Card className="w-full max-w-sm">
-            <h3 className="text-cin-cream font-semibold text-lg mb-2">End Game?</h3>
-            <p className="text-cin-muted text-sm mb-4">All players will see results based on current scores.</p>
-            <div className="flex gap-3">
-              <Button variant="outline" className="flex-1" onClick={() => setConfirmEndGame(false)}>Cancel</Button>
-              <Button variant="primary" className="flex-1 !bg-cin-red" onClick={async () => { await endGame(); }}>End Game</Button>
-            </div>
-          </Card>
-        </div>
-      )}
+      {endGameDialog}
 
       {error && <p className="text-cin-red text-sm text-center mt-4">{error}</p>}
     </div>

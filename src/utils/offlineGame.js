@@ -120,16 +120,23 @@ export async function saveOfflineGame(gameData) {
   return entry.localId;
 }
 
+// A game the server refused (offlineSync.js) is never sent again, but kept on the device: it is the
+// player's game, and the server keeps a copy only of one it refused to replay
+export function isWaitingToSync(game) {
+  return !game.synced && !game.refused;
+}
+
 export async function getPendingGames() {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const req = db.transaction(PENDING_GAMES_STORE, 'readonly').objectStore(PENDING_GAMES_STORE).getAll();
-    req.onsuccess = () => resolve((req.result || []).filter((g) => !g.synced));
+    req.onsuccess = () => resolve((req.result || []).filter(isWaitingToSync));
     req.onerror = () => reject(req.error);
   });
 }
 
-export async function markGameSynced(localId) {
+// Set `fields` on the game `localId` in the offline queue
+async function updatePendingGame(localId, fields) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(PENDING_GAMES_STORE, 'readwrite');
@@ -137,11 +144,19 @@ export async function markGameSynced(localId) {
     const req = store.get(localId);
     req.onsuccess = () => {
       const game = req.result;
-      if (game) { game.synced = true; game.syncedAt = Date.now(); store.put(game); }
+      if (game) store.put({ ...game, ...fields });
       resolve();
     };
     req.onerror = () => reject(req.error);
   });
+}
+
+export function markGameSynced(localId) {
+  return updatePendingGame(localId, { synced: true, syncedAt: Date.now() });
+}
+
+export function markGameRefused(localId) {
+  return updatePendingGame(localId, { refused: true, refusedAt: Date.now() });
 }
 
 export async function clearSyncedGames() {

@@ -15,6 +15,7 @@ import useGameStore from '../../context/gameStore';
 import useClubStore from '../../context/clubStore';
 import useToast from '../../hooks/useToast';
 import { ScreenHeader, Button, Card, Pill } from '../../components/ui';
+import { resultsOffer } from '../../utils/gameStatus';
 
 const TABS = ['Leaderboard', 'Tasting Notes', 'Breakdown'];
 
@@ -98,7 +99,8 @@ export default function GameResultsPage() {
     );
   }
 
-  const winner = results.leaderboard?.[0];
+  const offer = resultsOffer(results.game?.status);
+  const winner = offer.showResults ? results.leaderboard?.[0] : null;
 
   return (
     <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
@@ -114,74 +116,83 @@ export default function GameResultsPage() {
         </Card>
       )}
 
-      {/* Tabs */}
-      <div className="flex gap-0 mt-5 border-b border-cin-border">
-        {TABS.map((tab, i) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(i)}
-            className={`flex-1 py-2.5 text-xs font-semibold font-display uppercase tracking-wider transition-colors
-              ${activeTab === i ? 'text-cin-gold border-b-2 border-cin-gold' : 'text-cin-muted'}`}
-          >
-            {tab}
-          </button>
-        ))}
-      </div>
+      {offer.notice && (
+        <Card className="mt-4 text-center" role="status">
+          <p className="text-sm text-cin-cream font-body">{offer.notice}</p>
+        </Card>
+      )}
 
-      <div className="mt-4">
-        {/* Leaderboard tab */}
-        {activeTab === 0 && (
-          <div className="space-y-2">
-            {results.leaderboard?.map((player, i) => (
-              <div key={player.userId || i} className="flex items-center gap-3 px-3 py-2.5 bg-cin-card rounded-lg border border-cin-border">
-                <span className={`w-6 text-sm font-bold ${i === 0 ? 'text-cin-gold' : 'text-cin-muted'}`}>
-                  {i + 1}
-                </span>
-                <span className="flex-1 text-sm text-cin-cream font-body">{player.displayName}</span>
-                <span className="text-sm font-bold text-cin-cream">{player.score}</span>
-              </div>
-            ))}
-          </div>
-        )}
+      {offer.showResults && (<>
+        {/* Tabs */}
+        <div className="flex gap-0 mt-5 border-b border-cin-border">
+          {TABS.map((tab, i) => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(i)}
+              className={`flex-1 py-2.5 text-xs font-semibold font-display uppercase tracking-wider transition-colors
+                ${activeTab === i ? 'text-cin-gold border-b-2 border-cin-gold' : 'text-cin-muted'}`}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
 
-        {/* Tasting Notes tab */}
-        {activeTab === 1 && (
-          <div className="space-y-2">
-            {results.tastingNotes?.map((note, i) => (
-              <div key={i} className="flex items-start gap-3 px-3 py-2.5 bg-cin-card rounded-lg border border-cin-border">
-                <span className={`text-xs font-semibold mt-0.5 ${note.correct ? 'text-cin-green' : 'text-cin-red'}`}>
-                  {note.correct ? '✓' : '✗'}
-                </span>
-                <span className="text-sm text-cin-cream font-body flex-1">{note.note}</span>
-                {note.category && <Pill color="muted" className="text-[10px]">{note.category}</Pill>}
-              </div>
-            )) || (
-              <p className="text-cin-muted text-sm text-center py-6">No tasting note breakdown available.</p>
-            )}
-          </div>
-        )}
-
-        {/* Breakdown tab */}
-        {activeTab === 2 && (
-          <div className="space-y-3">
-            {results.playerBreakdowns?.map((player) => (
-              <Card key={player.userId}>
-                <p className="text-sm font-semibold text-cin-cream mb-2">{player.displayName}</p>
-                <div className="flex gap-4 text-xs text-cin-muted">
-                  <span>Correct: <span className="text-cin-green font-bold">{player.correct}</span></span>
-                  <span>Wrong: <span className="text-cin-red font-bold">{player.wrong}</span></span>
-                  <span>Precision: <span className="text-cin-gold font-bold">{player.precisionBonus}</span></span>
+        <div className="mt-4">
+          {/* Leaderboard tab */}
+          {activeTab === 0 && (
+            <div className="space-y-2">
+              {results.leaderboard?.map((player, i) => (
+                <div key={player.userId || i} className="flex items-center gap-3 px-3 py-2.5 bg-cin-card rounded-lg border border-cin-border">
+                  <span className={`w-6 text-sm font-bold ${i === 0 ? 'text-cin-gold' : 'text-cin-muted'}`}>
+                    {i + 1}
+                  </span>
+                  <span className="flex-1 text-sm text-cin-cream font-body">{player.displayName}</span>
+                  <span className="text-sm font-bold text-cin-cream">{player.score}</span>
                 </div>
-              </Card>
-            )) || (
-              <p className="text-cin-muted text-sm text-center py-6">No breakdown available.</p>
-            )}
-          </div>
-        )}
-      </div>
+              ))}
+            </div>
+          )}
+
+          {/* Tasting Notes tab */}
+          {activeTab === 1 && (
+            <div className="space-y-2">
+              {results.tastingNotes?.map((note, i) => (
+                <div key={i} className="flex items-start gap-3 px-3 py-2.5 bg-cin-card rounded-lg border border-cin-border">
+                  <span className={`text-xs font-semibold mt-0.5 ${note.correct ? 'text-cin-green' : 'text-cin-red'}`}>
+                    {note.correct ? '✓' : '✗'}
+                  </span>
+                  <span className="text-sm text-cin-cream font-body flex-1">{note.note}</span>
+                  {note.category && <Pill color="muted" className="text-[10px]">{note.category}</Pill>}
+                </div>
+              )) || (
+                <p className="text-cin-muted text-sm text-center py-6">No tasting note breakdown available.</p>
+              )}
+            </div>
+          )}
+
+          {/* Breakdown tab */}
+          {activeTab === 2 && (
+            <div className="space-y-3">
+              {results.playerBreakdowns?.map((player) => (
+                <Card key={player.userId}>
+                  <p className="text-sm font-semibold text-cin-cream mb-2">{player.displayName}</p>
+                  <div className="flex gap-4 text-xs text-cin-muted">
+                    <span>Correct: <span className="text-cin-green font-bold">{player.correct}</span></span>
+                    <span>Wrong: <span className="text-cin-red font-bold">{player.wrong}</span></span>
+                    <span>Precision: <span className="text-cin-gold font-bold">{player.precisionBonus}</span></span>
+                  </div>
+                </Card>
+              )) || (
+                <p className="text-cin-muted text-sm text-center py-6">No breakdown available.</p>
+              )}
+            </div>
+          )}
+        </div>
+
+      </>)}
 
       {/* Club tag (if not already tagged) */}
-      {clubs.length > 0 && !results.clubId && (
+      {offer.canTagToClub && clubs.length > 0 && !results.clubId && (
         <Card className="mt-5">
           <p className="text-xs text-cin-muted mb-2">Tag this game to a club</p>
           <div className="space-y-1.5">
@@ -200,14 +211,16 @@ export default function GameResultsPage() {
 
       {/* Actions */}
       <div className="mt-6 space-y-3">
-        <div className="flex gap-3">
-          <Button variant="outline" className="flex-1" onClick={handleShare}>
-            Share
-          </Button>
-          <Button variant="outline" className="flex-1" onClick={handleCopyLink}>
-            Copy Link
-          </Button>
-        </div>
+        {offer.canShare && (
+          <div className="flex gap-3">
+            <Button variant="outline" className="flex-1" onClick={handleShare}>
+              Share
+            </Button>
+            <Button variant="outline" className="flex-1" onClick={handleCopyLink}>
+              Copy Link
+            </Button>
+          </div>
+        )}
         <Button onClick={handlePlayAgain}>Play Again</Button>
         <Button variant="outline" onClick={() => navigate('/')}>Home</Button>
       </div>

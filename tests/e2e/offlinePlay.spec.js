@@ -745,7 +745,8 @@ test('a game in progress offered on game setup that another tab has since carrie
   await playOnElsewhere(page, 2);
   await inProgress(page).getByRole('button', { name: 'Resume' }).click();
 
-  await expect(toast(page, 'another tab')).toHaveCount(1);
+  // Carried on, not ended: an ended game is gone, and gets its own message
+  await expect(toast(page, "This game was carried on in another tab, so it wasn't resumed.")).toHaveCount(1);
   await expect(page.getByText('Pass the phone to')).toHaveCount(0);
   await expect(inProgress(page)).toContainText('Round 2');
 });

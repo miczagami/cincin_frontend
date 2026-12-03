@@ -80,10 +80,11 @@ function syncedWith(answer) {
     if (answer.status >= 200 && answer.status < 300) return answer.body;
     throw Object.assign(new Error('Request failed'), answer.status ? { response: answer } : {});
   };
-  return syncOfflineGames([{ localId: 'offline-1' }], {
+  return syncOfflineGames([{ localId: 'offline-1', hostId: 'user-1' }], {
     send,
     markSynced: async (localId) => marked.push(['synced', localId]),
     markRefused: async (localId) => marked.push(['refused', localId]),
+    signedInId: () => 'user-1',
   }).then((counts) => ({ counts, marked }));
 }
 
@@ -121,6 +122,25 @@ test("a game that couldn't reach the server is left waiting, to be tried again",
   const { counts, marked } = await syncedWith({});
   assert.deepEqual(marked, []);
   assert.deepEqual(counts, { synced: 0, refused: 0, errors: 1 });
+});
+
+// A sync sends its games one at a time, each with whoever is signed in then: once the host has
+// signed out (and another player in, say), the rest would become another player's games
+test('a sync sends no more games once their host is no longer signed in', async () => {
+  let signedIn = 'user-1';
+  const sent = [];
+  const counts = await syncOfflineGames(
+    [{ localId: 'offline-1', hostId: 'user-1' }, { localId: 'offline-2', hostId: 'user-1' }],
+    {
+      send: async (game) => { sent.push(game.localId); signedIn = 'user-2'; },
+      markSynced: async () => {},
+      markRefused: async () => {},
+      signedInId: () => signedIn,
+    },
+  );
+
+  assert.deepEqual(sent, ['offline-1']);
+  assert.deepEqual(counts, { synced: 1, refused: 0, errors: 0 });
 });
 
 test('a game the server synced or refused no longer waits to sync', () => {

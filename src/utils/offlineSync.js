@@ -23,10 +23,15 @@ async function syncOne(game, send) {
  * Sync each game in turn with `send`, marking each by how the server answered: synced, refused
  * (never sent again), or neither, left waiting to be tried again at the next sync. Resolves to how
  * many synced, how many the server refused, and how many failed.
+ *
+ * The server makes a synced game the signed-in player's, and each game is sent with whoever is
+ * signed in then (`signedInId`): once that is no longer the game's host, the sync stops, and the
+ * games left wait for their host to sign in again.
  */
-export async function syncOfflineGames(games, { send, markSynced, markRefused }) {
+export async function syncOfflineGames(games, { send, markSynced, markRefused, signedInId }) {
   const counts = { synced: 0, refused: 0, errors: 0 };
   for (const game of games) {
+    if (signedInId() !== game.hostId) break;
     const outcome = await syncOne(game, send);
     if (outcome === 'synced') {
       await markSynced(game.localId);

@@ -21,6 +21,7 @@ import {
 } from '../utils/offlineGame';
 import { syncOfflineGames, gamesToSync, syncStatusAfter } from '../utils/offlineSync';
 import { offlineSync } from '../services/api';
+import useAuthStore from '../context/authStore';
 
 /** Syncs the games played offline on this device that `hostId`, the signed-in player, hosted. */
 export default function useOfflineSync({ hostId } = {}) {
@@ -72,6 +73,8 @@ export default function useOfflineSync({ hostId } = {}) {
         send: (game) => offlineSync.sync({ ...game, localId: game.localId }),
         markSynced: markGameSynced,
         markRefused: markGameRefused,
+        // Who is signed in as each game is sent: a sync under way when the host signs out stops
+        signedInId: () => useAuthStore.getState().user?.id,
       });
     } finally {
       toSync.forEach((game) => inFlightRef.current.delete(game.localId));

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Bell, ScanLine, ChevronRight } from 'lucide-react';
 import { Button, Card, Pill } from '../../components/ui';
@@ -10,7 +10,8 @@ import { commerce, games } from '../../services/api';
 import useToast from '../../hooks/useToast';
 import { dismissRefusedGame, getRefusedGames, onOfflineGameRefused } from '../../utils/offlineGame';
 import OfflineGameInProgress from '../game/OfflineGameInProgress';
-import { inRecentGames, isExpired } from '../../utils/gameStatus';
+import GameHistoryCard from '../game/GameHistoryCard';
+import { inRecentGames } from '../../utils/gameStatus';
 
 /** How many discovery-feed items Home previews; the rest are on /discover. */
 const DISCOVER_PREVIEW = 2;
@@ -142,18 +143,7 @@ export default function HomePage() {
           <ul>
             {recentGames.map((g) => (
               <li key={g.gameId}>
-                <Link to={`/game/results/${g.gameId}`} className="block">
-                  <Card interactive className="mb-2 flex justify-between items-center">
-                    <div>
-                      <div className="text-sm font-semibold text-cin-cream font-body">{g.bottle?.name}</div>
-                      <div className="text-xs text-cin-muted font-body mt-0.5">{new Date(g.playedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</div>
-                    </div>
-                    {/* An expired game ended without results, so it has no score to show */}
-                    {isExpired(g.status)
-                      ? <Pill color="muted">{t('home.expired')}</Pill>
-                      : <div className={`text-base font-display font-extrabold ${g.yourScore > 0 ? 'text-cin-green' : 'text-cin-red'}`}>{g.yourScore > 0 ? `+${g.yourScore}` : g.yourScore}</div>}
-                  </Card>
-                </Link>
+                <GameHistoryCard game={g} />
               </li>
             ))}
           </ul>

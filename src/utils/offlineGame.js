@@ -117,6 +117,19 @@ async function evictOldBottles(db) {
 
 // ── Pending Offline Games ──
 
+// Whoever listens (onOfflineGameSaved) for each game saved on the device
+const savedListeners = new Set();
+
+/**
+ * Call `listener` each time a game played offline has been saved on the device: a sync can then send
+ * it if the device is online, which it may have been all along (the server unreachable, say). Returns
+ * a function that stops listening.
+ */
+export function onOfflineGameSaved(listener) {
+  savedListeners.add(listener);
+  return () => savedListeners.delete(listener);
+}
+
 export async function saveOfflineGame(gameData) {
   const db = await openDB();
   const entry = {
@@ -128,6 +141,7 @@ export async function saveOfflineGame(gameData) {
   const tx = db.transaction(PENDING_GAMES_STORE, 'readwrite');
   tx.objectStore(PENDING_GAMES_STORE).put(entry);
   await committed(tx);
+  savedListeners.forEach((listener) => listener(entry.localId));
   return entry.localId;
 }
 

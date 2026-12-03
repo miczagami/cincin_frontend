@@ -18,6 +18,7 @@ import {
   markGameSynced,
   markGameRefused,
   clearSyncedGames,
+  onOfflineGameSaved,
 } from '../utils/offlineGame';
 import { syncOfflineGames, gamesToSync, syncStatusAfter } from '../utils/offlineSync';
 import { offlineSync } from '../services/api';
@@ -119,6 +120,12 @@ export default function useOfflineSync({ hostId } = {}) {
 
     return () => window.removeEventListener('online', handleOnline);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A game saved while the device is online (it came back online during the game, or the server
+  // couldn't be reached though the device was online) has no coming back online to sync it
+  useEffect(() => onOfflineGameSaved(() => {
+    if (navigator.onLine) syncAll();
+  }), [syncAll]);
 
   return {
     syncStatus,

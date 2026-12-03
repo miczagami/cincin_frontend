@@ -88,12 +88,13 @@ async function optOut(page, player) {
   await page.getByRole('button', { name: /^opt out$/i }).click();
 }
 
-/** The host ends the game from their turn. */
+/** The host ends the game from their turn, and is told whether it was kept on the device. */
 async function endGame(page) {
   await expect(page.getByText('Pass the phone to')).toBeVisible();
   await page.getByRole('button', { name: /i'm ready/i }).click();
   await page.getByRole('button', { name: /^end game$/i }).click();
   await page.getByRole('dialog', { name: 'End Game?' }).getByRole('button', { name: /^end game$/i }).click();
+  await expect(page.getByRole('status')).toHaveText(/on this device|nothing to add/i);
 }
 
 test("a pass-the-phone game played offline, with guests and an opt-out, syncs once online into the host's history with each player's score", async ({ browser }) => {
@@ -288,4 +289,21 @@ test("an offline game the device couldn't save tells the host it won't be added 
 
   await expect(page.getByText(/couldn't be saved on this device/i)).toBeVisible();
   await expect(page.getByText(/saved on this device\. /i)).toHaveCount(0);
+});
+
+// The device is online, but creating the game got no answer (the server can't be reached): the game
+// is played on the device, and once it ends there is no coming back online to sync it
+test('a game played on the device while it is online syncs as soon as it ends', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await page.route('**/api/games', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
+  await pickBottle(page);
+  await savedForOffline(page, BOTTLE_ID);
+  await page.getByPlaceholder('Add player name').fill('Sam');
+  await page.getByRole('button', { name: 'Add' }).click();
+  await page.getByRole('button', { name: /create game/i }).click();
+  await guess(page, 'Test Host', 'Rainier cherry');
+
+  await endGame(page);
+
+  await expect(toast(page, 'now in your history')).toHaveCount(1);
 });

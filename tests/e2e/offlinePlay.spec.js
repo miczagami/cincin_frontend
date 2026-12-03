@@ -424,3 +424,26 @@ test("an offline game whose app closed on a guess's result is offered on Home on
   await reopened.reload();
   await expect(inProgress(reopened).getByRole('button', { name: 'Resume' })).toBeVisible();
 });
+
+test('discarding an offline game in progress asks first, and a discarded game is no longer offered and never syncs', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  let syncs = 0;
+  await page.context().route('**/api/games/offline-sync', (route) => { syncs += 1; return route.continue(); });
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+  const reopened = await reopenApp(page, 'host@test.com');
+  const confirm = reopened.getByRole('dialog', { name: 'Discard this game?' });
+
+  await inProgress(reopened).getByRole('button', { name: 'Discard' }).click();
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirm).toHaveCount(0);
+  await inProgress(reopened).getByRole('button', { name: 'Discard' }).click();
+  await confirm.getByRole('button', { name: 'Discard' }).click();
+
+  await expect(inProgress(reopened)).toHaveCount(0);
+  expect(await gameInProgressOf(reopened)).toBeNull();
+  await reopened.reload();
+  await expect(reopened.getByText('Welcome back')).toBeVisible();
+  await expect(inProgress(reopened)).toHaveCount(0);
+  expect(syncs).toBe(0);
+});

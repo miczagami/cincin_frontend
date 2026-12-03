@@ -3,15 +3,19 @@
  * each guess against the bottle saved on the device; once the game ends it is kept on the device
  * (saveOfflineGame) and syncs to the server when the device is back online (useOfflineSync).
  *
+ * Until then the device keeps the game in progress (#74) as each turn ends, so a reload or the app
+ * closing doesn't lose it: the host is offered it again (OfflineGameInProgress), and it carries on
+ * with the next turn.
+ *
  * Unlike a game on the server, it has no guess timer: a sync replays guesses and opt-outs only, so a
  * turn the timer skipped couldn't be sent.
  */
 
-import { useState, useReducer, useCallback } from 'react';
+import { useState, useReducer, useCallback, useEffect, useRef } from 'react';
 import { Button, Card, Input } from '../../components/ui';
 import FocusTrap from '../../components/ui/FocusTrap';
-import { saveOfflineGame } from '../../utils/offlineGame';
-import { offlineGameRecord } from '../../utils/offlinePlay';
+import { saveOfflineGame, keepGameInProgress, discardGameInProgress } from '../../utils/offlineGame';
+import { offlineGameRecord, gameInProgress } from '../../utils/offlinePlay';
 
 const PHASE = {
   INTERSTITIAL: 'interstitial',
@@ -24,6 +28,7 @@ const PHASE = {
 const MAX_GUESS_LENGTH = 200;
 
 const OFFLINE_NOTE = "You're offline: this game is played on this device, and added to your history once you're back online.";
+const NOT_KEPT_NOTE = "This game couldn't be kept on this device as it stands: if the app closes, it can't be resumed.";
 
 export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
   const [phase, setPhase] = useState(PHASE.INTERSTITIAL);
@@ -33,30 +38,62 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
   const [confirmEndGame, setConfirmEndGame] = useState(false);
   // How keeping the ended game went: 'saved', 'nothing' (no turn was taken) or 'failed'
   const [kept, setKept] = useState(null);
+  // Whether the device failed to keep the game in progress as the last turn ended
+  const [keepFailed, setKeepFailed] = useState(false);
   // The engine changes in place, so each move it makes renders the page again
   const [, engineMoved] = useReducer((n) => n + 1, 0);
 
-  const endGame = async () => {
-    setConfirmEndGame(false);
-    setPhase(PHASE.ENDED);
+  // Each write to the device waits for the one before: one begun later could otherwise land first,
+  // and keep an older turn, or keep the game in progress after it was saved as ended
+  const lastWrite = useRef(Promise.resolve());
+  const write = (save) => {
+    lastWrite.current = lastWrite.current.then(save, save);
+    return lastWrite.current;
+  };
+
+  // Keep the game as it stands, at the start of a turn. A write that fails doesn't stop the game:
+  // the host is told it can't be resumed until a later turn's write succeeds
+  const keepTurn = () => {
+    const kept = gameInProgress(game, { hostId, showScores });
+    write(() => keepGameInProgress(kept)).then(() => setKeepFailed(false), () => setKeepFailed(true));
+  };
+
+  // Kept as it starts (or is resumed), so it is offered again even if no turn ends before a reload
+  useEffect(keepTurn, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keep the ended game to sync, in place of the game in progress it was
+  const finish = async () => {
     const record = offlineGameRecord(game, hostId);
-    if (!record) { setKept('nothing'); return; }
+    if (!record) {
+      // Nothing to sync, nor to resume. If the device fails to forget it, it is offered again: harmless,
+      // as no turn was taken
+      await write(() => discardGameInProgress(hostId)).catch(() => {});
+      setKept('nothing');
+      return;
+    }
     try {
-      await saveOfflineGame(record);
+      await write(() => saveOfflineGame(record));
       setKept('saved');
     } catch {
       setKept('failed');
     }
   };
 
-  // The next active player's turn, or the end of the game when its rounds are up or everyone opted out
-  const nextTurn = () => {
+  const endGame = () => {
+    setConfirmEndGame(false);
+    setPhase(PHASE.ENDED);
+    finish();
+  };
+
+  // The turn just played is over: the game moves to the next active player's turn and is kept as it
+  // stands, or, once its rounds are up or everyone opted out, ends and is kept to sync. False then.
+  const turnOver = () => {
     if (game.advanceTurn()) {
-      engineMoved();
-      setPhase(PHASE.INTERSTITIAL);
-    } else {
-      endGame();
+      keepTurn();
+      return true;
     }
+    finish();
+    return false;
   };
 
   const handleGuess = () => {
@@ -64,19 +101,29 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
     if (!text) return;
     setLastResult(game.submitGuess(text));
     setGuessText('');
+    // Over as soon as it is guessed, so the device keeps the guess even if the app closes on its result
+    turnOver();
     setPhase(PHASE.FEEDBACK);
+  };
+
+  // From a guess's result, to the next player's turn or the end of the game
+  const nextTurn = () => {
+    engineMoved();
+    setPhase(game.status === 'ENDED' ? PHASE.ENDED : PHASE.INTERSTITIAL);
   };
 
   const handleOptOut = () => {
     game.optOut();
     setConfirmOptOut(false);
-    nextTurn();
+    engineMoved();
+    setPhase(turnOver() ? PHASE.INTERSTITIAL : PHASE.ENDED);
   };
 
   // Stable, so the dialog's focus trap isn't set up afresh on each render
   const closeEndGame = useCallback(() => setConfirmEndGame(false), []);
 
   const player = game.currentPlayer;
+  const notKept = keepFailed && <p className="text-cin-red text-xs text-center my-3 max-w-sm mx-auto" role="status">{NOT_KEPT_NOTE}</p>;
 
   if (phase === PHASE.ENDED) {
     const { players } = game.getResults();
@@ -111,6 +158,7 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
         <p className="text-cin-gold text-2xl font-bold mb-8">{player?.name}</p>
         <p className="text-cin-muted text-sm mb-2">Round {game.round} · {game.bottle?.name}</p>
         <p className="text-cin-muted text-xs text-center mb-6 max-w-sm">{OFFLINE_NOTE}</p>
+        {notKept}
         <Button variant="primary" className="w-full max-w-sm" onClick={() => setPhase(PHASE.GUESSING)}>
           I'm Ready
         </Button>
@@ -122,7 +170,7 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
     return (
       <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
         <div className="text-center mt-8">
-          <p className="text-cin-muted text-sm mb-2">Round {game.round}</p>
+          <p className="text-cin-muted text-sm mb-2">Round {lastResult?.round}</p>
           {lastResult && (
             <Card className="mb-4">
               <span className="text-3xl">{lastResult.isCorrect ? '✅' : '❌'}</span>
@@ -143,6 +191,7 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
               ))}
             </Card>
           )}
+          {notKept}
           <Button variant="primary" className="w-full" onClick={nextTurn}>Next Turn</Button>
         </div>
       </div>
@@ -156,6 +205,7 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
         <p className="text-cin-muted text-xs">Round {game.round} · Offline</p>
         <p className="text-cin-cream text-sm font-medium">{player?.name}'s turn</p>
       </div>
+      {notKept}
 
       {game.bottle && (
         <p className="text-cin-muted text-xs mb-4">

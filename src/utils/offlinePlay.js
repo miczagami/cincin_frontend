@@ -1,0 +1,52 @@
+/**
+ * Playing a pass-the-phone game with no connection (#68). Game setup saves the bottle on the device
+ * while online (GET /api/bottles/:bottleId/cache); with no connection the host plays it there, on an
+ * OfflineGameEngine, and the game is kept until it syncs (useOfflineSync).
+ */
+
+import { OfflineGameEngine } from './offlineGame.js';
+
+/**
+ * The bottle as it is saved on the device (cacheBottle) from the server's cache answer: the bottle,
+ * with the tasting notes the game scores guesses against.
+ */
+export function offlineBottle(cacheAnswer) {
+  return { ...cacheAnswer.bottle, noteRange: cacheAnswer.noteRange, tastingNotes: cacheAnswer.tastingNotes };
+}
+
+/**
+ * A pass-the-phone game of `bottle` (one offlineBottle made) with the game setup's `config`. The
+ * server makes the host its first player and the guests after, in the order sent, so the game is
+ * played in that order too: its sync replays each turn where it was played.
+ */
+export function startOfflineGame({ bottle, hostName, guestPlayerNames, config }) {
+  return new OfflineGameEngine({
+    bottle,
+    players: [{ name: hostName }, ...guestPlayerNames.map((name) => ({ name, isGuest: true }))],
+    config: {
+      mode: config.gameMode,
+      maxRounds: config.maxRounds,
+      roundTimerSecs: config.roundTimer,
+    },
+  });
+}
+
+/**
+ * What the device keeps of a finished offline game until it syncs: the turns the server replays
+ * (toSyncPayload), the ID of the player who hosted it, so it syncs as theirs whoever is signed in
+ * once the device is back online, and the bottle's name, to show the game by. Null for a game ended
+ * before anyone took a turn, which the server would refuse: nothing was played.
+ */
+export function offlineGameRecord(game, hostId) {
+  const payload = game.toSyncPayload();
+  if (payload.rounds.length === 0) return null;
+  return { ...payload, hostId, bottleName: game.bottle.name };
+}
+
+/**
+ * Whether `err` is a call to the API that failed for lack of connection: it got no answer at all
+ * (axios's error has no response). Any other error, a fault in the app say, is not.
+ */
+export function isNoConnection(err) {
+  return Boolean(err?.isAxiosError) && !err.response;
+}

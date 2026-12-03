@@ -44,9 +44,10 @@ export function offlineGameRecord(game, hostId) {
 }
 
 /**
- * Whether `err` is a call to the API that failed for lack of connection: it got no answer at all
- * (axios's error has no response). Any other error, a fault in the app say, is not.
+ * Whether `err` is a call to the API that failed for lack of connection: it never reached the
+ * server (axios's network error, which has no response). A call that timed out is not: it may have
+ * reached the server, which may have created the game. Nor is any other error, a fault in the app say.
  */
 export function isNoConnection(err) {
-  return Boolean(err?.isAxiosError) && !err.response;
+  return err?.code === 'ERR_NETWORK';
 }

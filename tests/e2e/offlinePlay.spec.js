@@ -544,6 +544,7 @@ test('discarding an offline game in progress asks first, and a discarded game is
   await reopened.reload();
   await expect(reopened.getByText('Welcome back')).toBeVisible();
   await expect(inProgress(reopened)).toHaveCount(0);
+  expect(await offlineGames(reopened)).toEqual([]); // nothing is left to sync
   expect(syncs).toBe(0);
 });
 

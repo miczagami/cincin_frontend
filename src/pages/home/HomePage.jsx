@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Bell, ScanLine, ChevronRight } from 'lucide-react';
 import { Button, Card, Pill } from '../../components/ui';
@@ -136,9 +136,10 @@ export default function HomePage() {
 
       {recentGames.length > 0 && (
         <section aria-labelledby="home-recent-games" className="px-5 mt-6">
-          {/* No "See all" until there is a full history page to open (#80) */}
           <div className="flex justify-between items-center mb-3">
             <h2 id="home-recent-games" className="text-base font-display font-bold text-cin-cream">{t('home.recentGames')}</h2>
+            {/* Every game, a page at a time (#80) */}
+            <Link to="/game/history" aria-label={t('home.seeAllGames')} className="text-xs text-cin-gold font-body flex items-center gap-0.5">{t('home.seeAll')} <ChevronRight className="w-3 h-3" /></Link>
           </div>
           <ul>
             {recentGames.map((g) => (

@@ -110,15 +110,18 @@ test('Recent Games lists the games a Pro player has played, from their history',
   await expect(newest.getByText('0', { exact: true })).toBeVisible();
 });
 
-test("Recent Games offers no 'See all' until there is a full history page to open", async ({ browser }) => {
+test("Recent Games' 'See all' opens the full game history", async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
   const game = await api(page, 'POST', '/games', { bottleId: BOTTLE_ID, multiplayerType: 'PASS_THE_PHONE', guestPlayerNames: ['Guesty'] });
   await api(page, 'POST', `/games/${game.id}/start`);
   await api(page, 'POST', `/games/${game.id}/end`);
   await page.goto('/');
 
-  await expect(recentGames(page).getByRole('listitem').first()).toBeVisible();
-  await expect(page.getByText('See all')).toHaveCount(0);
+  await recentGames(page).getByRole('link', { name: /See all/ }).click();
+
+  await expect(page).toHaveURL(/\/game\/history$/);
+  await expect(page.getByRole('heading', { name: 'Game History' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Game History' }).getByRole('listitem').first()).toBeVisible();
 });
 
 test('a free player, whose game history is Pro-only, sees no Recent Games section and no error', async ({ browser }) => {

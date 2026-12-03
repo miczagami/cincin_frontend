@@ -13,7 +13,7 @@ Playwright starts the Vite dev server itself.
 ```bash
 # in cincin_backend
 npx prisma migrate deploy && node prisma/seed.js
-AGE_VERIFY_PROVIDER=mock RATE_LIMIT_MAX=100000 AUTH_RATE_LIMIT_MAX=100000 \
+AGE_VERIFY_PROVIDER=mock PLAYER_RATE_LIMIT_MAX=100000 IP_RATE_LIMIT_MAX=100000 AUTH_RATE_LIMIT_MAX=100000 \
   npm start > /tmp/cincin-backend.log 2>&1 &
 
 # in cincin_frontend

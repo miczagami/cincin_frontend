@@ -76,7 +76,11 @@ jobs:
           APP_URL: http://localhost:3000
           AGE_VERIFY_PROVIDER: mock
           CRON_ENABLED: "false"
+          # The backend limits each player and each IP separately (miczagami/cincin_backend#35);
+          # RATE_LIMIT_MAX is what backends before that read
           RATE_LIMIT_MAX: "100000"
+          PLAYER_RATE_LIMIT_MAX: "100000"
+          IP_RATE_LIMIT_MAX: "100000"
           AUTH_RATE_LIMIT_MAX: "100000"
         run: |
           npm ci

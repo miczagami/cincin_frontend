@@ -720,6 +720,81 @@ test('a game in progress offered on game setup that another tab has since carrie
   await expect(inProgress(page)).toContainText('Round 2');
 });
 
+// ── Offered, a game in progress another tab has since ended or discarded ──
+
+/** In place of another tab of the app, end or discard the signed-in player's game in progress: it is gone. */
+function goneElsewhere(page) {
+  return page.evaluate(async () => {
+    const [{ default: useAuthStore }, { discardGameInProgress }] = await Promise.all([
+      import('/src/context/authStore.js'), import('/src/utils/offlineGame.js'),
+    ]);
+    await discardGameInProgress(useAuthStore.getState().user.id);
+  });
+}
+
+/** Play an offline game to Sam's turn, kept in progress, and reload online on game setup, where it is offered. */
+async function offeredOnGameSetup(page) {
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+  await keptAtTurnOf(page, 'Sam');
+  await page.context().setOffline(false);
+  await page.reload();
+  await expect(inProgress(page)).toBeVisible();
+}
+
+test('a game in progress offered on game setup that is gone by the time the host resumes it sends the host Home, told it is no longer there', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await offeredOnGameSetup(page);
+
+  await goneElsewhere(page);
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+
+  await expect(page).toHaveURL(/\/$/);
+  await expect(toast(page, 'no longer')).toHaveCount(1);
+  await expect(page.getByText('Welcome back')).toBeVisible();
+  await expect(inProgress(page)).toHaveCount(0);
+  await expect(page.getByText('Pass the phone to')).toHaveCount(0);
+});
+
+test('a game in progress offered on Home that is gone by the time the host resumes it is no longer offered, and the host is told', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await offeredOnGameSetup(page);
+  await page.goto('/');
+  await expect(inProgress(page)).toBeVisible();
+
+  await goneElsewhere(page);
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+
+  await expect(toast(page, 'no longer')).toHaveCount(1);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(inProgress(page)).toHaveCount(0);
+  await expect(page.getByText('Welcome back')).toBeVisible();
+});
+
+test('a game in progress resumed from Home that is gone by the time game setup reads it sends the host back Home, told it is no longer there', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  // Once window.readsLeft reads of the game in progress have found it, the next ones find it gone
+  await page.addInitScript(() => {
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function goneGet(key) {
+      if (this.name !== 'games-in-progress' || window.readsLeft === undefined) return get.call(this, key);
+      if (window.readsLeft > 0) { window.readsLeft -= 1; return get.call(this, key); }
+      return get.call(this, 'gone');
+    };
+  });
+  await offeredOnGameSetup(page);
+  await page.goto('/');
+  await expect(inProgress(page)).toBeVisible();
+
+  await page.evaluate(() => { window.readsLeft = 1; }); // Home's check before it goes to game setup
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+
+  await expect(toast(page, 'no longer')).toHaveCount(1);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByText('Welcome back')).toBeVisible();
+  await expect(page.getByText('Pass the phone to')).toHaveCount(0);
+});
+
 // ── The device failing to read or forget a game in progress (#74) ──
 
 test("an offline game in progress the device couldn't discard is still offered, and the host is told", async ({ browser }) => {

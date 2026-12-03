@@ -291,9 +291,10 @@ export class OfflineGameEngine {
   /**
    * The game as it stands, as plain data the device can keep (#74): restore() makes the same game
    * of it, to carry on where it was. A copy, so turns played after it was taken don't change it.
+   * Copied through JSON, as the game is plain data: structuredClone is missing before Safari 15.4.
    */
   toSaved() {
-    return structuredClone({
+    return JSON.parse(JSON.stringify({
       bottle: this.bottle,
       players: this.players,
       config: this.config,
@@ -301,7 +302,7 @@ export class OfflineGameEngine {
       turnIndex: this.turnIndex,
       claimedNotes: [...this.claimedNotes],
       history: this.history,
-    });
+    }));
   }
 
   /** The game `saved` (one toSaved() took), to carry on playing. */

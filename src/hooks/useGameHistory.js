@@ -1,93 +1,54 @@
 /**
- * Game History Offline Cache Mixin — Priority 5
- * Spec ref: Section 9.2 (Offline Behaviour)
+ * The player's game history (#80): the games Recent Games lists, loaded a page of
+ * GET /games/history at a time (utils/gameHistory). Loads the first page as it mounts.
  *
- * This file provides the game history caching logic that should be
- * integrated into the existing gameStore.js. Rather than replacing
- * the entire 300+ line gameStore (which manages the full game lifecycle),
- * this exports a standalone hook that wraps the existing API call with
- * write-through IndexedDB caching.
+ *   const { games, hasMore, status, loadMore } = useGameHistory();
  *
- * Usage in any page that shows game history:
- *   import useGameHistory from '../hooks/useGameHistory';
- *   const { history, isLoading, isCachedData, lastCachedAt, error, fetchHistory } = useGameHistory();
+ * `status` is 'loading', 'ready', 'failed' (the last load failed: what was listed stays, and
+ * loadMore tries again) or 'requiresPro' (history is Pro-only, and the server answered 403).
+ * `loadMore()` resolves to whether it loaded.
+ *
+ * Offline, the service worker answers GET /games/history from its API cache (sw.js), which is the
+ * signed-in player's and is emptied when they leave. Nothing else keeps the history on the device.
  */
 
-import { useState, useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { games as gamesApi } from '../services/api';
-import {
-  cacheGameHistory,
-  getCachedGameHistory,
-} from '../utils/offlineDataCache';
+import { NO_HISTORY, loadMoreHistory } from '../utils/gameHistory';
 
 export default function useGameHistory() {
-  const [history, setHistory] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isCachedData, setIsCachedData] = useState(false);
-  const [lastCachedAt, setLastCachedAt] = useState(null);
-  const [error, setError] = useState(null);
+  const [history, setHistory] = useState(NO_HISTORY);
+  const [status, setStatus] = useState('loading');
+  // What is loaded so far, and whether a load is under way, as of now rather than the last render
+  const loaded = useRef(NO_HISTORY);
+  const loading = useRef(false);
+  const live = useRef(false);
 
-  const fetchHistory = useCallback(async ({ limit = 20, offset = 0 } = {}) => {
-    setIsLoading(true);
-    setError(null);
-
+  const loadMore = useCallback(async () => {
+    if (loading.current || !loaded.current.hasMore) return false;
+    loading.current = true;
+    setStatus('loading');
     try {
-      const res = await gamesApi.history({ limit, offset });
-      const data = res.data || res;
-
-      // Cache the first page (offset=0) for offline viewing
-      if (offset === 0) {
-        try {
-          await cacheGameHistory(data);
-        } catch (cacheErr) {
-          console.warn('[GameHistory] Failed to cache:', cacheErr.message);
-        }
+      const next = await loadMoreHistory(loaded.current, (params) => gamesApi.history(params));
+      loaded.current = next;
+      if (live.current) {
+        setHistory(next);
+        setStatus('ready');
       }
-
-      setHistory(data);
-      setIsCachedData(false);
-      setLastCachedAt(null);
-      setIsLoading(false);
-      return data;
+      return true;
     } catch (err) {
-      const status = err.response?.status || err.status;
-
-      // 403 = not Pro — don't try cache, surface the error
-      if (status === 403) {
-        setError('Game history is a Pro feature.');
-        setIsLoading(false);
-        return null;
-      }
-
-      // Network or server error — try offline cache (first page only)
-      if (offset === 0) {
-        try {
-          const cached = await getCachedGameHistory();
-          if (cached) {
-            setHistory(cached.data);
-            setIsCachedData(true);
-            setLastCachedAt(cached.cachedAt);
-            setError(null);
-            setIsLoading(false);
-            return cached.data;
-          }
-        } catch (cacheErr) {
-          console.warn('[GameHistory] Failed to read cache:', cacheErr.message);
-        }
-      }
-
-      setError(err.response?.data?.error || 'Failed to load game history. You appear to be offline.');
-      setIsLoading(false);
-      return null;
+      if (live.current) setStatus(err.response?.status === 403 ? 'requiresPro' : 'failed');
+      return false;
+    } finally {
+      loading.current = false;
     }
   }, []);
 
-  return {
-    history,
-    isLoading,
-    isCachedData,
-    lastCachedAt,
-    error,
-    fetchHistory,
-  };
+  useEffect(() => {
+    live.current = true;
+    loadMore();
+    return () => { live.current = false; };
+  }, [loadMore]);
+
+  return { games: history.games, hasMore: history.hasMore, status, loadMore };
 }

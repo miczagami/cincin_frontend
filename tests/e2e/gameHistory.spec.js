@@ -176,3 +176,20 @@ test('an expired game is listed as expired, and opens to its results, which say 
   await expect(page).toHaveURL(new RegExp(`/game/results/${game.id}$`));
   await expect(page.getByRole('status').filter({ hasText: 'This game expired' })).toBeVisible();
 });
+
+// History is Pro-only (the server answers 403): the player is sent to upgrade as from the app's
+// other Pro features (Palate Profile, clubs), to /subscription
+test('a free player is told game history is a Pro feature, and offered the upgrade', async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com');
+  const history = page.waitForResponse('**/api/games/history*');
+  await page.goto('/game/history');
+
+  expect((await history).status()).toBe(403);
+  await expect(page.getByText('Game history is a Pro feature')).toBeVisible();
+  await expect(gameList(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Load more|Try again/ })).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Upgrade to Pro' }).click();
+  await expect(page).toHaveURL(/\/subscription$/);
+});

@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Button, EmptyState, ScreenHeader, Spinner } from '../../components/ui';
+import { Button, Card, EmptyState, ScreenHeader, Spinner } from '../../components/ui';
 import useGameHistory from '../../hooks/useGameHistory';
 import GameHistoryCard from './GameHistoryCard';
 
@@ -44,6 +44,15 @@ export default function GameHistoryPage() {
           <div role="status" aria-label={t('common.loading')} className="flex justify-center py-12"><Spinner /></div>
         )}
 
+        {/* History is Pro-only: the upgrade path the app's other Pro features offer (Palate Profile) */}
+        {status === 'requiresPro' && (
+          <Card className="mt-2 p-4">
+            <h2 className="text-base font-display font-bold text-cin-cream">{t('history.proTitle')}</h2>
+            <p className="text-sm text-cin-text font-body mt-1 mb-4">{t('history.proBody')}</p>
+            <Button onClick={() => navigate('/subscription')}>{t('history.upgrade')}</Button>
+          </Card>
+        )}
+
         {!hasMore && games.length === 0 && (
           <EmptyState title={t('history.emptyTitle')} subtitle={t('history.emptyBody')} />
         )}
@@ -62,7 +71,7 @@ export default function GameHistoryPage() {
           <p role="alert" className="text-sm text-cin-red font-body mt-3">{t('history.loadFailed')}</p>
         )}
 
-        {hasMore && !(firstLoad && loading) && (
+        {hasMore && !(firstLoad && loading) && status !== 'requiresPro' && (
           <div className="text-center py-4">
             {/* Not disabled while loading: a disabled button would drop the focus it holds */}
             <Button variant="outline" aria-disabled={loading} onClick={() => { if (!loading) showMore(); }}>

@@ -390,3 +390,26 @@ test('dismissing a game listed as not synced can be called off from the keyboard
   await expect(dismiss).toBeFocused();
   expect(await offlineGames(page)).toEqual([{ localId: 'mine-refused', hostId: me, refused: true }]);
 });
+
+test("a game listed as not synced that the device couldn't remove stays listed, and the player is told", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  // The device takes the removal, then fails it as it is committed
+  await page.addInitScript(() => {
+    const remove = IDBObjectStore.prototype.delete;
+    IDBObjectStore.prototype.delete = function failingDelete(...args) {
+      const request = remove.apply(this, args);
+      if (this.name === 'pending-games') this.transaction.abort();
+      return request;
+    };
+  });
+  const me = await currentUserId(page);
+  await keepOfflineGames(page, [{ localId: 'mine-refused', hostId: me, bottleName: 'My refused bottle', refused: true }]);
+  await page.reload();
+  const notSynced = page.getByRole('region', { name: 'Not synced' });
+
+  await notSynced.getByRole('button', { name: 'Dismiss My refused bottle' }).click();
+  await page.getByRole('dialog', { name: 'Remove this game?' }).getByRole('button', { name: 'Remove' }).click();
+
+  await expect(toast(page, "couldn't be removed from this device")).toHaveCount(1);
+  await expect(notSynced.getByRole('listitem')).toHaveText([/My refused bottle/]);
+});

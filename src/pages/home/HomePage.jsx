@@ -7,6 +7,7 @@ import FocusTrap from '../../components/ui/FocusTrap';
 import useAuthStore from '../../context/authStore';
 import Logo from '../../components/brand/Logo';
 import { commerce, games } from '../../services/api';
+import useToast from '../../hooks/useToast';
 import { dismissRefusedGame, getRefusedGames, onOfflineGameRefused } from '../../utils/offlineGame';
 
 /** How many discovery-feed items Home previews; the rest are on /discover. */
@@ -20,6 +21,7 @@ export default function HomePage() {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { user } = useAuthStore();
+  const toast = useToast();
   const [discoverItems, setDiscoverItems] = useState(null); // null until the feed answers
 
   useEffect(() => {
@@ -78,7 +80,7 @@ export default function HomePage() {
     setDismissing(null);
     dismissRefusedGame(localId)
       .then(() => setNotSynced((refused) => refused.filter((g) => g.localId !== localId)))
-      .catch(() => {}); // not removed: the game stays listed
+      .catch(() => toast.error(t('home.dismissFailed'))); // not removed: the game stays listed
   };
 
   return (

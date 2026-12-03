@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Bell, ScanLine, ChevronRight } from 'lucide-react';
-import { Card, Pill } from '../../components/ui';
+import { Button, Card, Pill } from '../../components/ui';
 import useAuthStore from '../../context/authStore';
 import Logo from '../../components/brand/Logo';
 import { commerce, games } from '../../services/api';
-import { getRefusedGames, onOfflineGameRefused } from '../../utils/offlineGame';
+import { dismissRefusedGame, getRefusedGames, onOfflineGameRefused } from '../../utils/offlineGame';
 
 /** How many discovery-feed items Home previews; the rest are on /discover. */
 const DISCOVER_PREVIEW = 2;
@@ -65,6 +65,17 @@ export default function HomePage() {
     const stopListening = onOfflineGameRefused(load);
     return () => { live = false; stopListening(); };
   }, [user?.id]);
+
+  // The game not synced the player asked to dismiss, while they confirm it: removed, it is gone for good
+  const [dismissing, setDismissing] = useState(null);
+
+  const dismiss = () => {
+    const { localId } = dismissing;
+    setDismissing(null);
+    dismissRefusedGame(localId)
+      .then(() => setNotSynced((refused) => refused.filter((g) => g.localId !== localId)))
+      .catch(() => {}); // not removed: the game stays listed
+  };
 
   return (
     <div className="animate-fade-in">
@@ -125,12 +136,32 @@ export default function HomePage() {
                     <div className="text-sm font-semibold text-cin-cream font-body">{g.bottleName}</div>
                     <div className="text-xs text-cin-muted font-body mt-0.5">{new Date(g.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</div>
                   </div>
-                  <Pill color="red">{t('home.notSynced')}</Pill>
+                  <div className="flex items-center gap-2">
+                    <Pill color="red">{t('home.notSynced')}</Pill>
+                    <button
+                      type="button"
+                      aria-label={t('home.dismissGame', { bottle: g.bottleName })}
+                      className="text-xs text-cin-muted font-body underline"
+                      onClick={() => setDismissing(g)}
+                    >
+                      {t('home.dismiss')}
+                    </button>
+                  </div>
                 </Card>
               </li>
             ))}
           </ul>
         </section>
+      )}
+
+      {dismissing && (
+        <div className="fixed inset-0 bg-cin-espresso/80 flex items-center justify-center z-50 px-5" role="dialog" aria-modal="true" aria-labelledby="home-dismiss-title">
+          <Card className="w-full max-w-sm">
+            <h3 id="home-dismiss-title" className="text-cin-cream font-semibold text-lg mb-2">{t('home.dismissTitle')}</h3>
+            <p className="text-cin-muted text-sm mb-4">{t('home.dismissBody')}</p>
+            <Button variant="primary" className="w-full !bg-cin-red" onClick={dismiss}>{t('home.dismissConfirm')}</Button>
+          </Card>
+        </div>
       )}
 
       <div className="px-5 mt-6">

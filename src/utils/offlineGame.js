@@ -182,6 +182,15 @@ export async function getRefusedGames(hostId) {
   });
 }
 
+// Remove from the device for good the game `localId`, one the server refused that the player dismissed
+// (#75): it never syncs, so kept it would only add to the games listed as not synced
+export async function dismissRefusedGame(localId) {
+  const db = await openDB();
+  const tx = db.transaction(PENDING_GAMES_STORE, 'readwrite');
+  tx.objectStore(PENDING_GAMES_STORE).delete(localId);
+  await committed(tx);
+}
+
 // Set `fields` on the game `localId` in the offline queue. Resolves without waiting for the write to
 // commit: a read begun after it still sees it, and a mark the device loses leaves the game waiting,
 // for the next sync to mark by the server's answer again (it knows a game it synced by its localId)

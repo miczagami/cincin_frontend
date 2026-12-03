@@ -461,3 +461,13 @@ test('an offline game in progress is offered only to its host, not to another pl
   const host = await reopenApp(other, 'host@test.com');
   await expect(inProgress(host).getByRole('button', { name: 'Resume' })).toBeVisible();
 });
+
+test('an offline game the host ends before anyone took a turn is no longer offered to resume', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await createWithNoConnection(page, ['Sam']);
+
+  await endGame(page);
+
+  await expect(page.getByText(/nothing to add to your history/i)).toBeVisible();
+  expect(await gameInProgressOf(page)).toBeNull();
+});

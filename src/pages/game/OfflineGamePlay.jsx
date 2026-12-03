@@ -14,7 +14,7 @@
 import { useState, useReducer, useCallback, useEffect, useRef } from 'react';
 import { Button, Card, Input } from '../../components/ui';
 import FocusTrap from '../../components/ui/FocusTrap';
-import { saveOfflineGame, keepGameInProgress } from '../../utils/offlineGame';
+import { saveOfflineGame, keepGameInProgress, discardGameInProgress } from '../../utils/offlineGame';
 import { offlineGameRecord, gameInProgress } from '../../utils/offlinePlay';
 
 const PHASE = {
@@ -60,7 +60,13 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
   // Keep the ended game to sync, in place of the game in progress it was
   const finish = async () => {
     const record = offlineGameRecord(game, hostId);
-    if (!record) { setKept('nothing'); return; }
+    if (!record) {
+      // Nothing to sync, nor to resume. If the device fails to forget it, it is offered again: harmless,
+      // as no turn was taken
+      await write(() => discardGameInProgress(hostId)).catch(() => {});
+      setKept('nothing');
+      return;
+    }
     try {
       await write(() => saveOfflineGame(record));
       setKept('saved');

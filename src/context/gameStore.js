@@ -16,6 +16,7 @@ import socketService from '../services/socketService';
 import useAuthStore from './authStore';
 import { afterEndFailed } from '../utils/gameEnd';
 import { DEFAULT_ROUNDS, DEFAULT_GUESS_TIMER } from '../utils/gameLimits';
+import { isNoConnection } from '../utils/offlinePlay';
 
 // ─── Backend → UI normalisers ───
 // Backend game statuses: LOBBY | IN_PROGRESS | COMPLETED | ABANDONED. The UI uses ENDED for finished games.
@@ -174,7 +175,8 @@ const useGameStore = create((set, get) => ({
     } catch (err) {
       const error = errorMessage(err, 'Failed to create game');
       set({ error, isLoading: false });
-      return { success: false, error };
+      // With no connection, a pass-the-phone game can be played on the device instead (#68)
+      return { success: false, error, noConnection: isNoConnection(err) };
     }
   },
 

@@ -7,6 +7,7 @@ import './i18n';
 import AppRouter from './AppRouter';
 import AppErrorBoundary from './components/layout/AppErrorBoundary';
 import ToastContainer from './components/ui/ToastContainer';
+import OfflineGameSync from './components/layout/OfflineGameSync';
 import useAuthStore from './context/authStore';
 
 // Bootstrap auth session on app load
@@ -18,6 +19,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
       <AppRouter />
       {/* Above every route, so toasts show on full-screen screens too, not only the bottom-nav ones */}
       <ToastContainer />
+      <OfflineGameSync />
     </AppErrorBoundary>
   </React.StrictMode>
 );

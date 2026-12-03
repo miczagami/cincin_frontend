@@ -22,7 +22,8 @@ import {
 import { syncOfflineGames, gamesToSync, syncStatusAfter } from '../utils/offlineSync';
 import { offlineSync } from '../services/api';
 
-export default function useOfflineSync() {
+/** Syncs the games played offline on this device that `hostId`, the signed-in player, hosted. */
+export default function useOfflineSync({ hostId } = {}) {
   const [syncStatus, setSyncStatus] = useState('idle'); // 'idle' | 'syncing' | 'success' | 'error'
   const [pendingCount, setPendingCount] = useState(0);
   const [lastSyncResult, setLastSyncResult] = useState(null);
@@ -54,8 +55,9 @@ export default function useOfflineSync() {
 
     // ── Idempotency guard ──
     // Skip games already being synced (multi-tab or rapid trigger), and any already marked synced
-    // (belt + suspenders with getPendingGames filter): nothing to show when that leaves none
-    const toSync = gamesToSync(queued, inFlightRef.current);
+    // (belt + suspenders with getPendingGames filter), and another player's: nothing to show when
+    // that leaves none
+    const toSync = gamesToSync(queued, inFlightRef.current, hostId);
     if (toSync.length === 0) return;
 
     setSyncStatus('syncing');
@@ -92,7 +94,7 @@ export default function useOfflineSync() {
     setTimeout(() => setSyncStatus('idle'), 5000);
 
     return result;
-  }, [checkPending]);
+  }, [checkPending, hostId]);
 
   // Auto-sync on reconnect
   useEffect(() => {

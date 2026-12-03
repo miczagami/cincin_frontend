@@ -1,0 +1,207 @@
+/**
+ * A pass-the-phone game played on this device with no connection (#68). The OfflineGameEngine scores
+ * each guess against the bottle saved on the device; once the game ends it is kept on the device
+ * (saveOfflineGame) and syncs to the server when the device is back online (useOfflineSync).
+ *
+ * Unlike a game on the server, it has no guess timer: a sync replays guesses and opt-outs only, so a
+ * turn the timer skipped couldn't be sent.
+ */
+
+import { useState, useReducer, useCallback } from 'react';
+import { Button, Card, Input } from '../../components/ui';
+import FocusTrap from '../../components/ui/FocusTrap';
+import { saveOfflineGame } from '../../utils/offlineGame';
+import { offlineGameRecord } from '../../utils/offlinePlay';
+
+const PHASE = {
+  INTERSTITIAL: 'interstitial',
+  GUESSING: 'guessing',
+  FEEDBACK: 'feedback',
+  ENDED: 'ended',
+};
+
+const OFFLINE_NOTE = "You're offline: this game is played on this device, and added to your history once you're back online.";
+
+export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
+  const [phase, setPhase] = useState(PHASE.INTERSTITIAL);
+  const [guessText, setGuessText] = useState('');
+  const [lastResult, setLastResult] = useState(null);
+  const [confirmOptOut, setConfirmOptOut] = useState(false);
+  const [confirmEndGame, setConfirmEndGame] = useState(false);
+  // How keeping the ended game went: 'saved', 'nothing' (no turn was taken) or 'failed'
+  const [kept, setKept] = useState(null);
+  // The engine changes in place, so each move it makes renders the page again
+  const [, engineMoved] = useReducer((n) => n + 1, 0);
+
+  const endGame = async () => {
+    setConfirmEndGame(false);
+    setPhase(PHASE.ENDED);
+    const record = offlineGameRecord(game, hostId);
+    if (!record) { setKept('nothing'); return; }
+    try {
+      await saveOfflineGame(record);
+      setKept('saved');
+    } catch {
+      setKept('failed');
+    }
+  };
+
+  // The next active player's turn, or the end of the game when its rounds are up or everyone opted out
+  const nextTurn = () => {
+    if (game.advanceTurn()) {
+      engineMoved();
+      setPhase(PHASE.INTERSTITIAL);
+    } else {
+      endGame();
+    }
+  };
+
+  const handleGuess = () => {
+    const text = guessText.trim();
+    if (!text) return;
+    setLastResult(game.submitGuess(text));
+    setGuessText('');
+    setPhase(PHASE.FEEDBACK);
+  };
+
+  const handleOptOut = () => {
+    game.optOut();
+    setConfirmOptOut(false);
+    nextTurn();
+  };
+
+  // Stable, so the dialog's focus trap isn't set up afresh on each render
+  const closeEndGame = useCallback(() => setConfirmEndGame(false), []);
+
+  const player = game.currentPlayer;
+
+  if (phase === PHASE.ENDED) {
+    const { players } = game.getResults();
+    return (
+      <div className="min-h-dvh bg-cin-espresso px-5 pt-8 pb-8">
+        <h2 className="text-cin-cream text-xl font-bold text-center mb-2">Game Over</h2>
+        <p className="text-cin-muted text-sm text-center mb-6" role="status">
+          {kept === 'saved' && "Saved on this device. It's added to your history once you're back online."}
+          {kept === 'nothing' && 'No one took a turn, so there is nothing to add to your history.'}
+          {kept === 'failed' && "This game couldn't be saved on this device, so it won't be added to your history."}
+        </p>
+        <Card className="mb-6">
+          <ol className="space-y-1">
+            {players.map((p) => (
+              <li key={p.order} className="flex items-center justify-between py-1">
+                <span className="text-cin-text text-sm">{p.name}</span>
+                <span className="text-cin-cream font-bold">{p.score}</span>
+              </li>
+            ))}
+          </ol>
+        </Card>
+        <Button variant="primary" className="w-full" onClick={onDone}>Done</Button>
+      </div>
+    );
+  }
+
+  if (phase === PHASE.INTERSTITIAL) {
+    return (
+      <div className="min-h-dvh bg-cin-espresso flex flex-col items-center justify-center px-5">
+        <span className="text-5xl mb-6">📱</span>
+        <h2 className="text-cin-cream text-xl font-bold mb-2">Pass the phone to</h2>
+        <p className="text-cin-gold text-2xl font-bold mb-8">{player?.name}</p>
+        <p className="text-cin-muted text-sm mb-2">Round {game.round} · {game.bottle?.name}</p>
+        <p className="text-cin-muted text-xs text-center mb-6 max-w-sm">{OFFLINE_NOTE}</p>
+        <Button variant="primary" className="w-full max-w-sm" onClick={() => setPhase(PHASE.GUESSING)}>
+          I'm Ready
+        </Button>
+      </div>
+    );
+  }
+
+  if (phase === PHASE.FEEDBACK) {
+    return (
+      <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+        <div className="text-center mt-8">
+          <p className="text-cin-muted text-sm mb-2">Round {game.round}</p>
+          {lastResult && (
+            <Card className="mb-4">
+              <span className="text-3xl">{lastResult.isCorrect ? '✅' : '❌'}</span>
+              <p className="text-cin-cream text-lg font-bold mt-2">{lastResult.isCorrect ? 'Correct!' : 'Wrong'}</p>
+              <p className="text-cin-muted text-sm">
+                {lastResult.isCorrect ? `+${lastResult.points} points` : `${lastResult.points} points`}
+              </p>
+            </Card>
+          )}
+          {showScores && (
+            <Card className="mb-4">
+              <p className="text-cin-muted text-xs uppercase tracking-wider mb-2">Scoreboard</p>
+              {game.getResults().players.map((p, i) => (
+                <div key={p.order} className="flex items-center justify-between py-1">
+                  <span className="text-cin-text text-sm">{i + 1}. {p.name}</span>
+                  <span className="text-cin-cream font-bold">{p.score}</span>
+                </div>
+              ))}
+            </Card>
+          )}
+          <Button variant="primary" className="w-full" onClick={nextTurn}>Next Turn</Button>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Guessing ──
+  return (
+    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+      <div className="mb-4">
+        <p className="text-cin-muted text-xs">Round {game.round} · Offline</p>
+        <p className="text-cin-cream text-sm font-medium">{player?.name}'s turn</p>
+      </div>
+
+      {game.bottle && (
+        <p className="text-cin-muted text-xs mb-4">
+          {game.bottle.name} · {game.bottle.noteRange ? `${game.bottle.noteRange.low}–${game.bottle.noteRange.high}` : 'several'} notes to find
+        </p>
+      )}
+
+      <Card className="mb-4">
+        <Input placeholder="Type a tasting note..." value={guessText}
+          onChange={(e) => setGuessText(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && handleGuess()} autoFocus />
+        <Button variant="primary" className="w-full mt-3" onClick={handleGuess} disabled={!guessText.trim()}>
+          Submit Guess
+        </Button>
+      </Card>
+
+      {!confirmOptOut ? (
+        <button className="w-full text-cin-muted text-sm py-2" onClick={() => setConfirmOptOut(true)}>
+          Opt Out (lock score)
+        </button>
+      ) : (
+        <Card className="border-cin-red/30">
+          <p className="text-cin-cream text-sm mb-3">Are you sure? Your score will be locked and you can't rejoin.</p>
+          <div className="flex gap-3">
+            <Button variant="outline" className="flex-1" onClick={() => setConfirmOptOut(false)}>Cancel</Button>
+            <Button variant="primary" className="flex-1 !bg-cin-red" onClick={handleOptOut}>Opt Out</Button>
+          </div>
+        </Card>
+      )}
+
+      {/* The host holds the phone for every turn, so End Game is on each */}
+      <button className="w-full text-cin-red text-xs mt-4 py-2" onClick={() => setConfirmEndGame(true)}>
+        End Game
+      </button>
+
+      {confirmEndGame && (
+        <FocusTrap active onEscape={closeEndGame}>
+          <div className="fixed inset-0 bg-cin-espresso/80 flex items-center justify-center z-50 px-5" role="dialog" aria-modal="true" aria-labelledby="offline-end-game-title">
+            <Card className="w-full max-w-sm">
+              <h3 id="offline-end-game-title" className="text-cin-cream font-semibold text-lg mb-2">End Game?</h3>
+              <p className="text-cin-muted text-sm mb-4">The game ends with the scores as they are now.</p>
+              <div className="flex gap-3">
+                <Button variant="outline" className="flex-1" onClick={closeEndGame}>Cancel</Button>
+                <Button variant="primary" className="flex-1 !bg-cin-red" onClick={endGame}>End Game</Button>
+              </div>
+            </Card>
+          </div>
+        </FocusTrap>
+      )}
+    </div>
+  );
+}

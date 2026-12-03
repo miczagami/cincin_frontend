@@ -1,0 +1,236 @@
+/**
+ * A pass-the-phone game played with no connection (#68): game setup saves the bottle on the device
+ * while online, the host plays the game on the device, and it syncs to the server once the device is
+ * back online (POST /api/games/offline-sync, miczagami/cincin_backend#32).
+ */
+import { test, expect } from '@playwright/test';
+import { signIn, pickBottle, api, toast, currentUserId, BOTTLE, BOTTLE_ID } from './helpers';
+
+/** Wait until game setup has saved the bottle `id`, with its tasting notes, for offline play. */
+async function savedForOffline(page, id) {
+  await expect.poll(() => page.evaluate((id) => new Promise((resolve) => {
+    const open = indexedDB.open('cincin-offline');
+    open.onerror = () => resolve(0);
+    open.onsuccess = () => {
+      const db = open.result;
+      if (!db.objectStoreNames.contains('bottles')) return resolve(0);
+      const get = db.transaction('bottles').objectStore('bottles').get(id);
+      get.onsuccess = () => resolve(get.result?.tastingNotes?.length || 0);
+      get.onerror = () => resolve(0);
+    };
+  }), id)).toBeGreaterThan(0);
+}
+
+/** The games played offline that this device keeps (utils/offlineGame.js), with whether each is refused. */
+function offlineGames(page) {
+  return page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('cincin-offline', 3);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const all = open.result.transaction('pending-games').objectStore('pending-games').getAll();
+      all.onsuccess = () => resolve(all.result.map((g) => ({ hostId: g.hostId, refused: Boolean(g.refused) })));
+      all.onerror = () => reject(all.error);
+    };
+  }));
+}
+
+/** Set up a pass-the-phone game of the seeded bottle (unless `bottlePicked` already) with `guests`, online, then lose the connection and create it. */
+async function createWithNoConnection(page, guests, { bottlePicked = false } = {}) {
+  if (!bottlePicked) await pickBottle(page);
+  await savedForOffline(page, BOTTLE_ID);
+  for (const name of guests) {
+    await page.getByPlaceholder('Add player name').fill(name);
+    await page.getByRole('button', { name: 'Add' }).click();
+  }
+  await page.context().setOffline(true);
+  await page.getByRole('button', { name: /create game/i }).click();
+}
+
+/** The player whose turn it is, handed the phone, guesses `note`. */
+async function guess(page, player, note) {
+  await expect(page.getByText('Pass the phone to')).toBeVisible();
+  await expect(page.getByText(player, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /i'm ready/i }).click();
+  await page.getByPlaceholder('Type a tasting note...').fill(note);
+  await page.getByRole('button', { name: /submit guess/i }).click();
+  await expect(page.getByText(/Correct!|Wrong/)).toBeVisible();
+  await page.getByRole('button', { name: /next turn/i }).click();
+}
+
+/** The player whose turn it is, handed the phone, opts out. */
+async function optOut(page, player) {
+  await expect(page.getByText(player, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /i'm ready/i }).click();
+  await page.getByRole('button', { name: /opt out \(lock score\)/i }).click();
+  await page.getByRole('button', { name: /^opt out$/i }).click();
+}
+
+/** The host ends the game from their turn. */
+async function endGame(page) {
+  await expect(page.getByText('Pass the phone to')).toBeVisible();
+  await page.getByRole('button', { name: /i'm ready/i }).click();
+  await page.getByRole('button', { name: /^end game$/i }).click();
+  await page.getByRole('dialog', { name: 'End Game?' }).getByRole('button', { name: /^end game$/i }).click();
+}
+
+test("a pass-the-phone game played offline, with guests and an opt-out, syncs once online into the host's history with each player's score", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await createWithNoConnection(page, ['Sam', 'Alex']);
+
+  await guess(page, 'Test Host', 'Rainier cherry'); // a producer's specific note: 3
+  await guess(page, 'Sam', 'vanilla'); // a critic's specific note: 2
+  await optOut(page, 'Alex');
+  await endGame(page);
+
+  await expect(page.getByText(/saved on this device/i)).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveText([/Test Host\s*3/, /Sam\s*2/, /Alex\s*0/]);
+
+  await page.context().setOffline(false);
+
+  await expect(toast(page, 'now in your history')).toHaveCount(1);
+  const [synced] = (await api(page, 'GET', '/games/history?limit=1'));
+  expect(synced).toMatchObject({ status: 'COMPLETED', bottle: { id: BOTTLE_ID }, yourScore: 3, totalPlayers: 3 });
+  const results = await api(page, 'GET', `/games/${synced.gameId}/results`);
+  expect(results.leaderboard.map((p) => [p.displayName, p.totalScore])).toEqual([['Test Host', 3], ['Sam', 2], ['Alex', 0]]);
+
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('an offline game keeps the scoreboard hidden when the host set it so', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await pickBottle(page);
+  await page.getByText('Scoreboard Visibility').locator('xpath=../..').getByRole('switch').click();
+  await createWithNoConnection(page, ['Sam'], { bottlePicked: true });
+
+  await page.getByRole('button', { name: /i'm ready/i }).click();
+  await page.getByPlaceholder('Type a tasting note...').fill('Rainier cherry');
+  await page.getByRole('button', { name: /submit guess/i }).click();
+
+  await expect(page.getByText('Correct!')).toBeVisible();
+  await expect(page.getByText('Scoreboard')).toHaveCount(0);
+});
+
+test('a game played offline that the server refuses is shown as not synced, and is not sent again', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  let syncs = 0;
+  await page.route('**/api/games/offline-sync', (route) => {
+    syncs += 1;
+    return route.fulfill({ status: 422, json: { status: 'FAILED', error: 'Guest player not found' } });
+  });
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+  await guess(page, 'Sam', 'vanilla');
+  await endGame(page);
+
+  await page.context().setOffline(false);
+
+  await expect(toast(page, "couldn't be added to your history")).toHaveCount(1);
+  expect(syncs).toBe(1);
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Not synced' }).getByText(BOTTLE)).toBeVisible();
+
+  // Back online again, and the app opened afresh: each would sync a game still waiting
+  await page.context().setOffline(true);
+  await page.context().setOffline(false);
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Not synced' }).getByText(BOTTLE)).toBeVisible();
+  // The sync waits a moment after the device comes back online (useOfflineSync)
+  await page.waitForTimeout(3000);
+  expect(syncs).toBe(1);
+});
+
+test("with no connection, a game of a bottle that isn't saved on the device can't be played, and the host is told", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await page.route('**/api/bottles/*/cache', (route) => route.abort());
+  await pickBottle(page);
+  await page.getByPlaceholder('Add player name').fill('Sam');
+  await page.getByRole('button', { name: 'Add' }).click();
+  await page.context().setOffline(true);
+
+  await page.getByRole('button', { name: /create game/i }).click();
+
+  await expect(toast(page, "isn't saved on this device")).toHaveCount(1);
+  await expect(page.getByText('Pass the phone to')).toHaveCount(0);
+});
+
+test('an offline game ends once every player has opted out, and is kept to sync', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await createWithNoConnection(page, ['Sam']);
+
+  await optOut(page, 'Test Host');
+  await optOut(page, 'Sam');
+
+  await expect(page.getByText(/saved on this device/i)).toBeVisible();
+  expect(await offlineGames(page)).toHaveLength(1);
+});
+
+test('an offline game the host ends before anyone took a turn is not kept', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await createWithNoConnection(page, ['Sam']);
+
+  await endGame(page);
+
+  await expect(page.getByText(/nothing to add to your history/i)).toBeVisible();
+  expect(await offlineGames(page)).toEqual([]);
+});
+
+test('a game played offline whose sync failed is sent again once the device is back online', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  let syncs = 0;
+  await page.route('**/api/games/offline-sync', (route) => {
+    syncs += 1;
+    return route.fulfill({ status: 500, json: { status: 'FAILED', error: 'The game could not be synced' } });
+  });
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+  await endGame(page);
+  await page.context().setOffline(false);
+  await expect.poll(() => syncs).toBe(1);
+
+  await page.context().setOffline(true);
+  await page.context().setOffline(false);
+
+  await expect.poll(() => syncs).toBe(2);
+});
+
+// On a shared device, the server would make another player's game the signed-in player's
+test("only the signed-in player's games played offline are sent, and only those refused are listed as not synced", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const sent = [];
+  await page.route('**/api/games/offline-sync', (route) => {
+    sent.push(route.request().postDataJSON().localId);
+    return route.abort(); // no answer: the game waits for the next sync
+  });
+  const me = await currentUserId(page);
+  await page.evaluate((games) => new Promise((resolve, reject) => {
+    const open = indexedDB.open('cincin-offline', 3);
+    open.onupgradeneeded = () => {
+      open.result.createObjectStore('bottles', { keyPath: 'id' }).createIndex('lastUsed', 'lastUsed');
+      open.result.createObjectStore('pending-games', { keyPath: 'localId' });
+      open.result.createObjectStore('cached-data', { keyPath: 'key' });
+    };
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction('pending-games', 'readwrite');
+      for (const game of games) {
+        tx.objectStore('pending-games').put({
+          bottleId: 'b-1', rounds: [{ guesses: [{ guessText: 'cherry' }] }], createdAt: Date.now(), synced: false, ...game,
+        });
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    };
+  }), [
+    { localId: 'mine-waiting', hostId: me, bottleName: 'My waiting bottle' },
+    { localId: 'mine-refused', hostId: me, bottleName: 'My refused bottle', refused: true },
+    { localId: 'theirs-waiting', hostId: 'another-player', bottleName: 'Their waiting bottle' },
+    { localId: 'theirs-refused', hostId: 'another-player', bottleName: 'Their refused bottle', refused: true },
+  ]);
+
+  await page.reload();
+
+  const notSynced = page.getByRole('region', { name: 'Not synced' });
+  await expect(notSynced.getByRole('listitem')).toHaveText([/My refused bottle/]);
+  await expect.poll(() => sent).toEqual(['mine-waiting']);
+});

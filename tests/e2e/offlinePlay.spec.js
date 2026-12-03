@@ -394,6 +394,36 @@ test('dismissing a game listed as not synced can be called off from the keyboard
   expect(await offlineGames(page)).toEqual([{ localId: 'mine-refused', hostId: me, refused: true }]);
 });
 
+// The Dismiss button that opened the confirmation is gone with its game, so focus is put where the
+// player can carry on: the list, or once it is empty and gone, the top of Home
+test("dismissing a game listed as not synced moves focus to the list's heading, and dismissing the last to Home's heading", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const me = await currentUserId(page);
+  await keepOfflineGames(page, [
+    { localId: 'first-refused', hostId: me, bottleName: 'First refused bottle', refused: true, createdAt: 2 },
+    { localId: 'second-refused', hostId: me, bottleName: 'Second refused bottle', refused: true, createdAt: 1 },
+  ]);
+  await page.reload();
+  const notSynced = page.getByRole('region', { name: 'Not synced' });
+  const removeFromKeyboard = async (bottle) => {
+    await notSynced.getByRole('button', { name: `Dismiss ${bottle}` }).focus();
+    await page.keyboard.press('Enter');
+    const confirm = page.getByRole('dialog', { name: 'Remove this game?' });
+    await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(confirm.getByRole('button', { name: 'Remove' })).toBeFocused();
+    await page.keyboard.press('Enter');
+  };
+
+  await removeFromKeyboard('First refused bottle');
+  await expect(notSynced.getByRole('listitem')).toHaveText([/Second refused bottle/]);
+  await expect(page.getByRole('heading', { name: 'Not synced' })).toBeFocused();
+
+  await removeFromKeyboard('Second refused bottle');
+  await expect(notSynced).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+});
+
 test("a game listed as not synced that the device couldn't remove stays listed, and the player is told", async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
   // The device takes the removal, then fails it as it is committed

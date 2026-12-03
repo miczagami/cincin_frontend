@@ -191,3 +191,22 @@ test("a game in progress is kept as its host's, with its bottle's name and wheth
   assert.equal(kept.bottleName, 'Penfolds Bin 389');
   assert.equal(kept.showScores, false);
 });
+
+// Safari before 15.4 has no structuredClone, and the app is built for Safari 14 too: a game played
+// there is kept, and resumed, all the same
+test('a game in progress is kept, and resumes, on a browser with no structuredClone', (t) => {
+  const game = startFrom(CACHE_ANSWER, ['Sam']);
+  game.submitGuess('Rainier cherry');
+  game.advanceTurn();
+  const { structuredClone: deviceCopy } = globalThis;
+  delete globalThis.structuredClone;
+  t.after(() => { globalThis.structuredClone = deviceCopy; });
+
+  let kept;
+  assert.doesNotThrow(() => { kept = gameInProgress(game, { hostId: 'user-1', showScores: true }); });
+  const resumed = resumeOfflineGame(deviceCopy(kept));
+
+  assert.equal(resumed.currentPlayer.name, 'Sam');
+  assert.equal(resumed.players[0].score, 3);
+  assert.equal(resumed.submitGuess('vanilla').points, 2);
+});

@@ -54,8 +54,8 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
   // Keep the game as it stands, at the start of a turn. A write that fails doesn't stop the game:
   // the host is told it can't be resumed until a later turn's write succeeds
   const keepTurn = () => {
-    const kept = gameInProgress(game, { hostId, showScores });
-    write(() => keepGameInProgress(kept)).then(() => setKeepFailed(false), () => setKeepFailed(true));
+    const snapshot = gameInProgress(game, { hostId, showScores });
+    write(() => keepGameInProgress(snapshot)).then(() => setKeepFailed(false), () => setKeepFailed(true));
   };
 
   // Kept as it starts (or is resumed), so it is offered again even if no turn ends before a reload

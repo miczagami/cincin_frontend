@@ -240,6 +240,35 @@ export class OfflineGameEngine {
     this.history = [];
   }
 
+  /**
+   * The game as it stands, as plain data the device can keep (#74): restore() makes the same game
+   * of it, to carry on where it was. A copy, so turns played after it was taken don't change it.
+   */
+  toSaved() {
+    return structuredClone({
+      bottle: this.bottle,
+      players: this.players,
+      config: this.config,
+      round: this.round,
+      turnIndex: this.turnIndex,
+      claimedNotes: [...this.claimedNotes],
+      history: this.history,
+    });
+  }
+
+  /** The game `saved` (one toSaved() took), to carry on playing. */
+  static restore(saved) {
+    const game = new OfflineGameEngine({ bottle: saved.bottle, players: [], config: saved.config });
+    Object.assign(game, {
+      players: saved.players,
+      round: saved.round,
+      turnIndex: saved.turnIndex,
+      claimedNotes: new Set(saved.claimedNotes),
+      history: saved.history,
+    });
+    return game;
+  }
+
   get currentPlayer() { return this.players[this.turnIndex] || null; }
   get activePlayers() { return this.players.filter((p) => p.status === 'ACTIVE'); }
 

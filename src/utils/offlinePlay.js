@@ -51,3 +51,17 @@ export function offlineGameRecord(game, hostId) {
 export function isNoConnection(err) {
   return err?.code === 'ERR_NETWORK';
 }
+
+/**
+ * What the device keeps of an offline game in progress (#74), kept after each turn so that a reload
+ * or the app closing doesn't lose it: the game as it stands, whose it is (`hostId`: only they are
+ * offered it), whether its scoreboard shows, and the bottle's name, to offer it by.
+ */
+export function gameInProgress(game, { hostId, showScores }) {
+  return { hostId, showScores, bottleName: game.bottle?.name, game: game.toSaved() };
+}
+
+/** The game the device kept in progress (one gameInProgress made), to carry on playing. */
+export function resumeOfflineGame(kept) {
+  return OfflineGameEngine.restore(kept.game);
+}

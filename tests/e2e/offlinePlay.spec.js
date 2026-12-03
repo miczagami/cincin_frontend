@@ -34,6 +34,29 @@ function offlineGames(page) {
   }));
 }
 
+/** Keep `games` on the device as games played offline, waiting to sync unless one says otherwise. */
+function keepOfflineGames(page, games) {
+  return page.evaluate((games) => new Promise((resolve, reject) => {
+    const open = indexedDB.open('cincin-offline', 3);
+    open.onupgradeneeded = () => {
+      open.result.createObjectStore('bottles', { keyPath: 'id' }).createIndex('lastUsed', 'lastUsed');
+      open.result.createObjectStore('pending-games', { keyPath: 'localId' });
+      open.result.createObjectStore('cached-data', { keyPath: 'key' });
+    };
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction('pending-games', 'readwrite');
+      for (const game of games) {
+        tx.objectStore('pending-games').put({
+          bottleId: 'b-1', rounds: [{ guesses: [{ guessText: 'cherry' }] }], createdAt: Date.now(), synced: false, ...game,
+        });
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    };
+  }), games);
+}
+
 /** Set up a pass-the-phone game of the seeded bottle (unless `bottlePicked` already) with `guests`, online, then lose the connection and create it. */
 async function createWithNoConnection(page, guests, { bottlePicked = false } = {}) {
   if (!bottlePicked) await pickBottle(page);
@@ -203,25 +226,7 @@ test("only the signed-in player's games played offline are sent, and only those 
     return route.abort(); // no answer: the game waits for the next sync
   });
   const me = await currentUserId(page);
-  await page.evaluate((games) => new Promise((resolve, reject) => {
-    const open = indexedDB.open('cincin-offline', 3);
-    open.onupgradeneeded = () => {
-      open.result.createObjectStore('bottles', { keyPath: 'id' }).createIndex('lastUsed', 'lastUsed');
-      open.result.createObjectStore('pending-games', { keyPath: 'localId' });
-      open.result.createObjectStore('cached-data', { keyPath: 'key' });
-    };
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const tx = open.result.transaction('pending-games', 'readwrite');
-      for (const game of games) {
-        tx.objectStore('pending-games').put({
-          bottleId: 'b-1', rounds: [{ guesses: [{ guessText: 'cherry' }] }], createdAt: Date.now(), synced: false, ...game,
-        });
-      }
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    };
-  }), [
+  await keepOfflineGames(page, [
     { localId: 'mine-waiting', hostId: me, bottleName: 'My waiting bottle' },
     { localId: 'mine-refused', hostId: me, bottleName: 'My refused bottle', refused: true },
     { localId: 'theirs-waiting', hostId: 'another-player', bottleName: 'Their waiting bottle' },

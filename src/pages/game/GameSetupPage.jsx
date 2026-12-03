@@ -14,6 +14,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import useGameStore from '../../context/gameStore';
 import useAuthStore from '../../context/authStore';
 import useClubStore from '../../context/clubStore';
@@ -41,6 +42,7 @@ export default function GameSetupPage() {
   const bottle = location.state?.bottle || null;
   const noteRange = location.state?.noteRange || null;
   const toast = useToast();
+  const { t } = useTranslation();
 
   const user = useAuthStore((s) => s.user);
   const isPro = user?.subscriptionTier === 'PRO';
@@ -113,7 +115,14 @@ export default function GameSetupPage() {
       }),
       showScores: config.scoreboardVisible,
     };
-    const replacing = await getGameInProgress(user?.id).catch(() => null);
+    // Unread, the game in progress may be there: started, the new game would replace it unasked
+    let replacing;
+    try {
+      replacing = await getGameInProgress(user?.id);
+    } catch {
+      toast.error(t('offlineGame.readFailed'));
+      return;
+    }
     if (replacing) setStartOver({ ...started, replacing });
     else setOfflineGame(started);
   };

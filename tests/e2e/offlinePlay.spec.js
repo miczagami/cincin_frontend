@@ -714,3 +714,34 @@ test("an offline game in progress the device couldn't discard is still offered, 
   await expect(toast(page, "couldn't be discarded")).toHaveCount(1);
   await expect(inProgress(page).getByRole('button', { name: 'Resume' })).toBeVisible();
 });
+
+test("while the device can't read the game in progress, a new offline game isn't started over it, and the host is told", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  // Each read of the game in progress fails while window.readFails is set
+  await page.addInitScript(() => {
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function failingGet(...args) {
+      const request = get.apply(this, args);
+      if (window.readFails && this.name === 'games-in-progress') this.transaction.abort();
+      return request;
+    };
+  });
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+  await keptAtTurnOf(page, 'Sam');
+  await page.context().setOffline(false);
+  await page.reload();
+  await expect(inProgress(page)).toBeVisible();
+  await page.evaluate(() => { window.readFails = true; });
+
+  await createWithNoConnection(page, ['Alex'], { bottlePicked: true });
+
+  await expect(toast(page, "couldn't be read")).toHaveCount(1);
+  await expect(page.getByRole('dialog', { name: 'Discard your game in progress?' })).toHaveCount(0);
+  await expect(page.getByText('Pass the phone to')).toHaveCount(0);
+  await page.evaluate(() => { window.readFails = false; });
+  await page.context().setOffline(false);
+  await page.reload();
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+  await expect(page.getByText('Sam', { exact: true })).toBeVisible();
+});

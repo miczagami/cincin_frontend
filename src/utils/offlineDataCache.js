@@ -4,12 +4,11 @@
  *
  * IndexedDB persistence layer for offline viewing of:
  *   - Palate Profile dashboard data (all-time + recent views)
- *   - Game history (paginated, last-fetched snapshot)
  *   - User profile summary
  *
  * Uses the same IndexedDB database as offlineGame.js, opened by its openDB,
  * to avoid opening multiple databases. Adds two new object stores:
- *   - 'cached-data' — key-value store for JSON blobs (profile, history, etc.)
+ *   - 'cached-data' — key-value store for JSON blobs (profile, progress, user profile)
  *   - Reuses existing 'bottles' and 'pending-games' stores unchanged.
  *
  * Pattern: write-through cache. Network responses are cached on success;
@@ -25,7 +24,6 @@ const CACHED_DATA_STORE = 'cached-data';
 const KEY_PALATE_PROFILE_ALL_TIME = 'palate-profile:all_time';
 const KEY_PALATE_PROFILE_RECENT = 'palate-profile:recent';
 const KEY_PALATE_PROGRESS = 'palate-progress';
-const KEY_GAME_HISTORY = 'game-history';
 const KEY_USER_PROFILE = 'user-profile';
 
 // ── Generic get/set for cached-data store ──
@@ -102,16 +100,6 @@ export async function getCachedPalateProgress() {
   return getCachedData(KEY_PALATE_PROGRESS);
 }
 
-// ── Game History Cache ──
-
-export async function cacheGameHistory(historyData) {
-  await setCachedData(KEY_GAME_HISTORY, historyData);
-}
-
-export async function getCachedGameHistory() {
-  return getCachedData(KEY_GAME_HISTORY);
-}
-
 // ── User Profile Cache ──
 
 export async function cacheUserProfile(profileData) {
@@ -125,7 +113,7 @@ export async function getCachedUserProfile() {
 // ── Cache Management ──
 
 /**
- * Clear all offline data caches (profile, history, etc.).
+ * Clear all offline data caches (profile, progress, user profile).
  * Does NOT clear bottle cache or pending games — those are
  * managed separately via offlineGame.js.
  */
@@ -169,8 +157,6 @@ export default {
   getCachedPalateProfile,
   cachePalateProgress,
   getCachedPalateProgress,
-  cacheGameHistory,
-  getCachedGameHistory,
   cacheUserProfile,
   getCachedUserProfile,
   clearOfflineDataCache,

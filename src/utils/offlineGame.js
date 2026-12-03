@@ -4,7 +4,7 @@
  *
  * Priority 5 changes:
  * - DB_VERSION bumped from 2 to 3 to add 'cached-data' store used by
- *   offlineDataCache.js for Palate Profile and Game History caching.
+ *   offlineDataCache.js for Palate Profile caching.
  * - All existing functionality preserved exactly as Phase 2 implemented it.
  * - The new store is created in onupgradeneeded; existing data is not affected.
  *

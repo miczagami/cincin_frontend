@@ -10,7 +10,8 @@ import { commerce, games } from '../../services/api';
 import useToast from '../../hooks/useToast';
 import { dismissRefusedGame, getRefusedGames, onOfflineGameRefused } from '../../utils/offlineGame';
 import OfflineGameInProgress from '../game/OfflineGameInProgress';
-import { inRecentGames, isExpired } from '../../utils/gameStatus';
+import GameHistoryCard from '../game/GameHistoryCard';
+import { inRecentGames } from '../../utils/gameStatus';
 
 /** How many discovery-feed items Home previews; the rest are on /discover. */
 const DISCOVER_PREVIEW = 2;
@@ -135,25 +136,15 @@ export default function HomePage() {
 
       {recentGames.length > 0 && (
         <section aria-labelledby="home-recent-games" className="px-5 mt-6">
-          {/* No "See all" until there is a full history page to open (#80) */}
           <div className="flex justify-between items-center mb-3">
             <h2 id="home-recent-games" className="text-base font-display font-bold text-cin-cream">{t('home.recentGames')}</h2>
+            {/* Every game, a page at a time (#80) */}
+            <Link to="/game/history" aria-label={t('home.seeAllGames')} className="text-xs text-cin-gold font-body flex items-center gap-0.5">{t('home.seeAll')} <ChevronRight className="w-3 h-3" /></Link>
           </div>
           <ul>
             {recentGames.map((g) => (
               <li key={g.gameId}>
-                <Link to={`/game/results/${g.gameId}`} className="block">
-                  <Card interactive className="mb-2 flex justify-between items-center">
-                    <div>
-                      <div className="text-sm font-semibold text-cin-cream font-body">{g.bottle?.name}</div>
-                      <div className="text-xs text-cin-muted font-body mt-0.5">{new Date(g.playedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</div>
-                    </div>
-                    {/* An expired game ended without results, so it has no score to show */}
-                    {isExpired(g.status)
-                      ? <Pill color="muted">{t('home.expired')}</Pill>
-                      : <div className={`text-base font-display font-extrabold ${g.yourScore > 0 ? 'text-cin-green' : 'text-cin-red'}`}>{g.yourScore > 0 ? `+${g.yourScore}` : g.yourScore}</div>}
-                  </Card>
-                </Link>
+                <GameHistoryCard game={g} />
               </li>
             ))}
           </ul>

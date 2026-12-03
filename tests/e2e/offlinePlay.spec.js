@@ -4,7 +4,9 @@
  * back online (POST /api/games/offline-sync, miczagami/cincin_backend#32).
  */
 import { test, expect } from '@playwright/test';
-import { signIn, pickBottle, api, toast, currentUserId, BOTTLE, BOTTLE_ID } from './helpers';
+import {
+  signIn, fillLogin, pickBottle, api, toast, currentUserId, BOTTLE, BOTTLE_ID,
+} from './helpers';
 
 /** Wait until game setup has saved the bottle `id`, with its tasting notes, for offline play. */
 async function savedForOffline(page, id) {
@@ -21,14 +23,14 @@ async function savedForOffline(page, id) {
   }), id)).toBeGreaterThan(0);
 }
 
-/** The games played offline that this device keeps (utils/offlineGame.js), with whether each is refused. */
+/** The games played offline that this device keeps (utils/offlineGame.js), each with whether it is refused. */
 function offlineGames(page) {
   return page.evaluate(() => new Promise((resolve, reject) => {
-    const open = indexedDB.open('cincin-offline', 3);
+    const open = indexedDB.open('cincin-offline', 4);
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const all = open.result.transaction('pending-games').objectStore('pending-games').getAll();
-      all.onsuccess = () => resolve(all.result.map((g) => ({ hostId: g.hostId, refused: Boolean(g.refused) })));
+      all.onsuccess = () => resolve(all.result.map((g) => ({ localId: g.localId, hostId: g.hostId, refused: Boolean(g.refused) })));
       all.onerror = () => reject(all.error);
     };
   }));
@@ -37,11 +39,12 @@ function offlineGames(page) {
 /** Keep `games` on the device as games played offline, waiting to sync unless one says otherwise. */
 function keepOfflineGames(page, games) {
   return page.evaluate((games) => new Promise((resolve, reject) => {
-    const open = indexedDB.open('cincin-offline', 3);
+    const open = indexedDB.open('cincin-offline', 4);
     open.onupgradeneeded = () => {
       open.result.createObjectStore('bottles', { keyPath: 'id' }).createIndex('lastUsed', 'lastUsed');
       open.result.createObjectStore('pending-games', { keyPath: 'localId' });
       open.result.createObjectStore('cached-data', { keyPath: 'key' });
+      open.result.createObjectStore('games-in-progress', { keyPath: 'hostId' });
     };
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
@@ -330,4 +333,450 @@ test('Home lists a game the server refuses as not synced once the sync ends', as
 
   await expect(toast(page, "couldn't be added to your history")).toHaveCount(1);
   await expect(page.getByRole('region', { name: 'Not synced' }).getByRole('listitem')).toHaveText([/My waiting bottle/]);
+});
+
+// A game the server refused never syncs, so the player can remove it from the device (#75); the
+// list would otherwise only grow
+test('a game listed as not synced can be dismissed, and is gone from the device for good', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const sent = [];
+  await page.route('**/api/games/offline-sync', (route) => {
+    sent.push(route.request().postDataJSON().localId);
+    return route.abort(); // no answer: the game waits for the next sync
+  });
+  const me = await currentUserId(page);
+  await keepOfflineGames(page, [
+    { localId: 'first-refused', hostId: me, bottleName: 'First refused bottle', refused: true, createdAt: 2 },
+    { localId: 'second-refused', hostId: me, bottleName: 'Second refused bottle', refused: true, createdAt: 1 },
+    { localId: 'mine-waiting', hostId: me, bottleName: 'My waiting bottle' },
+  ]);
+  await page.reload();
+  const notSynced = page.getByRole('region', { name: 'Not synced' });
+
+  await notSynced.getByRole('button', { name: 'Dismiss First refused bottle' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Remove this game?' });
+  await expect(confirm).toContainText("This game wasn't saved to your history. Remove it from this device?");
+  await confirm.getByRole('button', { name: 'Remove' }).click();
+
+  await expect(notSynced.getByRole('listitem')).toHaveText([/Second refused bottle/]);
+  await notSynced.getByRole('button', { name: 'Dismiss Second refused bottle' }).click();
+  await confirm.getByRole('button', { name: 'Remove' }).click();
+  await expect(notSynced).toHaveCount(0);
+
+  // The game waiting to sync is kept, and sent at each sync, the app opened afresh too
+  await page.reload();
+  await expect.poll(() => sent).toEqual(['mine-waiting', 'mine-waiting']);
+  expect(await offlineGames(page)).toEqual([{ localId: 'mine-waiting', hostId: me, refused: false }]);
+  await expect(notSynced).toHaveCount(0);
+});
+
+test('dismissing a game listed as not synced can be called off from the keyboard, and the game is kept', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const me = await currentUserId(page);
+  await keepOfflineGames(page, [{ localId: 'mine-refused', hostId: me, bottleName: 'My refused bottle', refused: true }]);
+  await page.reload();
+  const dismiss = page.getByRole('region', { name: 'Not synced' }).getByRole('button', { name: 'Dismiss My refused bottle' });
+
+  await dismiss.focus();
+  await page.keyboard.press('Enter');
+  const confirm = page.getByRole('dialog', { name: 'Remove this game?' });
+  await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  await expect(confirm).toHaveCount(0);
+  await expect(dismiss).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect(confirm).toHaveCount(0);
+  await expect(dismiss).toBeFocused();
+  expect(await offlineGames(page)).toEqual([{ localId: 'mine-refused', hostId: me, refused: true }]);
+});
+
+test("a game listed as not synced that the device couldn't remove stays listed, and the player is told", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  // The device takes the removal, then fails it as it is committed
+  await page.addInitScript(() => {
+    const remove = IDBObjectStore.prototype.delete;
+    IDBObjectStore.prototype.delete = function failingDelete(...args) {
+      const request = remove.apply(this, args);
+      if (this.name === 'pending-games') this.transaction.abort();
+      return request;
+    };
+  });
+  const me = await currentUserId(page);
+  await keepOfflineGames(page, [{ localId: 'mine-refused', hostId: me, bottleName: 'My refused bottle', refused: true }]);
+  await page.reload();
+  const notSynced = page.getByRole('region', { name: 'Not synced' });
+
+  await notSynced.getByRole('button', { name: 'Dismiss My refused bottle' }).click();
+  await page.getByRole('dialog', { name: 'Remove this game?' }).getByRole('button', { name: 'Remove' }).click();
+
+  await expect(toast(page, "couldn't be removed from this device")).toHaveCount(1);
+  await expect(notSynced.getByRole('listitem')).toHaveText([/My refused bottle/]);
+});
+
+// ── A game in progress kept on the device (#74) ──
+
+/** The offer, once the app opens, to carry on the offline game the signed-in player left in progress. */
+const inProgress = (page) => page.getByRole('region', { name: 'Offline game in progress' });
+
+/** The offline game the signed-in player has in progress on this device, as the app reads it, or null. */
+function gameInProgressOf(page) {
+  return page.evaluate(async () => {
+    const [{ default: useAuthStore }, { getGameInProgress }] = await Promise.all([
+      import('/src/context/authStore.js'), import('/src/utils/offlineGame.js'),
+    ]);
+    return getGameInProgress(useAuthStore.getState().user.id);
+  });
+}
+
+/**
+ * Wait until the device has kept the game in progress at `player`'s turn, as the app would resume it.
+ * Kept as each turn ends, a turn the app is closed on within moments of its end may not be: the game
+ * is then offered at the turn before.
+ */
+async function keptAtTurnOf(page, player) {
+  await expect.poll(() => page.evaluate(async () => {
+    const [{ default: useAuthStore }, { getGameInProgress }, { resumeOfflineGame }] = await Promise.all([
+      import('/src/context/authStore.js'), import('/src/utils/offlineGame.js'), import('/src/utils/offlinePlay.js'),
+    ]);
+    const kept = await getGameInProgress(useAuthStore.getState().user.id);
+    return kept && resumeOfflineGame(kept).currentPlayer.name;
+  })).toBe(player);
+}
+
+test('an offline game reloaded mid-game is offered to resume, carries on where it was, and syncs once ended with each player\'s score', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  let syncs = 0;
+  await page.route('**/api/games/offline-sync', (route) => { syncs += 1; return route.continue(); });
+  await createWithNoConnection(page, ['Sam', 'Alex']);
+  await guess(page, 'Test Host', 'Rainier cherry'); // a producer's specific note: 3
+  await guess(page, 'Sam', 'vanilla'); // a critic's specific note: 2
+  await optOut(page, 'Alex');
+  await keptAtTurnOf(page, 'Test Host');
+
+  await page.context().setOffline(false);
+  await page.reload();
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+
+  await expect(page.getByText(/Round 2/)).toBeVisible();
+  await guess(page, 'Test Host', 'vanilla'); // 2 more
+  await endGame(page);
+  await expect(page.getByRole('listitem')).toHaveText([/Test Host\s*5/, /Sam\s*2/, /Alex\s*0/]);
+  await expect(toast(page, 'now in your history')).toHaveCount(1);
+  const [synced] = (await api(page, 'GET', '/games/history?limit=1'));
+  const results = await api(page, 'GET', `/games/${synced.gameId}/results`);
+  expect(results.leaderboard.map((p) => [p.displayName, p.totalScore])).toEqual([['Test Host', 5], ['Sam', 2], ['Alex', 0]]);
+  expect(syncs).toBe(1);
+  expect(await gameInProgressOf(page)).toBeNull();
+});
+
+test('a resumed offline game keeps the scoreboard hidden when the host set it so', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await pickBottle(page);
+  await page.getByText('Scoreboard Visibility').locator('xpath=../..').getByRole('switch').click();
+  await createWithNoConnection(page, ['Sam'], { bottlePicked: true });
+  await guess(page, 'Test Host', 'Rainier cherry');
+  await page.context().setOffline(false);
+  await page.reload();
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+
+  await page.getByRole('button', { name: /i'm ready/i }).click();
+  await page.getByPlaceholder('Type a tasting note...').fill('vanilla');
+  await page.getByRole('button', { name: /submit guess/i }).click();
+
+  await expect(page.getByText('Correct!')).toBeVisible();
+  await expect(page.getByText('Scoreboard')).toHaveCount(0);
+});
+
+/** The app is closed, and opened again online: the session lives with the tab, so `email` signs in afresh. */
+async function reopenApp(page, email) {
+  const context = page.context();
+  await page.close();
+  await context.setOffline(false);
+  const reopened = await context.newPage();
+  await reopened.goto('/auth/login');
+  await fillLogin(reopened, email);
+  await expect(reopened.getByText('Welcome back')).toBeVisible();
+  return reopened;
+}
+
+test("an offline game whose app closed on a guess's result is offered on Home once reopened, and carries on with the next player's turn", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await createWithNoConnection(page, ['Sam']);
+  await page.getByRole('button', { name: /i'm ready/i }).click();
+  await page.getByPlaceholder('Type a tasting note...').fill('Rainier cherry');
+  await page.getByRole('button', { name: /submit guess/i }).click();
+  await expect(page.getByText('Correct!')).toBeVisible();
+  await keptAtTurnOf(page, 'Sam');
+
+  const reopened = await reopenApp(page, 'host@test.com');
+  await inProgress(reopened).getByRole('button', { name: 'Resume' }).click();
+
+  await expect(reopened.getByText('Pass the phone to')).toBeVisible();
+  await expect(reopened.getByText('Sam', { exact: true })).toBeVisible();
+  await expect(reopened.getByText(/Round 1/)).toBeVisible();
+
+  // Reloaded again, the game is offered again, as it was the first time
+  await reopened.reload();
+  await expect(inProgress(reopened).getByRole('button', { name: 'Resume' })).toBeVisible();
+});
+
+test('discarding an offline game in progress asks first, and a discarded game is no longer offered and never syncs', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  let syncs = 0;
+  await page.context().route('**/api/games/offline-sync', (route) => { syncs += 1; return route.continue(); });
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+  const reopened = await reopenApp(page, 'host@test.com');
+  const confirm = reopened.getByRole('dialog', { name: 'Discard this game?' });
+
+  await inProgress(reopened).getByRole('button', { name: 'Discard' }).click();
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirm).toHaveCount(0);
+  await inProgress(reopened).getByRole('button', { name: 'Discard' }).click();
+  await confirm.getByRole('button', { name: 'Discard' }).click();
+
+  await expect(inProgress(reopened)).toHaveCount(0);
+  expect(await gameInProgressOf(reopened)).toBeNull();
+  await reopened.reload();
+  await expect(reopened.getByText('Welcome back')).toBeVisible();
+  await expect(inProgress(reopened)).toHaveCount(0);
+  expect(await offlineGames(reopened)).toEqual([]); // nothing is left to sync
+  expect(syncs).toBe(0);
+});
+
+// On a shared device, another player resuming the host's game would sync it as theirs
+test('an offline game in progress is offered only to its host, not to another player signed in on the device', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+
+  const other = await reopenApp(page, 'player2@test.com');
+
+  expect(await gameInProgressOf(other)).toBeNull();
+  await expect(inProgress(other)).toHaveCount(0);
+  const host = await reopenApp(other, 'host@test.com');
+  await expect(inProgress(host).getByRole('button', { name: 'Resume' })).toBeVisible();
+});
+
+test('an offline game the host ends before anyone took a turn is no longer offered to resume', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await createWithNoConnection(page, ['Sam']);
+
+  await endGame(page);
+
+  await expect(page.getByText(/nothing to add to your history/i)).toBeVisible();
+  expect(await gameInProgressOf(page)).toBeNull();
+});
+
+test("an offline game the device can't keep in progress plays on, tells the host it can't be resumed until it can, and still syncs once ended", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  // Each write of the game in progress fails as it is committed (the disk full, say), until room is made
+  await page.addInitScript(() => {
+    window.diskFull = true;
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function failingPut(...args) {
+      const request = put.apply(this, args);
+      if (window.diskFull && this.name === 'games-in-progress') this.transaction.abort();
+      return request;
+    };
+  });
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+  const notKept = page.getByText(/can't be resumed/i);
+
+  await expect(notKept).toBeVisible();
+  await page.evaluate(() => { window.diskFull = false; });
+  await page.getByRole('button', { name: /i'm ready/i }).click();
+  await page.getByPlaceholder('Type a tasting note...').fill('vanilla');
+  await page.getByRole('button', { name: /submit guess/i }).click();
+  await expect(notKept).toHaveCount(0);
+  await page.getByRole('button', { name: /next turn/i }).click();
+  await endGame(page);
+  await expect(page.getByText(/saved on this device\. /i)).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(toast(page, 'now in your history')).toHaveCount(1);
+});
+
+// One game in progress at a time: another started in its place replaces it
+test('starting another offline game while one is in progress asks to discard it first', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+  await page.context().setOffline(false);
+  await page.reload();
+  await expect(inProgress(page)).toBeVisible();
+  const replace = page.getByRole('dialog', { name: 'Discard your game in progress?' });
+
+  await createWithNoConnection(page, ['Alex'], { bottlePicked: true });
+  await replace.getByRole('button', { name: 'Cancel' }).click();
+  await expect(replace).toHaveCount(0);
+  await expect(inProgress(page)).toBeVisible();
+  await page.getByRole('button', { name: /create game/i }).click();
+  await replace.getByRole('button', { name: 'Discard and start' }).click();
+  await expect(page.getByText('Pass the phone to')).toBeVisible();
+
+  // Kept as it starts, the new game is the one offered, before anyone has taken a turn
+  await page.context().setOffline(false);
+  await page.reload();
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+  await guess(page, 'Test Host', 'vanilla');
+  await expect(page.getByText('Alex', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Round 1/)).toBeVisible();
+});
+
+// ── The device's storage shared with other tabs of the app (#74) ──
+
+// The next version of the app may upgrade the device's storage while this one is open in another tab
+test('an open tab of the app gives way to a newer version of the app upgrading the device\'s storage', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  expect(await gameInProgressOf(page)).toBeNull(); // the app has the device's storage open
+
+  const newer = await page.context().newPage();
+  await newer.goto('/favicon.svg');
+  const upgrade = await newer.evaluate(() => new Promise((resolve) => {
+    const open = indexedDB.open('cincin-offline', 5);
+    open.onsuccess = () => { open.result.close(); resolve('upgraded'); };
+    open.onblocked = () => resolve('blocked');
+    open.onerror = () => resolve('failed');
+  }));
+
+  expect(upgrade).toBe('upgraded');
+});
+
+// A tab still on the version before #74 holds the device's storage at that version, which this one
+// can't upgrade until that tab is closed
+test('while a tab of an older version of the app holds the device\'s storage, offline play tells the host rather than hanging, and plays once that tab is closed', async ({ browser }) => {
+  const context = await browser.newContext();
+  const older = await context.newPage();
+  await older.goto('/favicon.svg');
+  await older.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('cincin-offline', 3);
+    open.onupgradeneeded = () => {
+      open.result.createObjectStore('bottles', { keyPath: 'id' }).createIndex('lastUsed', 'lastUsed');
+      open.result.createObjectStore('pending-games', { keyPath: 'localId' });
+      open.result.createObjectStore('cached-data', { keyPath: 'key' });
+    };
+    open.onsuccess = () => { window.held = open.result; resolve(); };
+    open.onerror = () => reject(open.error);
+  }));
+  const page = await context.newPage();
+  await page.goto('/auth/login');
+  await fillLogin(page, 'host@test.com');
+  await expect(page.getByText('Welcome back')).toBeVisible();
+  // The older tab saved the bottle for offline play
+  const answer = await api(page, 'GET', `/bottles/${BOTTLE_ID}/cache`);
+  await older.evaluate((bottle) => new Promise((resolve, reject) => {
+    const tx = window.held.transaction('bottles', 'readwrite');
+    tx.objectStore('bottles').put(bottle);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  }), { ...answer.bottle, noteRange: answer.noteRange, tastingNotes: answer.tastingNotes, lastUsed: Date.now(), cachedAt: Date.now() });
+  await pickBottle(page);
+  await page.getByPlaceholder('Add player name').fill('Sam');
+  await page.getByRole('button', { name: 'Add' }).click();
+  await page.context().setOffline(true);
+
+  await page.getByRole('button', { name: /create game/i }).click();
+  await expect(toast(page, "isn't saved on this device")).toHaveCount(1);
+  await expect(page.getByText('Pass the phone to')).toHaveCount(0);
+
+  await older.close();
+  await page.getByRole('button', { name: /create game/i }).click();
+  await guess(page, 'Test Host', 'Rainier cherry');
+  await keptAtTurnOf(page, 'Sam');
+});
+
+// ── Offered on game setup, a game in progress another tab has since moved on (#74) ──
+
+/** In place of another tab of the app, carry on the signed-in player's game in progress to round `round`. */
+function playOnElsewhere(page, round) {
+  return page.evaluate(async (round) => {
+    const [{ default: useAuthStore }, { getGameInProgress, keepGameInProgress }] = await Promise.all([
+      import('/src/context/authStore.js'), import('/src/utils/offlineGame.js'),
+    ]);
+    const kept = await getGameInProgress(useAuthStore.getState().user.id);
+    await keepGameInProgress({ ...kept, game: { ...kept.game, round } });
+  }, round);
+}
+
+test('a game in progress offered on game setup that another tab has since carried on is not resumed as it was: the host is told, and offered it as it now stands', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+  await keptAtTurnOf(page, 'Sam');
+  await page.context().setOffline(false);
+  await page.reload();
+  await expect(inProgress(page)).toContainText('Round 1');
+
+  await playOnElsewhere(page, 2);
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+
+  await expect(toast(page, 'another tab')).toHaveCount(1);
+  await expect(page.getByText('Pass the phone to')).toHaveCount(0);
+  await expect(inProgress(page)).toContainText('Round 2');
+});
+
+// ── The device failing to read or forget a game in progress (#74) ──
+
+test("an offline game in progress the device couldn't discard is still offered, and the host is told", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  // The device takes the removal, then fails it as it is committed
+  await page.addInitScript(() => {
+    const remove = IDBObjectStore.prototype.delete;
+    IDBObjectStore.prototype.delete = function failingDelete(...args) {
+      const request = remove.apply(this, args);
+      if (this.name === 'games-in-progress') this.transaction.abort();
+      return request;
+    };
+  });
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+  await keptAtTurnOf(page, 'Sam');
+  await page.context().setOffline(false);
+  await page.reload();
+
+  await inProgress(page).getByRole('button', { name: 'Discard' }).click();
+  await page.getByRole('dialog', { name: 'Discard this game?' }).getByRole('button', { name: 'Discard' }).click();
+
+  await expect(toast(page, "couldn't be discarded")).toHaveCount(1);
+  await expect(inProgress(page).getByRole('button', { name: 'Resume' })).toBeVisible();
+});
+
+test("while the device can't read the game in progress, a new offline game isn't started over it, nor is it resumed, and the host is told", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  // Each read of the game in progress fails while window.readFails is set
+  await page.addInitScript(() => {
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function failingGet(...args) {
+      const request = get.apply(this, args);
+      if (window.readFails && this.name === 'games-in-progress') this.transaction.abort();
+      return request;
+    };
+  });
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+  await keptAtTurnOf(page, 'Sam');
+  await page.context().setOffline(false);
+  await page.reload();
+  await expect(inProgress(page)).toBeVisible();
+  await page.evaluate(() => { window.readFails = true; });
+
+  await createWithNoConnection(page, ['Alex'], { bottlePicked: true });
+
+  await expect(toast(page, "couldn't be read")).toHaveCount(1);
+  await expect(page.getByRole('dialog', { name: 'Discard your game in progress?' })).toHaveCount(0);
+  await expect(page.getByText('Pass the phone to')).toHaveCount(0);
+  await expect(toast(page, "couldn't be read")).toHaveCount(0); // gone, to be told again
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+  await expect(toast(page, "couldn't be read")).toHaveCount(1);
+  await expect(page.getByText('Pass the phone to')).toHaveCount(0);
+  await page.evaluate(() => { window.readFails = false; });
+  await page.context().setOffline(false);
+  await page.reload();
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+  await expect(page.getByText('Sam', { exact: true })).toBeVisible();
 });

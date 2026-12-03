@@ -10,20 +10,39 @@
  *
  * - IndexedDB bottle cache with LRU eviction (50 bottles)
  * - Pending offline game queue
+ * - Offline games in progress, one per host (#74: DB_VERSION 4)
  * - OfflineGameEngine class for pass-the-phone without network
  */
 
 import { withinGameLimits, DEFAULT_ROUNDS, DEFAULT_GUESS_TIMER } from './gameLimits.js';
 
 const DB_NAME = 'cincin-offline';
-const DB_VERSION = 3; // Priority 5: bumped from 2 to add 'cached-data' store
+const DB_VERSION = 4; // #74: bumped from 3 to add 'games-in-progress'
 const BOTTLE_STORE = 'bottles';
 const PENDING_GAMES_STORE = 'pending-games';
 const CACHED_DATA_STORE = 'cached-data'; // Priority 5: new store
+// Apart from the pending games, so that a sync, which sends those, never sends a game still played
+const GAMES_IN_PROGRESS_STORE = 'games-in-progress';
 const MAX_CACHED_BOTTLES = 50;
 
-function openDB() {
-  return new Promise((resolve, reject) => {
+// The page's one connection to the database, once open: each call shares it. Until then, the
+// request to open it
+let connection = null;
+let opening = null;
+
+const BLOCKED = "Another tab of the app holds the device's storage at an older version";
+// How long an open may take before it is taken to be held up by such a tab: only the first open
+// queued is told it is blocked, and one queued behind it (a page reloaded, say) is told nothing
+const BLOCKED_AFTER_MS = 2000;
+
+// offlineDataCache.js opens the same database with this, so both always ask for the same version.
+// Other tabs of the app share the database too. This page closes its connection as soon as a newer
+// version of the app asks to upgrade it. While a tab of an older version holds the database at a
+// version this one has to upgrade, each call fails, for its caller to handle as any failure to read
+// or write: the open waits for that tab to close, and every call after shares it.
+export function openDB() {
+  if (connection) return Promise.resolve(connection);
+  opening ||= new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = (e) => {
       const db = e.target.result;
@@ -38,10 +57,34 @@ function openDB() {
       if (!db.objectStoreNames.contains(CACHED_DATA_STORE)) {
         db.createObjectStore(CACHED_DATA_STORE, { keyPath: 'key' });
       }
+      // One game in progress per host: keeping another replaces it
+      if (!db.objectStoreNames.contains(GAMES_IN_PROGRESS_STORE)) {
+        db.createObjectStore(GAMES_IN_PROGRESS_STORE, { keyPath: 'hostId' });
+      }
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    // Another open asked for meanwhile would only queue behind this one: until it opens, each call
+    // is given this one, failed
+    const heldUp = () => reject(new Error(BLOCKED));
+    request.onblocked = heldUp;
+    const waiting = setTimeout(heldUp, BLOCKED_AFTER_MS);
+    request.onsuccess = () => {
+      clearTimeout(waiting);
+      const db = request.result;
+      db.onversionchange = () => {
+        db.close();
+        if (connection === db) connection = null;
+      };
+      connection = db;
+      opening = null;
+      resolve(db);
+    };
+    request.onerror = () => {
+      clearTimeout(waiting);
+      opening = null;
+      reject(request.error);
+    };
   });
+  return opening;
 }
 
 // Resolves once `tx` has written all it was given to the device; rejects if it was abandoned, as it
@@ -141,6 +184,8 @@ export function onOfflineGameRefused(listener) {
   return () => refusedListeners.delete(listener);
 }
 
+// Keep the finished game `gameData` to sync. Its host's game in progress, which it was, goes in the
+// same write: kept or not, a game is never both in progress and waiting to sync
 export async function saveOfflineGame(gameData) {
   const db = await openDB();
   const entry = {
@@ -149,8 +194,9 @@ export async function saveOfflineGame(gameData) {
     createdAt: Date.now(),
     synced: false,
   };
-  const tx = db.transaction(PENDING_GAMES_STORE, 'readwrite');
+  const tx = db.transaction([PENDING_GAMES_STORE, GAMES_IN_PROGRESS_STORE], 'readwrite');
   tx.objectStore(PENDING_GAMES_STORE).put(entry);
+  tx.objectStore(GAMES_IN_PROGRESS_STORE).delete(gameData.hostId);
   await committed(tx);
   savedListeners.forEach((listener) => listener(entry.localId));
   return entry.localId;
@@ -180,6 +226,15 @@ export async function getRefusedGames(hostId) {
     req.onsuccess = () => resolve((req.result || []).filter((game) => game.refused && game.hostId === hostId));
     req.onerror = () => reject(req.error);
   });
+}
+
+// Remove from the device for good the game `localId`, one the server refused that the player dismissed
+// (#75): it never syncs, so kept it would only add to the games listed as not synced
+export async function dismissRefusedGame(localId) {
+  const db = await openDB();
+  const tx = db.transaction(PENDING_GAMES_STORE, 'readwrite');
+  tx.objectStore(PENDING_GAMES_STORE).delete(localId);
+  await committed(tx);
 }
 
 // Set `fields` on the game `localId` in the offline queue. Resolves without waiting for the write to
@@ -222,6 +277,34 @@ export async function clearSyncedGames() {
   });
 }
 
+// ── Offline Games In Progress (#74) ──
+
+/** Keep `kept` (offlinePlay.js's gameInProgress) as its host's game in progress, in place of any before. */
+export async function keepGameInProgress(kept) {
+  const db = await openDB();
+  const tx = db.transaction(GAMES_IN_PROGRESS_STORE, 'readwrite');
+  tx.objectStore(GAMES_IN_PROGRESS_STORE).put({ ...kept, keptAt: Date.now() });
+  await committed(tx);
+}
+
+/** The offline game `hostId` left in progress on this device, or null. */
+export async function getGameInProgress(hostId) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(GAMES_IN_PROGRESS_STORE, 'readonly').objectStore(GAMES_IN_PROGRESS_STORE).get(hostId);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/** Forget the offline game `hostId` left in progress: it never syncs. */
+export async function discardGameInProgress(hostId) {
+  const db = await openDB();
+  const tx = db.transaction(GAMES_IN_PROGRESS_STORE, 'readwrite');
+  tx.objectStore(GAMES_IN_PROGRESS_STORE).delete(hostId);
+  await committed(tx);
+}
+
 // ── Offline Game Engine ──
 
 export class OfflineGameEngine {
@@ -238,6 +321,36 @@ export class OfflineGameEngine {
     this.claimedNotes = new Set();
     this.status = 'IN_PROGRESS';
     this.history = [];
+  }
+
+  /**
+   * The game as it stands, as plain data the device can keep (#74): restore() makes the same game
+   * of it, to carry on where it was. A copy, so turns played after it was taken don't change it.
+   * Copied through JSON, as the game is plain data: structuredClone is missing before Safari 15.4.
+   */
+  toSaved() {
+    return JSON.parse(JSON.stringify({
+      bottle: this.bottle,
+      players: this.players,
+      config: this.config,
+      round: this.round,
+      turnIndex: this.turnIndex,
+      claimedNotes: [...this.claimedNotes],
+      history: this.history,
+    }));
+  }
+
+  /** The game `saved` (one toSaved() took), to carry on playing. */
+  static restore(saved) {
+    const game = new OfflineGameEngine({ bottle: saved.bottle, players: [], config: saved.config });
+    Object.assign(game, {
+      players: saved.players,
+      round: saved.round,
+      turnIndex: saved.turnIndex,
+      claimedNotes: new Set(saved.claimedNotes),
+      history: saved.history,
+    });
+    return game;
   }
 
   get currentPlayer() { return this.players[this.turnIndex] || null; }

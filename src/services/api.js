@@ -114,6 +114,13 @@ api.interceptors.response.use(
     if (err.response?.status === 401 && !original._renewed && !CREDENTIAL_ENDPOINTS.test(original.url || '')) {
       // Renewed once, and made again with the token the renewal gives
       original._renewed = true;
+      // The session was renewed after the call was made, and its 401 arrived since: it is made again
+      // with the renewed token. Renewing again would spend another refresh token for nothing
+      const current = sessionStorage.getItem('cin_access_token');
+      if (current && original.headers.Authorization !== `Bearer ${current}`) {
+        original.headers.Authorization = `Bearer ${current}`;
+        return api(original);
+      }
       const isLogout = LOGOUT.test(original.url || '');
       try {
         // A call waits the usual time for the renewal. The logout waits for it to the end, so that

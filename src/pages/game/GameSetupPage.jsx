@@ -8,20 +8,24 @@
  *
  * Offline play (#68): while online, setup saves the bottle on the device for offline play. With no
  * connection, a pass-the-phone game of a saved bottle is played on the device (OfflineGamePlay)
- * instead of on the server, and syncs once the device is back online.
+ * instead of on the server, and syncs once the device is back online. A game the host left in
+ * progress (the app reloaded or closed mid-game, #74) is offered here to resume.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import useGameStore from '../../context/gameStore';
 import useAuthStore from '../../context/authStore';
 import useClubStore from '../../context/clubStore';
 import useToast from '../../hooks/useToast';
 import { FREE_GUESS_TIMER, ROUND_OPTIONS, guessTimerChoices } from '../../utils/gameLimits';
 import { bottleCache } from '../../services/api';
-import { cacheBottle, getCachedBottle } from '../../utils/offlineGame';
-import { offlineBottle, startOfflineGame } from '../../utils/offlinePlay';
+import { cacheBottle, getCachedBottle, getGameInProgress } from '../../utils/offlineGame';
+import { offlineBottle, startOfflineGame, resumeOfflineGame } from '../../utils/offlinePlay';
 import OfflineGamePlay from './OfflineGamePlay';
+import OfflineGameInProgress from './OfflineGameInProgress';
+import FocusTrap from '../../components/ui/FocusTrap';
 import {
   ScreenHeader, Button, Card, Input, Toggle, Pill,
 } from '../../components/ui';
@@ -38,6 +42,7 @@ export default function GameSetupPage() {
   const bottle = location.state?.bottle || null;
   const noteRange = location.state?.noteRange || null;
   const toast = useToast();
+  const { t } = useTranslation();
 
   const user = useAuthStore((s) => s.user);
   const isPro = user?.subscriptionTier === 'PRO';
@@ -51,8 +56,12 @@ export default function GameSetupPage() {
   const { clubs, fetchMyClubs } = useClubStore();
   const [selectedClubId, setSelectedClubId] = useState(null);
   const [newPlayerName, setNewPlayerName] = useState('');
-  // A pass-the-phone game played on this device, with no connection (OfflineGameEngine)
+  // A pass-the-phone game played on this device, with no connection (an OfflineGameEngine), and
+  // whether its scoreboard shows
   const [offlineGame, setOfflineGame] = useState(null);
+  // An offline game started while the host has another in progress, waiting for them to confirm it
+  // replaces that one (`replacing`): the device keeps one game in progress per host
+  const [startOver, setStartOver] = useState(null);
 
   useEffect(() => {
     if (bottle) setBottle(bottle, noteRange);
@@ -97,20 +106,60 @@ export default function GameSetupPage() {
       toast.error("You're offline, and this bottle isn't saved on this device to play offline.");
       return;
     }
-    setOfflineGame(startOfflineGame({
-      bottle: saved,
-      hostName: user?.displayName || 'You',
-      guestPlayerNames,
-      config,
-    }));
+    const started = {
+      game: startOfflineGame({
+        bottle: saved,
+        hostName: user?.displayName || 'You',
+        guestPlayerNames,
+        config,
+      }),
+      showScores: config.scoreboardVisible,
+    };
+    // Unread, the game in progress may be there: started, the new game would replace it unasked
+    let replacing;
+    try {
+      replacing = await getGameInProgress(user?.id);
+    } catch {
+      toast.error(t('offlineGame.readFailed'));
+      return;
+    }
+    if (replacing) setStartOver({ ...started, replacing });
+    else setOfflineGame(started);
   };
+
+  // Stable, so the dialog's focus trap isn't set up afresh on each render
+  const keepInProgress = useCallback(() => setStartOver(null), []);
+
+  // The new game is kept in place of the old as it starts, under the same host
+  const replaceInProgress = () => {
+    setOfflineGame({ game: startOver.game, showScores: startOver.showScores });
+    setStartOver(null);
+  };
+
+  const resumeOffline = (kept) => setOfflineGame({ game: resumeOfflineGame(kept), showScores: kept.showScores });
+
+  // Home's offer to resume an offline game in progress opens here, where it is played. Asked once:
+  // the request is taken off this page's history entry, so a reload offers the game again rather
+  // than resuming it unasked
+  const [resuming, setResuming] = useState(Boolean(location.state?.resumeOfflineGame));
+
+  useEffect(() => {
+    if (!resuming) return;
+    navigate(location.pathname, { replace: true, state: { ...location.state, resumeOfflineGame: false } });
+    getGameInProgress(user?.id)
+      .then((kept) => { if (kept) resumeOffline(kept); })
+      .catch(() => {})
+      .finally(() => setResuming(false));
+  }, [resuming]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (resuming) return null;
 
   if (offlineGame) {
     return (
       <OfflineGamePlay
-        game={offlineGame}
+        game={offlineGame.game}
         hostId={user?.id}
-        showScores={config.scoreboardVisible}
+        showScores={offlineGame.showScores}
         onDone={() => { resetGame(); navigate('/', { replace: true }); }}
       />
     );
@@ -128,6 +177,8 @@ export default function GameSetupPage() {
         back="Back"
         onBack={() => navigate(-1)}
       />
+
+      <OfflineGameInProgress hostId={user?.id} onResume={resumeOffline} className="mt-4" />
 
       {/* Bottle card */}
       {bottle && (
@@ -339,6 +390,23 @@ export default function GameSetupPage() {
 
       {!canStart && isPassThePhone && guestPlayerNames.length < 1 && (
         <p className="text-xs text-cin-muted text-center mt-2">Add at least 1 other player</p>
+      )}
+
+      {startOver && (
+        <FocusTrap active onEscape={keepInProgress}>
+          <div className="fixed inset-0 bg-cin-espresso/80 flex items-center justify-center z-50 px-5" role="dialog" aria-modal="true" aria-labelledby="offline-replace-title">
+            <Card className="w-full max-w-sm">
+              <h3 id="offline-replace-title" className="text-cin-cream font-semibold text-lg mb-2">Discard your game in progress?</h3>
+              <p className="text-cin-muted text-sm mb-4">
+                Your offline game of {startOver.replacing.bottleName} is still in progress. Starting this one discards it: its turns are lost, and it won't be added to your history.
+              </p>
+              <div className="flex gap-3">
+                <Button variant="outline" className="flex-1" onClick={keepInProgress}>Cancel</Button>
+                <Button variant="primary" className="flex-1 !bg-cin-red" onClick={replaceInProgress}>Discard and start</Button>
+              </div>
+            </Card>
+          </div>
+        </FocusTrap>
       )}
     </div>
   );

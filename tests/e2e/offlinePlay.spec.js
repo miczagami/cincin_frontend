@@ -447,3 +447,17 @@ test('discarding an offline game in progress asks first, and a discarded game is
   await expect(inProgress(reopened)).toHaveCount(0);
   expect(syncs).toBe(0);
 });
+
+// On a shared device, another player resuming the host's game would sync it as theirs
+test('an offline game in progress is offered only to its host, not to another player signed in on the device', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+
+  const other = await reopenApp(page, 'player2@test.com');
+
+  expect(await gameInProgressOf(other)).toBeNull();
+  await expect(inProgress(other)).toHaveCount(0);
+  const host = await reopenApp(other, 'host@test.com');
+  await expect(inProgress(host).getByRole('button', { name: 'Resume' })).toBeVisible();
+});

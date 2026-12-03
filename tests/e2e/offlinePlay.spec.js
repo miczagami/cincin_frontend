@@ -137,10 +137,13 @@ test('an offline game keeps the scoreboard hidden when the host set it so', asyn
 
 test('a game played offline that the server refuses is shown as not synced, and is not sent again', async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
-  let syncs = 0;
+  const sent = [];
   await page.route('**/api/games/offline-sync', (route) => {
-    syncs += 1;
-    return route.fulfill({ status: 422, json: { status: 'FAILED', error: 'Guest player not found' } });
+    const { localId } = route.request().postDataJSON();
+    sent.push(localId);
+    return localId === 'still-waiting'
+      ? route.fulfill({ status: 500, json: { status: 'FAILED', error: 'The game could not be synced' } })
+      : route.fulfill({ status: 422, json: { status: 'FAILED', error: 'Guest player not found' } });
   });
   await createWithNoConnection(page, ['Sam']);
   await guess(page, 'Test Host', 'Rainier cherry');
@@ -150,18 +153,20 @@ test('a game played offline that the server refuses is shown as not synced, and 
   await page.context().setOffline(false);
 
   await expect(toast(page, "couldn't be added to your history")).toHaveCount(1);
-  expect(syncs).toBe(1);
+  expect(sent).toHaveLength(1);
+  const [refused] = sent;
   await page.goto('/');
   await expect(page.getByRole('region', { name: 'Not synced' }).getByText(BOTTLE)).toBeVisible();
 
-  // Back online again, and the app opened afresh: each would sync a game still waiting
+  // Back online again, and the app opened afresh: each syncs the games still waiting. Another game
+  // waits, failing each time it is sent: once it is sent, the sync has passed the refused game by.
+  await keepOfflineGames(page, [{ localId: 'still-waiting', hostId: await currentUserId(page), bottleName: 'Another bottle' }]);
   await page.context().setOffline(true);
   await page.context().setOffline(false);
+  await expect.poll(() => sent).toEqual([refused, 'still-waiting']);
   await page.reload();
+  await expect.poll(() => sent).toEqual([refused, 'still-waiting', 'still-waiting']);
   await expect(page.getByRole('region', { name: 'Not synced' }).getByText(BOTTLE)).toBeVisible();
-  // The sync waits a moment after the device comes back online (useOfflineSync)
-  await page.waitForTimeout(3000);
-  expect(syncs).toBe(1);
 });
 
 test("with no connection, a game of a bottle that isn't saved on the device can't be played, and the host is told", async ({ browser }) => {

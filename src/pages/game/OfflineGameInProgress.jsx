@@ -16,7 +16,6 @@ export default function OfflineGameInProgress({ hostId, onResume, className = ''
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   useEffect(() => {
-    if (!hostId) return undefined;
     let live = true;
     getGameInProgress(hostId)
       .then((game) => { if (live) setKept(game); })

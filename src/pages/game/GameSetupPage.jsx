@@ -135,13 +135,13 @@ export default function GameSetupPage() {
   const [resuming, setResuming] = useState(Boolean(location.state?.resumeOfflineGame));
 
   useEffect(() => {
-    if (!resuming || !user?.id) return;
+    if (!resuming) return;
     navigate(location.pathname, { replace: true, state: { ...location.state, resumeOfflineGame: false } });
-    getGameInProgress(user.id)
+    getGameInProgress(user?.id)
       .then((kept) => { if (kept) resumeOffline(kept); })
       .catch(() => {})
       .finally(() => setResuming(false));
-  }, [resuming, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [resuming]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (resuming) return null;
 

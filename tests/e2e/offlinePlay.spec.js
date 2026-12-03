@@ -471,3 +471,32 @@ test('an offline game the host ends before anyone took a turn is no longer offer
   await expect(page.getByText(/nothing to add to your history/i)).toBeVisible();
   expect(await gameInProgressOf(page)).toBeNull();
 });
+
+test("an offline game the device can't keep in progress plays on, tells the host it can't be resumed until it can, and still syncs once ended", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  // Each write of the game in progress fails as it is committed (the disk full, say), until room is made
+  await page.addInitScript(() => {
+    window.diskFull = true;
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function failingPut(...args) {
+      const request = put.apply(this, args);
+      if (window.diskFull && this.name === 'games-in-progress') this.transaction.abort();
+      return request;
+    };
+  });
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+  const notKept = page.getByText(/can't be resumed/i);
+
+  await expect(notKept).toBeVisible();
+  await page.evaluate(() => { window.diskFull = false; });
+  await page.getByRole('button', { name: /i'm ready/i }).click();
+  await page.getByPlaceholder('Type a tasting note...').fill('vanilla');
+  await page.getByRole('button', { name: /submit guess/i }).click();
+  await expect(notKept).toHaveCount(0);
+  await page.getByRole('button', { name: /next turn/i }).click();
+  await endGame(page);
+  await expect(page.getByText(/saved on this device\. /i)).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(toast(page, 'now in your history')).toHaveCount(1);
+});

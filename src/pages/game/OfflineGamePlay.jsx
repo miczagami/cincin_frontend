@@ -28,6 +28,7 @@ const PHASE = {
 const MAX_GUESS_LENGTH = 200;
 
 const OFFLINE_NOTE = "You're offline: this game is played on this device, and added to your history once you're back online.";
+const NOT_KEPT_NOTE = "This game couldn't be kept on this device as it stands: if the app closes, it can't be resumed.";
 
 export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
   const [phase, setPhase] = useState(PHASE.INTERSTITIAL);
@@ -37,6 +38,8 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
   const [confirmEndGame, setConfirmEndGame] = useState(false);
   // How keeping the ended game went: 'saved', 'nothing' (no turn was taken) or 'failed'
   const [kept, setKept] = useState(null);
+  // Whether the device failed to keep the game in progress as the last turn ended
+  const [keepFailed, setKeepFailed] = useState(false);
   // The engine changes in place, so each move it makes renders the page again
   const [, engineMoved] = useReducer((n) => n + 1, 0);
 
@@ -48,10 +51,11 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
     return lastWrite.current;
   };
 
-  // Keep the game as it stands, at the start of a turn
+  // Keep the game as it stands, at the start of a turn. A write that fails doesn't stop the game:
+  // the host is told it can't be resumed until a later turn's write succeeds
   const keepTurn = () => {
     const kept = gameInProgress(game, { hostId, showScores });
-    write(() => keepGameInProgress(kept));
+    write(() => keepGameInProgress(kept)).then(() => setKeepFailed(false), () => setKeepFailed(true));
   };
 
   // Kept as it starts (or is resumed), so it is offered again even if no turn ends before a reload
@@ -119,6 +123,7 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
   const closeEndGame = useCallback(() => setConfirmEndGame(false), []);
 
   const player = game.currentPlayer;
+  const notKept = keepFailed && <p className="text-cin-red text-xs text-center my-3 max-w-sm mx-auto" role="status">{NOT_KEPT_NOTE}</p>;
 
   if (phase === PHASE.ENDED) {
     const { players } = game.getResults();
@@ -153,6 +158,7 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
         <p className="text-cin-gold text-2xl font-bold mb-8">{player?.name}</p>
         <p className="text-cin-muted text-sm mb-2">Round {game.round} · {game.bottle?.name}</p>
         <p className="text-cin-muted text-xs text-center mb-6 max-w-sm">{OFFLINE_NOTE}</p>
+        {notKept}
         <Button variant="primary" className="w-full max-w-sm" onClick={() => setPhase(PHASE.GUESSING)}>
           I'm Ready
         </Button>
@@ -185,6 +191,7 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
               ))}
             </Card>
           )}
+          {notKept}
           <Button variant="primary" className="w-full" onClick={nextTurn}>Next Turn</Button>
         </div>
       </div>
@@ -198,6 +205,7 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
         <p className="text-cin-muted text-xs">Round {game.round} · Offline</p>
         <p className="text-cin-cream text-sm font-medium">{player?.name}'s turn</p>
       </div>
+      {notKept}
 
       {game.bottle && (
         <p className="text-cin-muted text-xs mb-4">

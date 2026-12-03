@@ -21,14 +21,14 @@ async function savedForOffline(page, id) {
   }), id)).toBeGreaterThan(0);
 }
 
-/** The games played offline that this device keeps (utils/offlineGame.js), with whether each is refused. */
+/** The games played offline that this device keeps (utils/offlineGame.js), each with whether it is refused. */
 function offlineGames(page) {
   return page.evaluate(() => new Promise((resolve, reject) => {
     const open = indexedDB.open('cincin-offline', 3);
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const all = open.result.transaction('pending-games').objectStore('pending-games').getAll();
-      all.onsuccess = () => resolve(all.result.map((g) => ({ hostId: g.hostId, refused: Boolean(g.refused) })));
+      all.onsuccess = () => resolve(all.result.map((g) => ({ localId: g.localId, hostId: g.hostId, refused: Boolean(g.refused) })));
       all.onerror = () => reject(all.error);
     };
   }));
@@ -330,4 +330,86 @@ test('Home lists a game the server refuses as not synced once the sync ends', as
 
   await expect(toast(page, "couldn't be added to your history")).toHaveCount(1);
   await expect(page.getByRole('region', { name: 'Not synced' }).getByRole('listitem')).toHaveText([/My waiting bottle/]);
+});
+
+// A game the server refused never syncs, so the player can remove it from the device (#75); the
+// list would otherwise only grow
+test('a game listed as not synced can be dismissed, and is gone from the device for good', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const sent = [];
+  await page.route('**/api/games/offline-sync', (route) => {
+    sent.push(route.request().postDataJSON().localId);
+    return route.abort(); // no answer: the game waits for the next sync
+  });
+  const me = await currentUserId(page);
+  await keepOfflineGames(page, [
+    { localId: 'first-refused', hostId: me, bottleName: 'First refused bottle', refused: true, createdAt: 2 },
+    { localId: 'second-refused', hostId: me, bottleName: 'Second refused bottle', refused: true, createdAt: 1 },
+    { localId: 'mine-waiting', hostId: me, bottleName: 'My waiting bottle' },
+  ]);
+  await page.reload();
+  const notSynced = page.getByRole('region', { name: 'Not synced' });
+
+  await notSynced.getByRole('button', { name: 'Dismiss First refused bottle' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Remove this game?' });
+  await expect(confirm).toContainText("This game wasn't saved to your history. Remove it from this device?");
+  await confirm.getByRole('button', { name: 'Remove' }).click();
+
+  await expect(notSynced.getByRole('listitem')).toHaveText([/Second refused bottle/]);
+  await notSynced.getByRole('button', { name: 'Dismiss Second refused bottle' }).click();
+  await confirm.getByRole('button', { name: 'Remove' }).click();
+  await expect(notSynced).toHaveCount(0);
+
+  // The game waiting to sync is kept, and sent at each sync, the app opened afresh too
+  await page.reload();
+  await expect.poll(() => sent).toEqual(['mine-waiting', 'mine-waiting']);
+  expect(await offlineGames(page)).toEqual([{ localId: 'mine-waiting', hostId: me, refused: false }]);
+  await expect(notSynced).toHaveCount(0);
+});
+
+test('dismissing a game listed as not synced can be called off from the keyboard, and the game is kept', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const me = await currentUserId(page);
+  await keepOfflineGames(page, [{ localId: 'mine-refused', hostId: me, bottleName: 'My refused bottle', refused: true }]);
+  await page.reload();
+  const dismiss = page.getByRole('region', { name: 'Not synced' }).getByRole('button', { name: 'Dismiss My refused bottle' });
+
+  await dismiss.focus();
+  await page.keyboard.press('Enter');
+  const confirm = page.getByRole('dialog', { name: 'Remove this game?' });
+  await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  await expect(confirm).toHaveCount(0);
+  await expect(dismiss).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect(confirm).toHaveCount(0);
+  await expect(dismiss).toBeFocused();
+  expect(await offlineGames(page)).toEqual([{ localId: 'mine-refused', hostId: me, refused: true }]);
+});
+
+test("a game listed as not synced that the device couldn't remove stays listed, and the player is told", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  // The device takes the removal, then fails it as it is committed
+  await page.addInitScript(() => {
+    const remove = IDBObjectStore.prototype.delete;
+    IDBObjectStore.prototype.delete = function failingDelete(...args) {
+      const request = remove.apply(this, args);
+      if (this.name === 'pending-games') this.transaction.abort();
+      return request;
+    };
+  });
+  const me = await currentUserId(page);
+  await keepOfflineGames(page, [{ localId: 'mine-refused', hostId: me, bottleName: 'My refused bottle', refused: true }]);
+  await page.reload();
+  const notSynced = page.getByRole('region', { name: 'Not synced' });
+
+  await notSynced.getByRole('button', { name: 'Dismiss My refused bottle' }).click();
+  await page.getByRole('dialog', { name: 'Remove this game?' }).getByRole('button', { name: 'Remove' }).click();
+
+  await expect(toast(page, "couldn't be removed from this device")).toHaveCount(1);
+  await expect(notSynced.getByRole('listitem')).toHaveText([/My refused bottle/]);
 });

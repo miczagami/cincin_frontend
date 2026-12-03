@@ -37,6 +37,19 @@ export default function OfflineGameInProgress({ hostId, onResume, className = ''
       .catch(() => toast.error(t('offlineGame.discardFailed'))); // not forgotten: it is still offered
   };
 
+  // Resumed only as it was offered: another tab may since have carried it on, or ended it and kept it
+  // to sync, and resumed as it was it would be played, and synced, twice. Offered then as it now is.
+  const resume = () => {
+    getGameInProgress(hostId).then((current) => {
+      if (current?.keptAt === kept.keptAt) {
+        onResume(current);
+        return;
+      }
+      toast.error(t('offlineGame.resumeChanged'));
+      setKept(current);
+    }, () => toast.error(t('offlineGame.readFailed')));
+  };
+
   if (!kept) return null;
 
   return (
@@ -46,7 +59,7 @@ export default function OfflineGameInProgress({ hostId, onResume, className = ''
         <p className="text-xs text-cin-muted font-body mt-1 mb-3">{kept.bottleName} · Round {kept.game.round}</p>
         <div className="flex gap-3">
           <Button variant="outline" className="flex-1" onClick={() => setConfirmDiscard(true)}>Discard</Button>
-          <Button variant="primary" className="flex-1" onClick={() => onResume(kept)}>Resume</Button>
+          <Button variant="primary" className="flex-1" onClick={resume}>Resume</Button>
         </div>
       </Card>
 

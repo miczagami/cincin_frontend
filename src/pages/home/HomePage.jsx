@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Bell, ScanLine, ChevronRight } from 'lucide-react';
 import { Button, Card, Pill } from '../../components/ui';
+import FocusTrap from '../../components/ui/FocusTrap';
 import useAuthStore from '../../context/authStore';
 import Logo from '../../components/brand/Logo';
 import { commerce, games } from '../../services/api';
@@ -68,6 +69,9 @@ export default function HomePage() {
 
   // The game not synced the player asked to dismiss, while they confirm it: removed, it is gone for good
   const [dismissing, setDismissing] = useState(null);
+  // Stable, so the focus trap isn't set up afresh (focus leaving the dialog and coming back) each
+  // time Home renders while it is open: a list loading, say
+  const keepGame = useCallback(() => setDismissing(null), []);
 
   const dismiss = () => {
     const { localId } = dismissing;
@@ -155,13 +159,19 @@ export default function HomePage() {
       )}
 
       {dismissing && (
-        <div className="fixed inset-0 bg-cin-espresso/80 flex items-center justify-center z-50 px-5" role="dialog" aria-modal="true" aria-labelledby="home-dismiss-title">
-          <Card className="w-full max-w-sm">
-            <h3 id="home-dismiss-title" className="text-cin-cream font-semibold text-lg mb-2">{t('home.dismissTitle')}</h3>
-            <p className="text-cin-muted text-sm mb-4">{t('home.dismissBody')}</p>
-            <Button variant="primary" className="w-full !bg-cin-red" onClick={dismiss}>{t('home.dismissConfirm')}</Button>
-          </Card>
-        </div>
+        <FocusTrap active onEscape={keepGame}>
+          <div className="fixed inset-0 bg-cin-espresso/80 flex items-center justify-center z-50 px-5" role="dialog" aria-modal="true" aria-labelledby="home-dismiss-title">
+            <Card className="w-full max-w-sm">
+              <h3 id="home-dismiss-title" className="text-cin-cream font-semibold text-lg mb-2">{t('home.dismissTitle')}</h3>
+              <p className="text-cin-muted text-sm mb-4">{t('home.dismissBody')}</p>
+              {/* Cancel first, so it has the focus: removing the game can't be undone */}
+              <div className="flex gap-3">
+                <Button variant="outline" className="flex-1" onClick={keepGame}>{t('common.cancel')}</Button>
+                <Button variant="primary" className="flex-1 !bg-cin-red" onClick={dismiss}>{t('home.dismissConfirm')}</Button>
+              </div>
+            </Card>
+          </div>
+        </FocusTrap>
       )}
 
       <div className="px-5 mt-6">

@@ -366,3 +366,27 @@ test('a game listed as not synced can be dismissed, and is gone from the device 
   expect(await offlineGames(page)).toEqual([{ localId: 'mine-waiting', hostId: me, refused: false }]);
   await expect(notSynced).toHaveCount(0);
 });
+
+test('dismissing a game listed as not synced can be called off from the keyboard, and the game is kept', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const me = await currentUserId(page);
+  await keepOfflineGames(page, [{ localId: 'mine-refused', hostId: me, bottleName: 'My refused bottle', refused: true }]);
+  await page.reload();
+  const dismiss = page.getByRole('region', { name: 'Not synced' }).getByRole('button', { name: 'Dismiss My refused bottle' });
+
+  await dismiss.focus();
+  await page.keyboard.press('Enter');
+  const confirm = page.getByRole('dialog', { name: 'Remove this game?' });
+  await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  await expect(confirm).toHaveCount(0);
+  await expect(dismiss).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect(confirm).toHaveCount(0);
+  await expect(dismiss).toBeFocused();
+  expect(await offlineGames(page)).toEqual([{ localId: 'mine-refused', hostId: me, refused: true }]);
+});

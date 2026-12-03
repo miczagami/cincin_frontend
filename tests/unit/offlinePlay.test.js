@@ -82,9 +82,15 @@ const callError = (fields) => Object.assign(new Error('Request failed'), { isAxi
 
 test('a create call that got no answer is a lack of connection, one the server answered is not', () => {
   assert.equal(isNoConnection(callError({ code: 'ERR_NETWORK' })), true);
-  assert.equal(isNoConnection(callError({ code: 'ECONNABORTED' })), true);
   assert.equal(isNoConnection(callError({ response: { status: 500 } })), false);
   assert.equal(isNoConnection(callError({ response: { status: 403 } })), false);
+});
+
+// A call that timed out may have reached the server, which may have created the game: played
+// offline as well, it would sync as a second game. The host is told the game couldn't be created.
+test('a create call that timed out is not a lack of connection', () => {
+  assert.equal(isNoConnection(callError({ code: 'ECONNABORTED' })), false);
+  assert.equal(isNoConnection(callError({ code: 'ETIMEDOUT' })), false);
 });
 
 // A fault in the app isn't a lack of connection: the host is told the game couldn't be created

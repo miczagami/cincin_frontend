@@ -135,7 +135,8 @@ const useGameStore = create((set, get) => ({
   // ── Config actions ──
   updateConfig: (updates) => set((s) => ({ config: { ...s.config, ...updates } })),
   addGuestPlayer: (name) => set((s) => ({ guestPlayerNames: [...s.guestPlayerNames, name] })),
-  removeGuestPlayer: (index) => set((s) => ({ guestPlayerNames: s.guestPlayerNames.filter((_, i) => i !== index) })),
+  // Game setup adds no name twice, so a guest is removed by name
+  removeGuestPlayer: (name) => set((s) => ({ guestPlayerNames: s.guestPlayerNames.filter((n) => n !== name) })),
   setBottle: (bottle, noteRange) => set({ bottle, noteRange }),
   setCellarClubTag: (clubId) => set((s) => ({ config: { ...s.config, cellarClubId: clubId } })),
 

@@ -191,7 +191,15 @@ export default function GameSetupPage() {
         onBack={() => navigate(-1)}
       />
 
-      <OfflineGameInProgress hostId={user?.id} onResume={resumeOffline} onGone={() => navigate('/')} className="mt-4" />
+      {/* A game in progress gone by the time the host resumes it is no longer offered, and they are
+          told. Setting up a game of a bottle, they stay to play it; with no bottle, there is nothing
+          left to do here, so Home takes this page's place */}
+      <OfflineGameInProgress
+        hostId={user?.id}
+        onResume={resumeOffline}
+        onGone={bottle ? undefined : () => navigate('/', { replace: true })}
+        className="mt-4"
+      />
 
       {/* Bottle card */}
       {bottle && (

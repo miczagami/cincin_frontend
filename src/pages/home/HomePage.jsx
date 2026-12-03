@@ -10,17 +10,12 @@ import { commerce, games } from '../../services/api';
 import useToast from '../../hooks/useToast';
 import { dismissRefusedGame, getRefusedGames, onOfflineGameRefused } from '../../utils/offlineGame';
 import OfflineGameInProgress from '../game/OfflineGameInProgress';
+import { inRecentGames, isExpired } from '../../utils/gameStatus';
 
 /** How many discovery-feed items Home previews; the rest are on /discover. */
 const DISCOVER_PREVIEW = 2;
 /** How many of the player's latest finished games Home lists. */
 const RECENT_GAMES = 3;
-/**
- * The games Recent Games lists, by the API's status: those played to their end, and those the server
- * expired (miczagami/cincin_backend#36), marked so. Never one still in the lobby or in play, nor one
- * cancelled.
- */
-const LISTED = ['COMPLETED', 'EXPIRED'];
 /** History also holds games still in the lobby or in play, so read a few more than are listed. */
 const HISTORY_PAGE = 10;
 
@@ -53,7 +48,7 @@ export default function HomePage() {
     let live = true;
     games.history({ limit: HISTORY_PAGE })
       .then((history) => {
-        const finished = history.filter((g) => LISTED.includes(g.status));
+        const finished = history.filter((g) => inRecentGames(g.status));
         if (live) setRecentGames(finished.slice(0, RECENT_GAMES));
       })
       .catch(() => {});
@@ -154,7 +149,7 @@ export default function HomePage() {
                       <div className="text-xs text-cin-muted font-body mt-0.5">{new Date(g.playedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</div>
                     </div>
                     {/* An expired game ended without results, so it has no score to show */}
-                    {g.status === 'EXPIRED'
+                    {isExpired(g.status)
                       ? <Pill color="muted">{t('home.expired')}</Pill>
                       : <div className={`text-base font-display font-extrabold ${g.yourScore > 0 ? 'text-cin-green' : 'text-cin-red'}`}>{g.yourScore > 0 ? `+${g.yourScore}` : g.yourScore}</div>}
                   </Card>

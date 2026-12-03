@@ -6,6 +6,7 @@ import { Card, Pill } from '../../components/ui';
 import useAuthStore from '../../context/authStore';
 import Logo from '../../components/brand/Logo';
 import { commerce, games } from '../../services/api';
+import { getRefusedGames, onOfflineGameRefused } from '../../utils/offlineGame';
 
 /** How many discovery-feed items Home previews; the rest are on /discover. */
 const DISCOVER_PREVIEW = 2;
@@ -49,6 +50,22 @@ export default function HomePage() {
     return () => { live = false; };
   }, []);
 
+  // Games the player played offline that the server refused (#68): they never sync, so they are
+  // listed here rather than in Recent Games. Read again each time a sync, under way while Home is
+  // open, has the server refuse one.
+  const [notSynced, setNotSynced] = useState([]);
+
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    let live = true;
+    const load = () => getRefusedGames(user.id)
+      .then((refused) => { if (live) setNotSynced(refused.sort((a, b) => b.createdAt - a.createdAt)); })
+      .catch(() => {});
+    load();
+    const stopListening = onOfflineGameRefused(load);
+    return () => { live = false; stopListening(); };
+  }, [user?.id]);
+
   return (
     <div className="animate-fade-in">
       <div className="px-5 pt-3 flex justify-between items-center">
@@ -89,6 +106,26 @@ export default function HomePage() {
                     <div className="text-xs text-cin-muted font-body mt-0.5">{new Date(g.playedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</div>
                   </div>
                   <div className={`text-base font-display font-extrabold ${g.yourScore > 0 ? 'text-cin-green' : 'text-cin-red'}`}>{g.yourScore > 0 ? `+${g.yourScore}` : g.yourScore}</div>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {notSynced.length > 0 && (
+        <section aria-labelledby="home-not-synced" className="px-5 mt-6">
+          <h2 id="home-not-synced" className="text-base font-display font-bold text-cin-cream">{t('home.notSynced')}</h2>
+          <p className="text-xs text-cin-muted font-body mt-1 mb-3">{t('home.notSyncedHint')}</p>
+          <ul>
+            {notSynced.map((g) => (
+              <li key={g.localId}>
+                <Card className="mb-2 flex justify-between items-center">
+                  <div>
+                    <div className="text-sm font-semibold text-cin-cream font-body">{g.bottleName}</div>
+                    <div className="text-xs text-cin-muted font-body mt-0.5">{new Date(g.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</div>
+                  </div>
+                  <Pill color="red">{t('home.notSynced')}</Pill>
                 </Card>
               </li>
             ))}

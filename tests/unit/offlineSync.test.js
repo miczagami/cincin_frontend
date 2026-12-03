@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OfflineGameEngine, isWaitingToSync } from '../../src/utils/offlineGame.js';
-import { syncOfflineGames, gamesToSync, syncStatusAfter } from '../../src/utils/offlineSync.js';
+import { syncOfflineGames, gamesToSync, syncStatusAfter, syncNotice } from '../../src/utils/offlineSync.js';
 
 const BOTTLE = {
   id: 'b-1',
@@ -80,10 +80,11 @@ function syncedWith(answer) {
     if (answer.status >= 200 && answer.status < 300) return answer.body;
     throw Object.assign(new Error('Request failed'), answer.status ? { response: answer } : {});
   };
-  return syncOfflineGames([{ localId: 'offline-1' }], {
+  return syncOfflineGames([{ localId: 'offline-1', hostId: 'user-1' }], {
     send,
     markSynced: async (localId) => marked.push(['synced', localId]),
     markRefused: async (localId) => marked.push(['refused', localId]),
+    signedInId: () => 'user-1',
   }).then((counts) => ({ counts, marked }));
 }
 
@@ -123,6 +124,25 @@ test("a game that couldn't reach the server is left waiting, to be tried again",
   assert.deepEqual(counts, { synced: 0, refused: 0, errors: 1 });
 });
 
+// A sync sends its games one at a time, each with whoever is signed in then: once the host has
+// signed out (and another player in, say), the rest would become another player's games
+test('a sync sends no more games once their host is no longer signed in', async () => {
+  let signedIn = 'user-1';
+  const sent = [];
+  const counts = await syncOfflineGames(
+    [{ localId: 'offline-1', hostId: 'user-1' }, { localId: 'offline-2', hostId: 'user-1' }],
+    {
+      send: async (game) => { sent.push(game.localId); signedIn = 'user-2'; },
+      markSynced: async () => {},
+      markRefused: async () => {},
+      signedInId: () => signedIn,
+    },
+  );
+
+  assert.deepEqual(sent, ['offline-1']);
+  assert.deepEqual(counts, { synced: 1, refused: 0, errors: 0 });
+});
+
 test('a game the server synced or refused no longer waits to sync', () => {
   assert.equal(isWaitingToSync({ localId: 'offline-1', synced: false }), true);
   assert.equal(isWaitingToSync({ localId: 'offline-1', synced: true }), false);
@@ -132,13 +152,25 @@ test('a game the server synced or refused no longer waits to sync', () => {
 // Which waiting games a sync sends: not one a sync already under way is sending (another tab, or a
 // reconnect while one runs), nor one marked synced
 test('a sync sends the waiting games no sync is sending already', () => {
-  const waiting = [{ localId: 'offline-1' }, { localId: 'offline-2' }, { localId: 'offline-3', synced: true }];
+  const waiting = [
+    { localId: 'offline-1', hostId: 'user-1' },
+    { localId: 'offline-2', hostId: 'user-1' },
+    { localId: 'offline-3', hostId: 'user-1', synced: true },
+  ];
 
-  assert.deepEqual(gamesToSync(waiting, new Set(['offline-1'])), [{ localId: 'offline-2' }]);
+  assert.deepEqual(gamesToSync(waiting, new Set(['offline-1']), 'user-1'), [{ localId: 'offline-2', hostId: 'user-1' }]);
 });
 
 test('while every waiting game is being sent already, a sync sends none', () => {
-  assert.deepEqual(gamesToSync([{ localId: 'offline-1' }], new Set(['offline-1'])), []);
+  assert.deepEqual(gamesToSync([{ localId: 'offline-1', hostId: 'user-1' }], new Set(['offline-1']), 'user-1'), []);
+});
+
+// The server makes a synced game the signed-in player's: on a shared device, another player's
+// game waits for them to sign in
+test('a sync sends only the waiting games the signed-in player hosted', () => {
+  const waiting = [{ localId: 'offline-1', hostId: 'user-1' }, { localId: 'offline-2', hostId: 'user-2' }];
+
+  assert.deepEqual(gamesToSync(waiting, new Set(), 'user-1'), [{ localId: 'offline-1', hostId: 'user-1' }]);
 });
 
 // What the player is shown when a sync ends
@@ -153,4 +185,18 @@ test('a sync where a game failed, to be tried again, ends in error', () => {
 // A refused game never syncs, though it stays on the device: the player is told
 test('a sync where the server refused a game ends in error, though every other synced', () => {
   assert.equal(syncStatusAfter({ synced: 1, refused: 1, errors: 0 }), 'error');
+});
+
+// The toast a sync ends with (#68): the player hears of a game added to their history, and of one the
+// server refused, which never syncs; one that failed is tried again at the next sync without a word
+test('a sync where the server refused a game ends with an error toast, though another synced', () => {
+  assert.equal(syncNotice({ synced: 1, refused: 1, errors: 0 })?.type, 'error');
+});
+
+test('a sync whose games all synced ends with a success toast', () => {
+  assert.equal(syncNotice({ synced: 2, refused: 0, errors: 0 })?.type, 'success');
+});
+
+test('a sync whose games failed, to be tried again, ends with no toast', () => {
+  assert.equal(syncNotice({ synced: 0, refused: 0, errors: 1 }), null);
 });

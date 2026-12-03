@@ -44,6 +44,15 @@ function openDB() {
   });
 }
 
+// Resolves once `tx` has written all it was given to the device; rejects if it was abandoned, as it
+// is when any of its writes fails (the disk full, say), and then nothing it was given is kept
+function committed(tx) {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error || new Error('The device could not save it'));
+  });
+}
+
 // ── Bottle Cache ──
 
 export async function cacheBottle(bottleData) {
@@ -108,6 +117,30 @@ async function evictOldBottles(db) {
 
 // ── Pending Offline Games ──
 
+// Whoever listens for each game saved on the device (onOfflineGameSaved), and each the server refused
+// (onOfflineGameRefused)
+const savedListeners = new Set();
+const refusedListeners = new Set();
+
+/**
+ * Call `listener` each time a game played offline has been saved on the device: a sync can then send
+ * it, as the device may be online (back online during the game, or the server unreachable though it
+ * was online all along). Returns a function that stops listening.
+ */
+export function onOfflineGameSaved(listener) {
+  savedListeners.add(listener);
+  return () => savedListeners.delete(listener);
+}
+
+/**
+ * Call `listener` each time a sync has marked a game the server refused: the games shown as not
+ * synced change. Returns a function that stops listening.
+ */
+export function onOfflineGameRefused(listener) {
+  refusedListeners.add(listener);
+  return () => refusedListeners.delete(listener);
+}
+
 export async function saveOfflineGame(gameData) {
   const db = await openDB();
   const entry = {
@@ -116,7 +149,10 @@ export async function saveOfflineGame(gameData) {
     createdAt: Date.now(),
     synced: false,
   };
-  db.transaction(PENDING_GAMES_STORE, 'readwrite').objectStore(PENDING_GAMES_STORE).put(entry);
+  const tx = db.transaction(PENDING_GAMES_STORE, 'readwrite');
+  tx.objectStore(PENDING_GAMES_STORE).put(entry);
+  await committed(tx);
+  savedListeners.forEach((listener) => listener(entry.localId));
   return entry.localId;
 }
 
@@ -136,7 +172,19 @@ export async function getPendingGames() {
   });
 }
 
-// Set `fields` on the game `localId` in the offline queue
+// The games `hostId` played offline that the server refused: they never sync, and the player is shown them
+export async function getRefusedGames(hostId) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(PENDING_GAMES_STORE, 'readonly').objectStore(PENDING_GAMES_STORE).getAll();
+    req.onsuccess = () => resolve((req.result || []).filter((game) => game.refused && game.hostId === hostId));
+    req.onerror = () => reject(req.error);
+  });
+}
+
+// Set `fields` on the game `localId` in the offline queue. Resolves without waiting for the write to
+// commit: a read begun after it still sees it, and a mark the device loses leaves the game waiting,
+// for the next sync to mark by the server's answer again (it knows a game it synced by its localId)
 async function updatePendingGame(localId, fields) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
@@ -156,8 +204,9 @@ export function markGameSynced(localId) {
   return updatePendingGame(localId, { synced: true, syncedAt: Date.now() });
 }
 
-export function markGameRefused(localId) {
-  return updatePendingGame(localId, { refused: true, refusedAt: Date.now() });
+export async function markGameRefused(localId) {
+  await updatePendingGame(localId, { refused: true, refusedAt: Date.now() });
+  refusedListeners.forEach((listener) => listener(localId));
 }
 
 export async function clearSyncedGames() {

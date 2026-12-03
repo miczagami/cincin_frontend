@@ -18,11 +18,14 @@ import {
   markGameSynced,
   markGameRefused,
   clearSyncedGames,
+  onOfflineGameSaved,
 } from '../utils/offlineGame';
 import { syncOfflineGames, gamesToSync, syncStatusAfter } from '../utils/offlineSync';
 import { offlineSync } from '../services/api';
+import useAuthStore from '../context/authStore';
 
-export default function useOfflineSync() {
+/** Syncs the games played offline on this device that `hostId`, the signed-in player, hosted. */
+export default function useOfflineSync({ hostId } = {}) {
   const [syncStatus, setSyncStatus] = useState('idle'); // 'idle' | 'syncing' | 'success' | 'error'
   const [pendingCount, setPendingCount] = useState(0);
   const [lastSyncResult, setLastSyncResult] = useState(null);
@@ -54,8 +57,9 @@ export default function useOfflineSync() {
 
     // ── Idempotency guard ──
     // Skip games already being synced (multi-tab or rapid trigger), and any already marked synced
-    // (belt + suspenders with getPendingGames filter): nothing to show when that leaves none
-    const toSync = gamesToSync(queued, inFlightRef.current);
+    // (belt + suspenders with getPendingGames filter), and another player's: nothing to show when
+    // that leaves none
+    const toSync = gamesToSync(queued, inFlightRef.current, hostId);
     if (toSync.length === 0) return;
 
     setSyncStatus('syncing');
@@ -70,6 +74,8 @@ export default function useOfflineSync() {
         send: (game) => offlineSync.sync({ ...game, localId: game.localId }),
         markSynced: markGameSynced,
         markRefused: markGameRefused,
+        // Who is signed in as each game is sent: a sync under way when the host signs out stops
+        signedInId: () => useAuthStore.getState().user?.id,
       });
     } finally {
       toSync.forEach((game) => inFlightRef.current.delete(game.localId));
@@ -92,7 +98,7 @@ export default function useOfflineSync() {
     setTimeout(() => setSyncStatus('idle'), 5000);
 
     return result;
-  }, [checkPending]);
+  }, [checkPending, hostId]);
 
   // Auto-sync on reconnect
   useEffect(() => {
@@ -114,6 +120,13 @@ export default function useOfflineSync() {
 
     return () => window.removeEventListener('online', handleOnline);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A game saved while the device is online (it came back online during the game, or the server
+  // couldn't be reached though the device was online) has no coming back online to sync it. Saved
+  // offline, the sync gets no answer and the game waits, as any game that failed, for the next.
+  // A game saved with no connection waits for the 'online' event above; syncing it now as well
+  // would send it twice once the connection is back
+  useEffect(() => onOfflineGameSaved(() => { if (navigator.onLine) syncAll(); }), [syncAll]);
 
   return {
     syncStatus,

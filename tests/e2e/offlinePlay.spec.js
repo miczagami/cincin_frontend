@@ -350,6 +350,21 @@ function gameInProgressOf(page) {
   });
 }
 
+/**
+ * Wait until the device has kept the game in progress at `player`'s turn, as the app would resume it.
+ * Kept as each turn ends, a turn the app is closed on within moments of its end may not be: the game
+ * is then offered at the turn before.
+ */
+async function keptAtTurnOf(page, player) {
+  await expect.poll(() => page.evaluate(async () => {
+    const [{ default: useAuthStore }, { getGameInProgress }, { resumeOfflineGame }] = await Promise.all([
+      import('/src/context/authStore.js'), import('/src/utils/offlineGame.js'), import('/src/utils/offlinePlay.js'),
+    ]);
+    const kept = await getGameInProgress(useAuthStore.getState().user.id);
+    return kept && resumeOfflineGame(kept).currentPlayer.name;
+  })).toBe(player);
+}
+
 test('an offline game reloaded mid-game is offered to resume, carries on where it was, and syncs once ended with each player\'s score', async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
   let syncs = 0;
@@ -358,6 +373,7 @@ test('an offline game reloaded mid-game is offered to resume, carries on where i
   await guess(page, 'Test Host', 'Rainier cherry'); // a producer's specific note: 3
   await guess(page, 'Sam', 'vanilla'); // a critic's specific note: 2
   await optOut(page, 'Alex');
+  await keptAtTurnOf(page, 'Test Host');
 
   await page.context().setOffline(false);
   await page.reload();
@@ -412,6 +428,7 @@ test("an offline game whose app closed on a guess's result is offered on Home on
   await page.getByPlaceholder('Type a tasting note...').fill('Rainier cherry');
   await page.getByRole('button', { name: /submit guess/i }).click();
   await expect(page.getByText('Correct!')).toBeVisible();
+  await keptAtTurnOf(page, 'Sam');
 
   const reopened = await reopenApp(page, 'host@test.com');
   await inProgress(reopened).getByRole('button', { name: 'Resume' }).click();

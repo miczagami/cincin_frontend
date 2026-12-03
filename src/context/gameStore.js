@@ -17,10 +17,9 @@ import useAuthStore from './authStore';
 import { afterEndFailed } from '../utils/gameEnd';
 import { DEFAULT_ROUNDS, DEFAULT_GUESS_TIMER } from '../utils/gameLimits';
 import { isNoConnection } from '../utils/offlinePlay';
+import { toStatus } from '../utils/gameStatus';
 
 // ─── Backend → UI normalisers ───
-// Backend game statuses: LOBBY | IN_PROGRESS | COMPLETED | ABANDONED. The UI uses ENDED for finished games.
-const toStatus = (s) => (s === 'COMPLETED' || s === 'ABANDONED' ? 'ENDED' : s);
 
 function toGuessResult(r) {
   if (!r) return null;

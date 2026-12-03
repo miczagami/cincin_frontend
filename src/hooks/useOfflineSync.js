@@ -122,10 +122,9 @@ export default function useOfflineSync({ hostId } = {}) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A game saved while the device is online (it came back online during the game, or the server
-  // couldn't be reached though the device was online) has no coming back online to sync it
-  useEffect(() => onOfflineGameSaved(() => {
-    if (navigator.onLine) syncAll();
-  }), [syncAll]);
+  // couldn't be reached though the device was online) has no coming back online to sync it. Saved
+  // offline, the sync gets no answer and the game waits, as any game that failed, for the next.
+  useEffect(() => onOfflineGameSaved(() => syncAll()), [syncAll]);
 
   return {
     syncStatus,

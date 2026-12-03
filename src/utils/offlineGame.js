@@ -44,6 +44,15 @@ function openDB() {
   });
 }
 
+// Resolves once `tx` has written all it was given to the device; rejects if it was abandoned, as it
+// is when any of its writes fails (the disk full, say), and then nothing it was given is kept
+function committed(tx) {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error || new Error('The device could not save it'));
+  });
+}
+
 // ── Bottle Cache ──
 
 export async function cacheBottle(bottleData) {
@@ -116,7 +125,9 @@ export async function saveOfflineGame(gameData) {
     createdAt: Date.now(),
     synced: false,
   };
-  db.transaction(PENDING_GAMES_STORE, 'readwrite').objectStore(PENDING_GAMES_STORE).put(entry);
+  const tx = db.transaction(PENDING_GAMES_STORE, 'readwrite');
+  tx.objectStore(PENDING_GAMES_STORE).put(entry);
+  await committed(tx);
   return entry.localId;
 }
 

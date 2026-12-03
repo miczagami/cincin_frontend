@@ -269,3 +269,23 @@ test('a game played offline with a guess longer than the server takes still sync
 
   await expect(toast(page, 'now in your history')).toHaveCount(1);
 });
+
+test("an offline game the device couldn't save tells the host it won't be added to their history", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  // The device takes the game, then the write fails as it is committed (the disk full, say)
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function failingPut(...args) {
+      const request = put.apply(this, args);
+      if (this.name === 'pending-games') this.transaction.abort();
+      return request;
+    };
+  });
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+
+  await endGame(page);
+
+  await expect(page.getByText(/couldn't be saved on this device/i)).toBeVisible();
+  await expect(page.getByText(/saved on this device\. /i)).toHaveCount(0);
+});

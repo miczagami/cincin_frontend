@@ -4,6 +4,10 @@
  * another player's game waits for them. Shows nothing while there is none.
  *
  * Discarded (once the host confirms), the game is forgotten: it never syncs.
+ *
+ * onResume(game) carries on the game as it was offered; onGone(), if given, is called once the host,
+ * resuming it, is told it is no longer there (ended or discarded in another tab) and it is no longer
+ * offered.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -13,7 +17,9 @@ import FocusTrap from '../../components/ui/FocusTrap';
 import useToast from '../../hooks/useToast';
 import { getGameInProgress, discardGameInProgress } from '../../utils/offlineGame';
 
-export default function OfflineGameInProgress({ hostId, onResume, className = '' }) {
+export default function OfflineGameInProgress({
+  hostId, onResume, onGone, className = '',
+}) {
   const { t } = useTranslation();
   const toast = useToast();
   const [kept, setKept] = useState(null);
@@ -38,15 +44,21 @@ export default function OfflineGameInProgress({ hostId, onResume, className = ''
   };
 
   // Resumed only as it was offered: another tab may since have carried it on, or ended it and kept it
-  // to sync, and resumed as it was it would be played, and synced, twice. Offered then as it now is.
+  // to sync, and resumed as it was it would be played, and synced, twice. Offered then as it now is,
+  // or, gone (ended or discarded there), no longer offered (and onGone called).
   const resume = () => {
     getGameInProgress(hostId).then((current) => {
       if (current?.keptAt === kept.keptAt) {
         onResume(current);
         return;
       }
-      toast.error(t('offlineGame.resumeChanged'));
       setKept(current);
+      if (current) {
+        toast.error(t('offlineGame.resumeChanged'));
+        return;
+      }
+      toast.info(t('offlineGame.gone'));
+      onGone?.();
     }, () => toast.error(t('offlineGame.readFailed')));
   };
 

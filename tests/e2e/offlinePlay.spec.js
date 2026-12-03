@@ -394,6 +394,36 @@ test('dismissing a game listed as not synced can be called off from the keyboard
   expect(await offlineGames(page)).toEqual([{ localId: 'mine-refused', hostId: me, refused: true }]);
 });
 
+// The Dismiss button that opened the confirmation is gone with its game, so focus is put where the
+// player can carry on: the list, or once it is empty and gone, the top of Home
+test("dismissing a game listed as not synced moves focus to the list's heading, and dismissing the last to Home's heading", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const me = await currentUserId(page);
+  await keepOfflineGames(page, [
+    { localId: 'first-refused', hostId: me, bottleName: 'First refused bottle', refused: true, createdAt: 2 },
+    { localId: 'second-refused', hostId: me, bottleName: 'Second refused bottle', refused: true, createdAt: 1 },
+  ]);
+  await page.reload();
+  const notSynced = page.getByRole('region', { name: 'Not synced' });
+  const removeFromKeyboard = async (bottle) => {
+    await notSynced.getByRole('button', { name: `Dismiss ${bottle}` }).focus();
+    await page.keyboard.press('Enter');
+    const confirm = page.getByRole('dialog', { name: 'Remove this game?' });
+    await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(confirm.getByRole('button', { name: 'Remove' })).toBeFocused();
+    await page.keyboard.press('Enter');
+  };
+
+  await removeFromKeyboard('First refused bottle');
+  await expect(notSynced.getByRole('listitem')).toHaveText([/Second refused bottle/]);
+  await expect(page.getByRole('heading', { name: 'Not synced' })).toBeFocused();
+
+  await removeFromKeyboard('Second refused bottle');
+  await expect(notSynced).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+});
+
 test("a game listed as not synced that the device couldn't remove stays listed, and the player is told", async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
   // The device takes the removal, then fails it as it is committed
@@ -718,6 +748,103 @@ test('a game in progress offered on game setup that another tab has since carrie
   await expect(toast(page, 'another tab')).toHaveCount(1);
   await expect(page.getByText('Pass the phone to')).toHaveCount(0);
   await expect(inProgress(page)).toContainText('Round 2');
+});
+
+// ── Offered, a game in progress another tab has since ended or discarded ──
+
+/** In place of another tab of the app, end or discard the signed-in player's game in progress: it is gone. */
+function goneElsewhere(page) {
+  return page.evaluate(async () => {
+    const [{ default: useAuthStore }, { discardGameInProgress }] = await Promise.all([
+      import('/src/context/authStore.js'), import('/src/utils/offlineGame.js'),
+    ]);
+    await discardGameInProgress(useAuthStore.getState().user.id);
+  });
+}
+
+/** Play an offline game to Sam's turn, kept in progress, and reload online on game setup, where it is offered. */
+async function offeredOnGameSetup(page) {
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+  await keptAtTurnOf(page, 'Sam');
+  await page.context().setOffline(false);
+  await page.reload();
+  await expect(inProgress(page)).toBeVisible();
+}
+
+// Setting up a game of a bottle, the host stays to play it; on a game setup with no bottle there is
+// nothing left to do, so they go Home
+test('a game in progress offered while setting up a game of a bottle that is gone by the time the host resumes it is no longer offered, and the host is told and stays to set up their game', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await offeredOnGameSetup(page);
+
+  await goneElsewhere(page);
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+
+  await expect(toast(page, 'no longer')).toHaveCount(1);
+  await expect(inProgress(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/game\/setup$/);
+  await expect(page.getByText(BOTTLE).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /create game/i })).toBeVisible();
+});
+
+test('a game in progress offered on a game setup with no bottle that is gone by the time the host resumes it sends the host Home in its place, told it is no longer there', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await offeredOnGameSetup(page);
+  await page.goto('/');
+  await page.goto('/game/setup');
+  await expect(inProgress(page)).toBeVisible();
+
+  await goneElsewhere(page);
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+
+  await expect(page).toHaveURL(/\/$/);
+  await expect(toast(page, 'no longer')).toHaveCount(1);
+  await expect(page.getByText('Welcome back')).toBeVisible();
+  await expect(inProgress(page)).toHaveCount(0);
+  // Home took the empty game setup's place, so Back does not return to it
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByText('Welcome back')).toBeVisible();
+});
+
+test('a game in progress offered on Home that is gone by the time the host resumes it is no longer offered, and the host is told', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await offeredOnGameSetup(page);
+  await page.goto('/');
+  await expect(inProgress(page)).toBeVisible();
+
+  await goneElsewhere(page);
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+
+  await expect(toast(page, 'no longer')).toHaveCount(1);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(inProgress(page)).toHaveCount(0);
+  await expect(page.getByText('Welcome back')).toBeVisible();
+});
+
+test('a game in progress resumed from Home that is gone by the time game setup reads it sends the host back Home, told it is no longer there', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  // Once window.readsLeft reads of the game in progress have found it, the next ones find it gone
+  await page.addInitScript(() => {
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function goneGet(key) {
+      if (this.name !== 'games-in-progress' || window.readsLeft === undefined) return get.call(this, key);
+      if (window.readsLeft > 0) { window.readsLeft -= 1; return get.call(this, key); }
+      return get.call(this, 'gone');
+    };
+  });
+  await offeredOnGameSetup(page);
+  await page.goto('/');
+  await expect(inProgress(page)).toBeVisible();
+
+  await page.evaluate(() => { window.readsLeft = 1; }); // Home's check before it goes to game setup
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+
+  await expect(toast(page, 'no longer')).toHaveCount(1);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByText('Welcome back')).toBeVisible();
+  await expect(page.getByText('Pass the phone to')).toHaveCount(0);
 });
 
 // ── The device failing to read or forget a game in progress (#74) ──

@@ -144,12 +144,25 @@ export default function GameSetupPage() {
   const [resuming, setResuming] = useState(Boolean(location.state?.resumeOfflineGame));
 
   useEffect(() => {
-    if (!resuming) return;
+    if (!resuming) return undefined;
+    // A run cleaned up (the page left, or React's development double run) leaves it to the next
+    let live = true;
     navigate(location.pathname, { replace: true, state: { ...location.state, resumeOfflineGame: false } });
     getGameInProgress(user?.id)
-      .then((kept) => { if (kept) resumeOffline(kept); })
+      .then((kept) => {
+        if (!live) return;
+        if (kept) {
+          resumeOffline(kept);
+          return;
+        }
+        // Gone since Home offered it (ended or discarded in another tab): there is nothing to play
+        // here, and this page was only on the way, so Home takes its place
+        toast.info(t('offlineGame.gone'));
+        navigate('/', { replace: true });
+      })
       .catch(() => {})
-      .finally(() => setResuming(false));
+      .finally(() => { if (live) setResuming(false); });
+    return () => { live = false; };
   }, [resuming]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (resuming) return null;
@@ -178,7 +191,15 @@ export default function GameSetupPage() {
         onBack={() => navigate(-1)}
       />
 
-      <OfflineGameInProgress hostId={user?.id} onResume={resumeOffline} className="mt-4" />
+      {/* A game in progress gone by the time the host resumes it is no longer offered, and they are
+          told. Setting up a game of a bottle, they stay to play it; with no bottle, there is nothing
+          left to do here, so Home takes this page's place */}
+      <OfflineGameInProgress
+        hostId={user?.id}
+        onResume={resumeOffline}
+        onGone={bottle ? undefined : () => navigate('/', { replace: true })}
+        className="mt-4"
+      />
 
       {/* Bottle card */}
       {bottle && (

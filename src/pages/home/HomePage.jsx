@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Bell, ScanLine, ChevronRight } from 'lucide-react';
 import { Button, Card, Pill } from '../../components/ui';
@@ -10,6 +10,7 @@ import { commerce, games } from '../../services/api';
 import useToast from '../../hooks/useToast';
 import { dismissRefusedGame, getRefusedGames, onOfflineGameRefused } from '../../utils/offlineGame';
 import OfflineGameInProgress from '../game/OfflineGameInProgress';
+import { inRecentGames, isExpired } from '../../utils/gameStatus';
 
 /** How many discovery-feed items Home previews; the rest are on /discover. */
 const DISCOVER_PREVIEW = 2;
@@ -47,7 +48,7 @@ export default function HomePage() {
     let live = true;
     games.history({ limit: HISTORY_PAGE })
       .then((history) => {
-        const finished = history.filter((g) => g.status === 'COMPLETED');
+        const finished = history.filter((g) => inRecentGames(g.status));
         if (live) setRecentGames(finished.slice(0, RECENT_GAMES));
       })
       .catch(() => {});
@@ -80,14 +81,30 @@ export default function HomePage() {
     const { localId } = dismissing;
     setDismissing(null);
     dismissRefusedGame(localId)
-      .then(() => setNotSynced((refused) => refused.filter((g) => g.localId !== localId)))
+      .then(() => {
+        setNotSynced((refused) => refused.filter((g) => g.localId !== localId));
+        setDismissed(true);
+      })
       .catch(() => toast.error(t('home.dismissFailed'))); // not removed: the game stays listed
   };
+
+  // The Dismiss button the confirmation returned focus to goes with its game, which would leave focus
+  // on the page's body. So once a game is dismissed focus moves to the list's heading or, the last
+  // one gone and the list with it, to Home's own heading.
+  const [dismissed, setDismissed] = useState(false);
+  const homeHeading = useRef(null);
+  const notSyncedHeading = useRef(null);
+
+  useEffect(() => {
+    if (!dismissed) return;
+    setDismissed(false);
+    (notSyncedHeading.current || homeHeading.current)?.focus();
+  }, [dismissed]);
 
   return (
     <div className="animate-fade-in">
       <div className="px-5 pt-3 flex justify-between items-center">
-        <h1 className="m-0"><Logo variant="horizontal" height={30} /></h1>
+        <h1 ref={homeHeading} tabIndex={-1} className="m-0 focus:outline-none"><Logo variant="horizontal" height={30} /></h1>
         <button onClick={() => navigate('/notifications')} className="relative w-9 h-9 rounded-full bg-cin-card border border-cin-border flex items-center justify-center">
           <Bell className="w-4 h-4 text-cin-text" />
           <div className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-cin-red border-2 border-cin-espresso" />
@@ -125,13 +142,18 @@ export default function HomePage() {
           <ul>
             {recentGames.map((g) => (
               <li key={g.gameId}>
-                <Card interactive className="mb-2 flex justify-between items-center">
-                  <div>
-                    <div className="text-sm font-semibold text-cin-cream font-body">{g.bottle?.name}</div>
-                    <div className="text-xs text-cin-muted font-body mt-0.5">{new Date(g.playedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</div>
-                  </div>
-                  <div className={`text-base font-display font-extrabold ${g.yourScore > 0 ? 'text-cin-green' : 'text-cin-red'}`}>{g.yourScore > 0 ? `+${g.yourScore}` : g.yourScore}</div>
-                </Card>
+                <Link to={`/game/results/${g.gameId}`} className="block">
+                  <Card interactive className="mb-2 flex justify-between items-center">
+                    <div>
+                      <div className="text-sm font-semibold text-cin-cream font-body">{g.bottle?.name}</div>
+                      <div className="text-xs text-cin-muted font-body mt-0.5">{new Date(g.playedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</div>
+                    </div>
+                    {/* An expired game ended without results, so it has no score to show */}
+                    {isExpired(g.status)
+                      ? <Pill color="muted">{t('home.expired')}</Pill>
+                      : <div className={`text-base font-display font-extrabold ${g.yourScore > 0 ? 'text-cin-green' : 'text-cin-red'}`}>{g.yourScore > 0 ? `+${g.yourScore}` : g.yourScore}</div>}
+                  </Card>
+                </Link>
               </li>
             ))}
           </ul>
@@ -140,7 +162,7 @@ export default function HomePage() {
 
       {notSynced.length > 0 && (
         <section aria-labelledby="home-not-synced" className="px-5 mt-6">
-          <h2 id="home-not-synced" className="text-base font-display font-bold text-cin-cream">{t('home.notSynced')}</h2>
+          <h2 id="home-not-synced" ref={notSyncedHeading} tabIndex={-1} className="text-base font-display font-bold text-cin-cream focus:outline-none">{t('home.notSynced')}</h2>
           <p className="text-xs text-cin-muted font-body mt-1 mb-3">{t('home.notSyncedHint')}</p>
           <ul>
             {notSynced.map((g) => (

@@ -1,0 +1,884 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CinCin Consent Prototype</title>
+<!--
+  PROTOTYPE, throwaway. Answers miczagami/cincin_frontend#9 (age-verification flow)
+  and #28 (consent at sign-up and before ID checks).
+  One file, no dependencies. Nothing is sent anywhere: the "what we store" panel shows
+  what the backend WOULD store, and the "API calls" tab shows the calls it WOULD make.
+  Switch screens from the top bar (or ← / →), flip A/B variants with the A/B buttons (or V).
+  Every wording a lawyer must check carries a yellow [LEGAL CHECK] tag.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap">
+<style>
+:root{
+  /* CinCin brand tokens (src/theme/brand.js) */
+  --espresso:#241C18; --surface:#2A201B; --card:#2E2420; --border:#4A3F38;
+  --muted:#9C8F85; --text:#DDD2C0; --cream:#F3ECDD; --gold:#CBA135; --gold-dim:rgba(203,161,53,.15);
+  --merlot:#63192B; --merlot-bright:#7A1F3B; --wine:#B4475F; --green:#8FBF7A; --red:#E8796B; --orange:#D68F2E;
+  /* prototype chrome: deliberately NOT brand */
+  --p-bg:#0f172a; --p-fg:#e2e8f0; --p-acc:#38bdf8; --p-dim:#334155;
+  --font:"Poppins",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{background:#14100e;color:var(--text);font-family:var(--font);min-height:100dvh;overflow-x:hidden}
+button{font-family:inherit}
+a{color:var(--gold)}
+
+/* ── prototype top bar ── */
+#bar{position:sticky;top:0;z-index:50;background:var(--p-bg);color:var(--p-fg);font:12px/1.3 var(--mono);
+  display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-bottom:2px solid var(--p-acc)}
+#bar .tag{background:var(--p-acc);color:var(--p-bg);font-weight:700;padding:2px 6px;border-radius:4px}
+#bar select{font:12px var(--mono);background:#1e293b;color:var(--p-fg);border:1px solid var(--p-dim);border-radius:6px;padding:5px 6px;max-width:100%;min-width:0;flex:1 1 220px}
+#bar button{font:12px var(--mono);background:#1e293b;color:var(--p-fg);border:1px solid var(--p-dim);border-radius:6px;padding:5px 8px;cursor:pointer}
+#bar button.on{background:var(--p-acc);color:var(--p-bg);border-color:var(--p-acc);font-weight:700}
+#bar .vlabel{flex-basis:100%;color:#94a3b8;font-size:11px}
+#bar .grp{display:flex;gap:4px;align-items:center}
+
+/* ── layout ── */
+#wrap{display:flex;gap:20px;justify-content:center;align-items:flex-start;padding:16px 0 40px}
+.phone{width:390px;max-width:100vw;min-height:780px;background:var(--espresso);border-radius:28px;overflow:hidden;position:relative;
+  box-shadow:0 20px 60px rgba(0,0,0,.5);border:1px solid #3a2f29;display:flex;flex-direction:column}
+@media (max-width:860px){
+  #wrap{padding:0}
+  .phone{width:100%;border-radius:0;border:0;min-height:calc(100dvh - 90px)}
+}
+.scr{flex:1;padding:20px;display:flex;flex-direction:column;animation:fade .3s ease-out both}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ── store panel ── */
+#panel{width:380px;max-width:100%;background:var(--p-bg);color:var(--p-fg);border-radius:12px;font:11.5px/1.45 var(--mono);
+  position:sticky;top:64px;max-height:calc(100dvh - 90px);display:flex;flex-direction:column;border:1px solid var(--p-dim)}
+#panel header{display:flex;gap:4px;padding:8px;border-bottom:1px solid var(--p-dim);align-items:center}
+#panel header b{flex:1}
+#panel header button{font:11px var(--mono);background:#1e293b;color:var(--p-fg);border:1px solid var(--p-dim);border-radius:5px;padding:3px 7px;cursor:pointer}
+#panel header button.on{background:var(--p-acc);color:var(--p-bg)}
+#panel pre{margin:0;padding:10px;overflow:auto;white-space:pre-wrap;word-break:break-word;flex:1}
+#panel mark{background:#facc15;color:#000;border-radius:2px}
+#panel .log div{border-bottom:1px dashed var(--p-dim);padding:6px 0}
+#panel .log .m{color:var(--p-acc);font-weight:700}
+#panel .note{color:#94a3b8;padding:0 10px 10px;font-size:11px}
+@media (max-width:860px){
+  #panel{position:fixed;left:0;right:0;bottom:0;top:auto;width:100%;max-height:55dvh;border-radius:12px 12px 0 0;z-index:60;display:none}
+  #panel.open{display:flex}
+  #fab{display:block!important}
+}
+@media (min-width:861px){.mclose{display:none}}
+#fab{display:none;position:fixed;right:12px;bottom:12px;z-index:61;font:12px var(--mono);background:var(--p-acc);color:var(--p-bg);border:0;border-radius:20px;padding:8px 12px;font-weight:700;box-shadow:0 4px 16px rgba(0,0,0,.5)}
+
+/* ── brand UI ── */
+.logo{font-weight:800;color:var(--cream);font-size:22px;letter-spacing:-.5px}
+.logo span{color:var(--gold)}
+h1{font-weight:700;color:var(--cream);font-size:24px;margin:14px 0 4px;line-height:1.2}
+.sub{font-size:13px;color:var(--muted);margin:0 0 14px;line-height:1.5}
+p{font-size:13.5px;line-height:1.55;margin:0 0 10px}
+.small{font-size:11.5px;color:var(--muted);line-height:1.5}
+.back{background:none;border:0;color:var(--muted);font-size:13px;padding:0;cursor:pointer;align-self:flex-start}
+.card{background:var(--card);border:1px solid rgba(74,63,56,.6);border-radius:16px;padding:14px;margin-bottom:10px}
+.card h3{margin:0 0 6px;font-size:14px;color:var(--cream);font-weight:600}
+.card ul{margin:0;padding-left:18px;font-size:12.5px;line-height:1.55}
+.card li{margin-bottom:4px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;border-radius:999px;font-weight:700;font-size:15px;
+  cursor:pointer;border:0;margin-top:8px;transition:transform .1s,opacity .2s}
+.btn:active{transform:scale(.98)}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.primary{background:var(--gold);color:var(--espresso)}
+.secondary{background:var(--merlot);color:var(--cream)}
+.outline{background:transparent;color:var(--cream);border:1.5px solid rgba(243,236,221,.3)}
+.ghost{background:none;color:var(--muted);font-weight:500;font-size:14px;min-height:40px}
+.textbtn{background:none;border:0;color:var(--gold);font-weight:600;font-size:13px;cursor:pointer;padding:6px 0}
+.input{width:100%;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:13px 15px;color:var(--cream);font:14px var(--font);margin-bottom:10px}
+.input:focus{outline:none;border-color:rgba(203,161,53,.6)}
+label.lbl{display:block;font-size:12px;color:var(--muted);margin:0 0 5px;font-weight:500}
+.divider{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;margin:8px 0}
+.divider:before,.divider:after{content:"";flex:1;height:1px;background:var(--border)}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;line-height:1.5;padding:8px 0;cursor:pointer;color:var(--text)}
+.check .box{flex:0 0 22px;height:22px;border-radius:6px;border:1.5px solid var(--muted);display:flex;align-items:center;justify-content:center;margin-top:1px;color:var(--espresso);font-weight:800;font-size:14px}
+.check.on .box{background:var(--gold);border-color:var(--gold)}
+.check .opt{color:var(--muted)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.toggle{flex:0 0 46px;height:28px;border-radius:999px;background:var(--border);position:relative;cursor:pointer;border:0;transition:background .2s}
+.toggle:after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--cream);transition:left .2s}
+.toggle.on{background:var(--gold)}
+.toggle.on:after{left:21px}
+.tname{font-size:13.5px;color:var(--cream);font-weight:600}
+.tdesc{font-size:11.5px;color:var(--muted);margin-top:2px}
+.section{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin:14px 0 8px}
+.icon{width:96px;height:96px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:44px;margin:18px auto 10px;background:var(--gold-dim)}
+.icon.ok{background:rgba(143,191,122,.15);color:var(--green)}
+.icon.bad{background:rgba(232,121,107,.15);color:var(--red)}
+.icon.warn{background:rgba(214,143,46,.15);color:var(--orange)}
+.spin{width:44px;height:44px;border-radius:50%;border:4px solid var(--gold-dim);border-top-color:var(--gold);animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.center{text-align:center}
+.grow{flex:1}
+.steps{display:flex;gap:8px;margin:6px 0 12px}
+.steps div{flex:1;background:var(--card);border:1px solid rgba(74,63,56,.6);border-radius:14px;padding:10px 8px;text-align:center;font-size:11.5px;line-height:1.35}
+.steps b{display:block;font-size:22px;margin-bottom:4px}
+.pill{display:inline-block;font-size:11px;padding:3px 9px;border-radius:999px;background:var(--gold-dim);color:var(--gold);font-weight:600}
+.pill.red{background:rgba(232,121,107,.15);color:var(--red)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.chip{border:1.5px solid var(--border);background:none;color:var(--text);border-radius:999px;padding:7px 12px;font-size:12.5px;cursor:pointer}
+.chip.on{border-color:var(--gold);color:var(--gold);background:var(--gold-dim)}
+textarea.input{min-height:80px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.two .card{margin:0;display:flex;flex-direction:column}
+.two .card .btn{margin-top:auto;min-height:42px;font-size:13px}
+.lockrow{display:flex;align-items:center;gap:10px;font-size:13px;padding:9px 0;border-bottom:1px solid rgba(74,63,56,.5)}
+.lockrow:last-child{border:0}
+.lockrow .i{width:28px;text-align:center}
+.lockrow .r{margin-left:auto;font-size:11px;color:var(--muted)}
+.tabs{display:flex;background:var(--surface);border-top:1px solid var(--border);padding:8px 4px 10px}
+.tabs button{flex:1;background:none;border:0;color:var(--muted);font-size:10.5px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
+.tabs button.cur{color:var(--gold)}
+.tabs button.lk{opacity:.45}
+.banner{background:var(--gold-dim);border:1px solid rgba(203,161,53,.35);border-radius:14px;padding:10px 12px;display:flex;gap:10px;align-items:center;font-size:12.5px;margin-bottom:12px}
+.banner .spin{width:20px;height:20px;border-width:3px;flex:0 0 20px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--cream);color:var(--espresso);padding:10px 16px;border-radius:999px;font-size:13px;font-weight:600;z-index:70;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+#toast.show{opacity:1}
+
+/* Onfido mock: Onfido's SDK UI is light, so it looks foreign on purpose */
+.onfido{background:#fff;color:#1b1b1b;border-radius:16px;flex:1;display:flex;flex-direction:column;padding:16px;margin-top:8px;font-family:system-ui,sans-serif;position:relative;min-height:470px}
+.onfido h2{font-size:18px;margin:6px 0 4px}
+.onfido p{color:#555;font-size:13px}
+.onfido .ob{background:#353ff4;color:#fff;border:0;border-radius:8px;padding:13px;font-size:15px;font-weight:600;width:100%;margin-top:8px;cursor:pointer}
+.onfido .oo{background:#fff;color:#1b1b1b;border:1px solid #ccc;border-radius:8px;padding:12px;font-size:14px;width:100%;margin-top:6px;text-align:left;cursor:pointer}
+.onfido .x{position:absolute;right:12px;top:10px;border:0;background:none;font-size:20px;cursor:pointer;color:#555}
+.onfido .vf{flex:1;background:#111;border-radius:12px;margin:8px 0;display:flex;align-items:center;justify-content:center;min-height:220px;position:relative}
+.onfido .vf .frame{width:78%;height:52%;border:3px solid #fff;border-radius:10px;opacity:.85}
+.onfido .vf .oval{width:52%;height:70%;border:3px solid #fff;border-radius:50%;opacity:.85}
+.onfido .brand{font-size:10px;color:#888;text-align:center;margin-top:8px}
+.onfido .prog{height:4px;background:#eee;border-radius:2px;overflow:hidden;margin-bottom:6px}
+.onfido .prog i{display:block;height:100%;background:#353ff4}
+
+/* prototype-only controls inside screens */
+.proto{border:1.5px dashed var(--p-acc);border-radius:12px;padding:10px;margin-top:14px;font:11.5px var(--mono);color:#bae6fd;background:rgba(15,23,42,.6)}
+.proto b{display:block;margin-bottom:6px;color:var(--p-acc)}
+.proto button{font:11.5px var(--mono);background:#1e293b;color:var(--p-fg);border:1px solid var(--p-dim);border-radius:6px;padding:5px 8px;margin:0 4px 4px 0;cursor:pointer}
+.legal{display:inline-block;background:#fde047;color:#000;font:700 9.5px/1.2 var(--mono);padding:1px 4px;border-radius:3px;vertical-align:1px;margin-left:3px;white-space:nowrap}
+.osdlg{position:absolute;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:5}
+.osdlg .d{background:#f2f2f7;color:#000;border-radius:14px;width:270px;text-align:center;font-family:system-ui,sans-serif;overflow:hidden}
+.osdlg .d p{color:#000;font-size:13px;padding:16px 16px 12px;margin:0}
+.osdlg .d button{display:block;width:100%;border:0;border-top:1px solid #c6c6c8;background:none;padding:11px;font-size:16px;color:#007aff;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div id="wrap">
+  <div class="phone" id="phone"></div>
+  <aside id="panel"></aside>
+</div>
+<button id="fab" data-act="panel">What we store</button>
+<div id="toast"></div>
+
+<script>
+/* ────────────────────────── constants ────────────────────────── */
+const LEGAL = '<span class="legal">[LEGAL CHECK]</span>';
+const VERSIONS = { terms:'terms-2026-12-01', privacy:'privacy-2026-12-01', marketingEmail:'mkt-email-v1', marketingPush:'mkt-push-v1', biometric:'bio-idcheck-v1' };
+const MAX_ATTEMPTS = 3;
+
+const VARIANTS = {
+  signup:   { A:'Ticks on the sign-up form', B:'Separate "two quick things" agreement step' },
+  notifs:   { A:'Detailed list in two groups', B:'Just two switches' },
+  consent:  { A:'Intro and biometric consent on one screen', B:'Intro, then a separate consent screen' },
+  pending:  { A:'Waiting room: play, scan and clubs locked', B:'Look around: preview + demo round, real play locked' },
+  declined: { A:'"Try again" first, review as a link', B:'Try again or ask a person, side by side' },
+  underage: { A:'Close the account and delete now', B:'Lock, 30 days to ask for a review, then delete' },
+};
+
+// [id, label, group, variantKey, forcedVariant]
+const SCREENS = [
+  ['signup','Sign-up form','1 Sign-up (#28)','signup'],
+  ['signup-agree','Sign-up: agreement step (B only)','1 Sign-up (#28)','signup','B'],
+  ['av-intro','Intro + privacy note','2 Age check (#9/#28)','consent'],
+  ['av-consent','Biometric consent (B only)','2 Age check (#9/#28)','consent','B'],
+  ['av-consent-no','Said "Not now" to consent','2 Age check (#9/#28)'],
+  ['av-sdk','Onfido step (mocked)','2 Age check (#9/#28)'],
+  ['av-camera','Error: camera blocked','2 Age check (#9/#28)'],
+  ['av-pending','Waiting for the result','2 Age check (#9/#28)','pending'],
+  ['av-approved','Outcome: approved','3 Outcomes (#9)'],
+  ['av-declined','Outcome: declined','3 Outcomes (#9)','declined'],
+  ['av-review','Outcome: in review','3 Outcomes (#9)'],
+  ['av-appeal','Ask a person to review','3 Outcomes (#9)'],
+  ['av-appeal-sent','Review request sent','3 Outcomes (#9)'],
+  ['av-abandoned','Outcome: abandoned / come back later','3 Outcomes (#9)'],
+  ['av-error','Outcome: error / offline','3 Outcomes (#9)'],
+  ['av-underage','Outcome: under 18','3 Outcomes (#9)','underage'],
+  ['notifs','Onboarding: notifications','4 Notifications (#28)','notifs'],
+  ['settings-notifs','Settings: notifications','4 Notifications (#28)'],
+  ['home','Done: home (verified)','5 End'],
+];
+const SCREEN = Object.fromEntries(SCREENS.map(s=>[s[0],{id:s[0],label:s[1],group:s[2],vk:s[3],force:s[4]}]));
+
+/* ────────────────────────── state ────────────────────────── */
+function freshState(){
+  return {
+    screen:'signup',
+    v:{signup:'A',notifs:'A',consent:'A',pending:'A',declined:'A',underage:'A'},
+    form:{name:'Sam',email:'sam@example.com.au',pw:'tasting123'},
+    ui:{terms:false,privacy:false,mkt:false,bio:false,signupSource:'email',sdkStep:0,reviewReason:'',reviewNote:'',osPrompt:false,errorKind:'service',panelTab:'store',demoTab:'home'},
+    prefs:{gameInvites:true,clubActivity:true,seasonReminders:true,palateUpdates:false,weeklyDigest:false,marketingPush:false,marketingEmail:false,osPush:'not_asked'},
+    store:{ user:null, consents:[], notificationPrefs:null, ageVerification:{status:'unverified',attempts:0,maxAttempts:MAX_ATTEMPTS} },
+    log:[],
+  };
+}
+let S = freshState();
+let prevStoreLines = new Set();
+
+const now = () => new Date().toISOString().replace(/\.\d+Z$/,'Z');
+const rid = p => p + '_' + Math.random().toString(36).slice(2,8);
+function log(method, path, body){ S.log.unshift({t:now().slice(11,19), method, path, body}); }
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),2200); }
+const V = k => S.v[k];
+
+/* ────────────────────────── store mutations (what the backend would do) ────────────────────────── */
+function createAccount(){
+  const source = S.ui.signupSource;
+  const at = now();
+  S.store.user = { id: rid('usr'), displayName:S.form.name, email:S.form.email, signupSource:source, createdAt:at };
+  const ctx = { source:'signup_'+source, ip:'203.0.113.24', userAgent:'iPhone Safari 26 (standalone PWA)' };
+  S.store.consents.push({ id:rid('cns'), type:'terms', version:VERSIONS.terms, granted:true, at, ...ctx });
+  S.store.consents.push({ id:rid('cns'), type:'privacy_policy', version:VERSIONS.privacy, granted:true, at, ...ctx });
+  S.store.consents.push({ id:rid('cns'), type:'marketing_email', version:VERSIONS.marketingEmail, granted:S.ui.mkt, at, ...ctx,
+    wording:'Send me tips, new features and offers by email.' });
+  S.prefs.marketingEmail = S.ui.mkt;
+  log('POST','/api/auth/register',{displayName:S.form.name,email:S.form.email,password:'••••',
+    consents:[{type:'terms',version:VERSIONS.terms},{type:'privacy_policy',version:VERSIONS.privacy},{type:'marketing_email',version:VERSIONS.marketingEmail,granted:S.ui.mkt}]});
+}
+function recordMarketing(type, granted, source){
+  const last = [...S.store.consents].reverse().find(c=>c.type===type);
+  if (last && last.granted===granted) return;
+  S.store.consents.push({ id:rid('cns'), type, version: type==='marketing_push'?VERSIONS.marketingPush:VERSIONS.marketingEmail, granted, at:now(), source });
+  log('POST','/api/users/me/consents',{type,granted,version: type==='marketing_push'?VERSIONS.marketingPush:VERSIONS.marketingEmail,source});
+}
+function saveNotifPrefs(source){
+  const p = S.prefs;
+  S.store.notificationPrefs = { gameInvites:p.gameInvites, clubActivity:p.clubActivity, seasonReminders:p.seasonReminders,
+    palateUpdates:p.palateUpdates, weeklyDigest:p.weeklyDigest, marketingPush:p.marketingPush, marketingEmail:p.marketingEmail,
+    osPushPermission:p.osPush, updatedAt:now() };
+  recordMarketing('marketing_push', p.marketingPush, source);
+  recordMarketing('marketing_email', p.marketingEmail, source);
+  log('PATCH','/api/users/me/notifications',{...S.store.notificationPrefs});
+}
+function bioConsent(granted){
+  const c = { id:rid('cns'), type:'biometric_id_check', version:VERSIONS.biometric, granted, at:now(), source: V('consent')==='A'?'age_verify_intro':'age_verify_consent_screen',
+    provider:'Onfido (Entrust)', processingRegion:'EU (Ireland)', retention:'images deleted by Onfido after N days' };
+  S.store.consents.push(c);
+  log('POST','/api/users/me/consents',{type:c.type,version:c.version,granted});
+}
+function ensureUser(){ if(!S.store.user){ S.ui.terms=S.ui.privacy=true; createAccount(); } }
+function ensureBio(){ ensureUser(); if(!S.store.consents.some(c=>c.type==='biometric_id_check'&&c.granted)) bioConsent(true); }
+function startCheck(){
+  ensureBio();
+  const av = S.store.ageVerification;
+  av.attempts += 1;
+  av.status = 'in_progress';
+  av.workflowRunId = rid('wfr');
+  av.onfidoApplicantId = av.onfidoApplicantId || rid('app');
+  av.region = 'AU'; av.requiredAge = 18; av.startedAt = now();
+  delete av.reason; delete av.decidedAt;
+  log('POST','/api/auth/age-verify/initiate',{region:'AU'});
+}
+function captureDone(){
+  const av = S.store.ageVerification;
+  av.status = 'pending'; av.captureCompletedAt = now();
+  log('GET','/api/auth/age-verify/status  (polling 2s → 5s → 10s)',null);
+}
+function setOutcome(status, reason){
+  ensureBio();
+  const av = S.store.ageVerification;
+  if(!av.attempts) av.attempts = 1;
+  if(!av.workflowRunId) av.workflowRunId = rid('wfr');
+  av.status = status; av.decidedAt = now();
+  if(reason) av.reason = reason; else delete av.reason;
+  if(status==='verified'){ av.verifiedAt = now(); av.dateOfBirth='1994-03-07'; S.store.user.ageVerified=true; }
+  if(status==='underage'){ av.dateOfBirth='2009-05-30'; }
+  log('WEBHOOK','workflow_run.completed → server decides',{status, reason: reason||null});
+}
+
+/* ────────────────────────── UI helpers ────────────────────────── */
+const btn = (label, act, cls='primary', arg='', dis=false) => `<button class="btn ${cls}" data-act="${act}" data-arg="${arg}" ${dis?'disabled':''}>${label}</button>`;
+const go = (label, to, cls='primary') => btn(label,'go',cls,to);
+const check = (key, html) => `<div class="check ${S.ui[key]?'on':''}" data-act="tick" data-arg="${key}"><span class="box">${S.ui[key]?'✓':''}</span><span>${html}</span></div>`;
+const toggle = (key, name, desc, legal='') => `<div class="card row"><div><div class="tname">${name}${legal}</div>${desc?`<div class="tdesc">${desc}</div>`:''}</div><button class="toggle ${S.prefs[key]?'on':''}" data-act="pref" data-arg="${key}" aria-label="${name}"></button></div>`;
+const backBtn = to => `<button class="back" data-act="go" data-arg="${to}">‹ Back</button>`;
+const proto = (title, inner) => `<div class="proto"><b>PROTOTYPE · ${title}</b>${inner}</div>`;
+const pbtn = (label, act, arg='') => `<button data-act="${act}" data-arg="${arg}">${label}</button>`;
+const attemptsLeft = () => MAX_ATTEMPTS - (S.store.ageVerification.attempts||0);
+
+const REASONS = {
+  blurry:'Your ID photo was blurry or cut off.',
+  nomatch:"Your selfie didn't match the photo on your ID.",
+  expired:'Your ID looks expired.',
+  unsupported:"We can't accept that type of ID.",
+};
+
+/* ────────────────────────── screens ────────────────────────── */
+const R = {};
+
+R.signup = () => {
+  const A = V('signup')==='A';
+  const ok = S.ui.terms && S.ui.privacy;
+  const ticks = A ? `
+    <div style="margin:4px 0 2px">
+      ${check('terms', `I agree to the <a href="#" data-act="doc" data-arg="Terms of Use">Terms of Use</a>. ${LEGAL}`)}
+      ${check('privacy', `I've read the <a href="#" data-act="doc" data-arg="Privacy Policy">Privacy Policy</a>, including that CinCin uses overseas services. ${LEGAL}`)}
+      ${check('mkt', `Send me tips, new features and offers by email. <span class="opt">Optional. Unsubscribe anytime.</span> ${LEGAL}`)}
+    </div>` : '';
+  const hint = A && !ok ? `<p class="small center">Tick the Terms and the Privacy Policy to continue.</p>` : '';
+  return `<div class="scr">
+    <div class="logo">Cin<span>Cin</span></div>
+    <h1>Create your account</h1>
+    <p class="sub">Turn any bottle into a game for the table.</p>
+    ${A ? `<div class="small" style="margin-bottom:6px">First, the fine print:</div>${ticks}` : ''}
+    <button class="btn outline" data-act="social" data-arg="apple" ${A&&!ok?'disabled':''}> Continue with Apple</button>
+    <button class="btn outline" data-act="social" data-arg="google" ${A&&!ok?'disabled':''}>G&nbsp; Continue with Google</button>
+    <div class="divider">or</div>
+    <label class="lbl">Display name</label><input class="input" data-bind="name" value="${S.form.name}">
+    <label class="lbl">Email address</label><input class="input" type="email" data-bind="email" value="${S.form.email}">
+    <label class="lbl">Password</label><input class="input" type="password" data-bind="pw" value="${S.form.pw}">
+    ${hint}
+    ${A ? btn('Create account','signupA','primary','',!ok) : btn('Continue','signupB')}
+    <button class="btn ghost" data-act="toast" data-arg="(Goes to log in)">Already playing? Log in</button>
+    ${A ? '' : `<p class="small center">Next: two quick agreements.</p>`}
+  </div>`;
+};
+
+R['signup-agree'] = () => {
+  const ok = S.ui.terms && S.ui.privacy;
+  return `<div class="scr">
+    ${backBtn('signup')}
+    <h1>Two quick things</h1>
+    <p class="sub">Before you play, please agree to these. It takes 20 seconds.</p>
+    <div class="card">
+      <h3>Terms of Use ${LEGAL}</h3>
+      <ul><li>CinCin is for people 18 and over.</li><li>Hosts make sure every guest at their table is 18+.</li><li>Play responsibly. You don't have to drink to play.</li></ul>
+      <button class="textbtn" data-act="doc" data-arg="Terms of Use">Read in full ›</button>
+      ${check('terms','I agree to the Terms of Use.')}
+    </div>
+    <div class="card">
+      <h3>Privacy Policy ${LEGAL}</h3>
+      <ul><li>We collect your name, email, games and tasting notes.</li><li>Some services we use are overseas (US and EU).</li><li>We check your age with ID. You'll get the details first.</li></ul>
+      <button class="textbtn" data-act="doc" data-arg="Privacy Policy">Read in full ›</button>
+      ${check('privacy',"I've read the Privacy Policy.")}
+    </div>
+    <div class="card" style="padding:6px 14px">
+      ${check('mkt', `Send me tips, new features and offers by email. <span class="opt">Optional.</span> ${LEGAL}`)}
+    </div>
+    <div class="grow"></div>
+    ${btn('Agree and create account','signupAgree','primary','',!ok)}
+  </div>`;
+};
+
+const consentBody = () => `
+  <div class="card">
+    <h3>What we collect ${LEGAL}</h3>
+    <p class="small" style="margin:0">A photo of your ID (driver licence, passport or proof-of-age card) and a short selfie video. The selfie is compared with your ID photo. That comparison uses biometric information.</p>
+  </div>
+  <div class="card">
+    <h3>Who, where and how long ${LEGAL}</h3>
+    <ul class="small">
+      <li>Done by <b>Onfido</b> (part of Entrust), our ID-check partner.</li>
+      <li>Processed in the <b>EU (Ireland)</b>, outside Australia.</li>
+      <li>Onfido deletes your ID images and selfie after <b>[N] days</b>.</li>
+      <li>CinCin keeps only the result and your date of birth.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>How the decision is made ${LEGAL}</h3>
+    <p class="small" style="margin:0">A computer makes the first decision. If it says no, you can ask a person at CinCin to review it.</p>
+  </div>
+  <p class="small"><a href="#" data-act="doc" data-arg="Privacy Policy">Privacy Policy</a> · <a href="#" data-act="doc" data-arg="Onfido privacy notice">Onfido privacy notice</a></p>
+  ${check('bio', `I agree to Onfido collecting my ID and selfie, including biometric information, to confirm I'm 18 or over. ${LEGAL}`)}
+`;
+
+R['av-intro'] = () => {
+  const A = V('consent')==='A';
+  const retry = S.store.ageVerification.attempts>0;
+  return `<div class="scr">
+    <h1>Verify your age</h1>
+    <p class="sub">CinCin is for people 18 and over. We check once, with your ID. It takes about 2 minutes.</p>
+    <div class="steps"><div><b>🪪</b>Photo of your ID</div><div><b>🤳</b>Quick selfie</div><div><b>✓</b>We confirm, usually in a minute</div></div>
+    <div class="card row"><span style="font-size:13px">Your region</span><b style="color:var(--cream);font-size:13px">Australia (18+)</b></div>
+    ${A ? consentBody() : `
+      <div class="card"><h3>Your privacy ${LEGAL}</h3>
+      <p class="small" style="margin:0">Our partner Onfido checks your ID and selfie. CinCin never sees or keeps your ID images. You'll see exactly what's collected on the next screen.</p></div>
+      <p class="small">You'll need your ID and good light.</p>`}
+    ${retry ? `<p class="small">Attempt ${S.store.ageVerification.attempts+1} of ${MAX_ATTEMPTS}.</p>`:''}
+    <div class="grow"></div>
+    ${A ? btn('Agree and start','introAgree','primary','',!S.ui.bio) + btn('Not now','consentNo','ghost')
+        : go('Continue','av-consent')}
+    ${proto('Dev only', pbtn('[Dev] Skip verification','devSkip'))}
+  </div>`;
+};
+
+R['av-consent'] = () => `<div class="scr">
+  ${backBtn('av-intro')}
+  <h1>Before we check your ID</h1>
+  <p class="sub">Please read this and agree before you start.</p>
+  ${consentBody()}
+  <div class="grow"></div>
+  ${btn('Agree and start','introAgree','primary','',!S.ui.bio)}
+  ${btn('Not now','consentNo','ghost')}
+</div>`;
+
+R['av-consent-no'] = () => `<div class="scr">
+  <div class="icon">🪪</div>
+  <h1 class="center">No worries</h1>
+  <p class="center">You can't play, scan or join clubs until we've checked your age. Your account is saved, so you can come back anytime.</p>
+  <div class="card small">We've noted that you said no. We haven't collected anything for the ID check. ${LEGAL}</div>
+  <div class="grow"></div>
+  ${go('Check my age now','av-intro')}
+  ${btn('Delete my account','toast','ghost','(Goes to account deletion: removes the account and all consent records except what the law says to keep)')}
+</div>`;
+
+R['av-sdk'] = () => {
+  const st = S.ui.sdkStep;
+  const pct = [10,35,65,90][st];
+  const docs = ['Driver licence','Passport','Proof-of-age card','Other photo ID'];
+  let body;
+  if (st===0) body = `<h2>Choose your ID</h2><p>Issued in Australia</p>${docs.map(d=>`<button class="oo" data-act="sdkNext">${d} ›</button>`).join('')}`;
+  else if (st===1) body = `<h2>Front of driver licence</h2><p>Fit the card in the frame</p><div class="vf"><div class="frame"></div></div><button class="ob" data-act="sdkNext">Take photo</button>`;
+  else if (st===2) body = `<h2>Record a short video</h2><p>Look at the camera and turn your head when asked</p><div class="vf"><div class="oval"></div></div><button class="ob" data-act="sdkNext">Start recording</button>`;
+  else body = `<h2>Uploading…</h2><p>Don't close the app.</p><div class="vf" style="background:#f4f4f4"><div class="spin" style="border-color:#ddd;border-top-color:#353ff4"></div></div><button class="ob" data-act="sdkDone">Done (onComplete)</button>`;
+  return `<div class="scr" style="padding-bottom:12px">
+    <div class="small">Secure check by Onfido · Attempt ${Math.max(1,S.store.ageVerification.attempts)} of ${MAX_ATTEMPTS}</div>
+    <div class="onfido">
+      <button class="x" data-act="sdkExit" title="Exit (onUserExit)">×</button>
+      <div class="prog"><i style="width:${pct}%"></i></div>
+      ${body}
+      <div class="brand">Powered by Onfido · Mocked: the real SDK loads from sdk.onfido.com on Begin</div>
+    </div>
+    ${proto('Simulate SDK events', [
+      pbtn('Camera denied','sdkErr','camera'), pbtn('Token expired','sdkErr','token'),
+      pbtn('Offline','sdkErr','offline'), pbtn('App closed mid-capture','sdkErr','closed'),
+      pbtn('SDK exception','sdkErr','service')].join(''))}
+  </div>`;
+};
+
+R['av-camera'] = () => `<div class="scr">
+  <div class="icon warn">📷</div>
+  <h1 class="center">Allow the camera</h1>
+  <p class="center">We need your camera to photograph your ID. It looks like access is turned off.</p>
+  <div class="card"><h3>On iPhone</h3><ul><li>Open <b>Settings › Safari › Camera</b></li><li>Choose <b>Allow</b></li><li>Come back to CinCin</li></ul></div>
+  <div class="card"><h3>On Android</h3><ul><li>Tap the lock icon or open app info</li><li>Permissions › Camera › <b>Allow</b></li></ul></div>
+  <div class="grow"></div>
+  ${btn('Try again','retrySdk')}
+  ${go('Come back later','av-abandoned','ghost')}
+</div>`;
+
+const meanwhileA = () => `
+  <div class="section">While you wait</div>
+  <div class="card" style="padding:4px 14px">
+    <div class="lockrow"><span class="i">🔔</span>Set up notifications<button class="textbtn r" data-act="go" data-arg="notifs" style="margin-left:auto">Open ›</button></div>
+    <div class="lockrow"><span class="i">📖</span>See how a game works<button class="textbtn r" data-act="toast" data-arg="(Shows a 4-card how-to-play tour, no bottles or drinking images)" style="margin-left:auto">Open ›</button></div>
+    <div class="lockrow"><span class="i">👤</span>Edit your profile<button class="textbtn r" data-act="toast" data-arg="(Profile: name, avatar)" style="margin-left:auto">Open ›</button></div>
+  </div>
+  <div class="section">Unlocks when you're verified</div>
+  <div class="card" style="padding:4px 14px">
+    <div class="lockrow"><span class="i">🎮</span>Play and join games<span class="r">🔒</span></div>
+    <div class="lockrow"><span class="i">📷</span>Scan bottles<span class="r">🔒</span></div>
+    <div class="lockrow"><span class="i">🍷</span>Cellar Clubs<span class="r">🔒</span></div>
+  </div>`;
+
+const simPanel = () => proto('Simulate the webhook result', [
+  pbtn('Approved','outcome','verified'), pbtn('Declined: blurry','outcome','declined:blurry'),
+  pbtn('Declined: no match','outcome','declined:nomatch'), pbtn('Review','outcome','review'),
+  pbtn('Under 18','outcome','underage'), pbtn('Abandoned','outcome','abandoned'), pbtn('Error','outcome','error')].join(''));
+
+R['av-pending'] = () => {
+  if (V('pending')==='A') return `<div class="scr">
+    <div class="center"><div class="icon"><div class="spin"></div></div></div>
+    <h1 class="center">Checking your ID</h1>
+    <p class="center">This usually takes under a minute. Sometimes a person needs to look, which can take up to a day.</p>
+    <p class="small center">You can close CinCin. We'll send a notification and an email when it's done.</p>
+    ${meanwhileA()}
+    ${simPanel()}
+  </div>`;
+  // B: look around
+  const tab = S.ui.demoTab;
+  return `<div class="scr" style="padding-bottom:0">
+    <div class="banner"><div class="spin"></div><div><b style="color:var(--cream)">Checking your ID…</b><br><span class="small">Usually under a minute. Real games unlock when it's done.</span></div></div>
+    <div class="logo">Cin<span>Cin</span></div>
+    <h1 style="font-size:20px">G'day, ${S.form.name}</h1>
+    <div class="card"><span class="pill">Demo</span><h3 style="margin-top:8px">Try a practice round</h3>
+      <p class="small">Guess the grape, region and price from tasting notes. Uses a sample bottle. No scores saved. ${LEGAL}</p>
+      ${btn('Start demo round','toast','secondary','(Demo round with a sample bottle, solo, nothing saved)')}</div>
+    <div class="card"><h3>How CinCin works</h3><p class="small" style="margin:0">Scan a bottle, everyone tastes and guesses, the closest palate wins.</p></div>
+    ${simPanel()}
+    <div class="grow"></div>
+  </div>
+  <div class="tabs">
+    <button class="cur">🏠<span>Home</span></button>
+    <button class="lk" data-act="toast" data-arg="Scanning unlocks once your age is confirmed">📷<span>Scan 🔒</span></button>
+    <button class="lk" data-act="toast" data-arg="Clubs unlock once your age is confirmed">🍷<span>Clubs 🔒</span></button>
+    <button class="lk" data-act="toast" data-arg="Shop unlocks once your age is confirmed">🛒<span>Buy 🔒</span></button>
+    <button class="lk" data-act="toast" data-arg="Palate unlocks once your age is confirmed">📊<span>Palate 🔒</span></button>
+  </div>`;
+};
+
+R['av-approved'] = () => `<div class="scr">
+  <div class="icon ok">✓</div>
+  <h1 class="center">You're verified</h1>
+  <p class="center">Thanks, ${S.form.name}. You're all set to play.</p>
+  <div class="card small">We keep: that you're 18+, your date of birth and the date we checked. Onfido deletes your ID images and selfie after [N] days. ${LEGAL}</div>
+  <div class="grow"></div>
+  ${btn('Continue','approvedNext')}
+</div>`;
+
+R['av-declined'] = () => {
+  const av = S.store.ageVerification;
+  const reason = REASONS[av.reason] || REASONS.blurry;
+  const left = attemptsLeft();
+  const tips = `<div class="card"><h3>Tips for next time</h3><ul><li>Use good light and avoid glare</li><li>Keep the whole card in the frame</li><li>Use an ID that hasn't expired</li></ul></div>`;
+  const auto = `<p class="small">This decision was made automatically. ${LEGAL}</p>`;
+  if (V('declined')==='A') return `<div class="scr">
+    <div class="icon bad">!</div>
+    <h1 class="center">We couldn't verify you</h1>
+    <p class="center">${reason}</p>
+    ${tips}
+    ${auto}
+    <div class="grow"></div>
+    ${left>0 ? btn(`Try again (${left} ${left===1?'try':'tries'} left)`,'retry') : `<p class="small center">You've used all ${MAX_ATTEMPTS} tries.</p>`}
+    ${left>0 ? `<button class="btn ghost" data-act="go" data-arg="av-appeal">Think this is wrong? Ask a person to check</button>` : go('Ask a person to check','av-appeal')}
+  </div>`;
+  return `<div class="scr">
+    <div class="icon bad">!</div>
+    <h1 class="center">We couldn't verify you</h1>
+    <p class="center">${reason}</p>
+    ${auto}
+    <div class="two">
+      <div class="card"><h3>Try again</h3><p class="small">Most people get through on their second go. ${left} ${left===1?'try':'tries'} left.</p>
+        ${btn('Try again','retry','primary','',left<=0)}</div>
+      <div class="card"><h3>Ask a person</h3><p class="small">Someone at CinCin looks at your check. Reply within 2 business days. ${LEGAL}</p>
+        ${go('Request review','av-appeal','outline')}</div>
+    </div>
+    <div style="margin-top:10px">${tips}</div>
+  </div>`;
+};
+
+R['av-review'] = () => `<div class="scr">
+  <div class="icon warn">⏳</div>
+  <h1 class="center">A person is checking</h1>
+  <p class="center">Your check needs a closer look. This can take up to 1 business day. We'll send a notification and an email. ${LEGAL}</p>
+  ${V('pending')==='A' ? meanwhileA() : `<div class="card small">Meanwhile you can look around and try a demo round (pending variant B).</div>${go('Look around','av-pending','outline')}`}
+  <div class="grow"></div>
+  ${go('Add details for the reviewer','av-appeal','ghost')}
+  ${simPanel()}
+</div>`;
+
+R['av-appeal'] = () => {
+  const reasons = ["I'm over 18","My ID is valid","The photo was poor","Something else"];
+  return `<div class="scr">
+    ${backBtn(S.store.ageVerification.status==='underage'?'av-underage':S.store.ageVerification.status==='review'?'av-review':'av-declined')}
+    <h1>Ask a person to check</h1>
+    <p class="sub">A person at CinCin will look at your check and the reason it failed. They won't see your ID images unless Onfido sends them for the review. ${LEGAL}</p>
+    <label class="lbl">What's wrong?</label>
+    <div class="chips">${reasons.map(r=>`<button class="chip ${S.ui.reviewReason===r?'on':''}" data-act="reason" data-arg="${r}">${r}</button>`).join('')}</div>
+    <label class="lbl">Anything else? (optional)</label>
+    <textarea class="input" data-bind="reviewNote" placeholder="e.g. I used my new licence, the old one expired last week">${S.ui.reviewNote}</textarea>
+    <div class="card small">We'll reply to ${S.form.email} within 5 business days. If we still can't verify you, we'll tell you why and how to complain to the OAIC. ${LEGAL}</div>
+    <div class="grow"></div>
+    ${btn('Send request','appealSend','primary','',!S.ui.reviewReason)}
+  </div>`;
+};
+
+R['av-appeal-sent'] = () => {
+  const r = S.store.ageVerification.reviewRequest || {ref:'RV-1042'};
+  return `<div class="scr">
+    <div class="icon">📨</div>
+    <h1 class="center">Request sent</h1>
+    <p class="center">Reference <b style="color:var(--cream)">${r.ref}</b>. We'll email you within 5 business days. ${LEGAL}</p>
+    ${V('pending')==='A' ? meanwhileA() : go('Look around meanwhile','av-pending','outline')}
+    <div class="grow"></div>
+    ${proto('Simulate the reviewer', pbtn('Reviewer approves','outcome','verified')+pbtn('Reviewer upholds decline','toast','(Email: we still couldn\'t verify you, why, and how to complain to the OAIC)'))}
+  </div>`;
+};
+
+R['av-abandoned'] = () => `<div class="scr">
+  <div class="icon">⏸</div>
+  <h1 class="center">Pick up where you left off</h1>
+  <p class="center">Your age check isn't finished. It only takes a couple of minutes.</p>
+  <div class="card small">Nothing was checked yet. If you uploaded photos before stopping, Onfido deletes them after [N] days. ${LEGAL}</div>
+  <div class="grow"></div>
+  ${btn('Continue my check','retrySdk')}
+  ${btn('Remind me later','remindLater','ghost')}
+  <p class="small center">Shown when you reopen CinCin, until you finish.</p>
+</div>`;
+
+R['av-error'] = () => {
+  const off = S.ui.errorKind==='offline';
+  return `<div class="scr">
+    <div class="icon warn">${off?'📶':'⚠'}</div>
+    <h1 class="center">${off?"You're offline":'Something went wrong'}</h1>
+    <p class="center">${off?'Connect to wi-fi or mobile data, then try again. Your check needs a connection.':"It's not you, it's us. This attempt doesn't count towards your tries."}</p>
+    <div class="grow"></div>
+    ${btn('Try again','retrySdk')}
+    ${go('Come back later','av-abandoned','ghost')}
+    ${proto('Error kind', pbtn('Service error','errKind','service')+pbtn('Offline','errKind','offline'))}
+  </div>`;
+};
+
+R['av-underage'] = () => {
+  if (V('underage')==='A') return `<div class="scr">
+    <div class="icon bad">18+</div>
+    <h1 class="center">CinCin is for adults only</h1>
+    <p class="center">Your ID shows you're under 18, so you can't use CinCin.</p>
+    <div class="card small">We've closed your account and deleted your details. We keep only a note of your email for [N] months so it can't sign up again. ${LEGAL}</div>
+    <p class="small center">Think we got it wrong? Email help@playcincin.com.</p>
+    <div class="grow"></div>
+    ${btn('OK','toast','primary','(Signs out; account deleted)')}
+  </div>`;
+  return `<div class="scr">
+    <div class="icon bad">18+</div>
+    <h1 class="center">CinCin is for adults only</h1>
+    <p class="center">Your ID shows you're under 18, so we've locked your account.</p>
+    <div class="card small">If this is wrong, ask for a review within 30 days. After 30 days we delete your account and details. ${LEGAL}</div>
+    <div class="grow"></div>
+    ${go('Ask a person to check','av-appeal','outline')}
+    ${btn('Delete my account now','toast','ghost','(Deletes now)')}
+  </div>`;
+};
+
+R.notifs = () => {
+  const dlg = S.ui.osPrompt ? `<div class="osdlg"><div class="d"><p><b>"CinCin" Would Like to Send You Notifications</b><br><br>Notifications may include alerts, sounds and icon badges.</p>
+    <button data-act="os" data-arg="denied">Don't Allow</button><button data-act="os" data-arg="granted"><b>Allow</b></button></div></div>` : '';
+  if (V('notifs')==='A') return `<div class="scr" style="position:relative">${dlg}
+    <h1>Notifications</h1>
+    <p class="sub">Choose what you hear about. Change it anytime in Settings.</p>
+    <div class="section">Games and clubs</div>
+    ${toggle('gameInvites','Game invites','When someone invites you to play')}
+    ${toggle('clubActivity','Cellar Club activity','Game approvals and season updates')}
+    ${toggle('seasonReminders','Season reminders','7 days and 1 day before a season ends')}
+    ${toggle('palateUpdates','Palate Profile updates','New insights after games (Pro)')}
+    ${toggle('weeklyDigest','Weekly digest','Club standings summary')}
+    <div class="section">Offers and news <span class="small" style="text-transform:none;letter-spacing:0">(optional)</span></div>
+    ${toggle('marketingPush','Offers and new features by notification','Promotions, sponsored tastings, new features', LEGAL)}
+    ${toggle('marketingEmail','Offers and new features by email','Tips, new features and offers. Unsubscribe anytime.', LEGAL)}
+    <p class="small">Account, security and age-check messages are always sent. They're not marketing.</p>
+    ${btn('Next','notifsNext')}
+    ${btn('Skip','notifsSkip','ghost')}
+  </div>`;
+  const activity = S.prefs.gameInvites;
+  const news = S.prefs.marketingPush || S.prefs.marketingEmail;
+  return `<div class="scr" style="position:relative">${dlg}
+    <h1>Stay in the game?</h1>
+    <p class="sub">Two choices. Fine-tune anytime in Settings.</p>
+    <div class="card row" style="padding:18px 14px"><div><div class="tname">Invites and game activity</div><div class="tdesc">Game invites, club updates, season reminders</div></div>
+      <button class="toggle ${activity?'on':''}" data-act="prefGroup" data-arg="activity"></button></div>
+    <div class="card row" style="padding:18px 14px"><div><div class="tname">News and offers ${LEGAL}</div><div class="tdesc">New features, promotions and sponsored tastings, by notification and email. Unsubscribe anytime.</div></div>
+      <button class="toggle ${news?'on':''}" data-act="prefGroup" data-arg="news"></button></div>
+    <div class="grow"></div>
+    ${btn('Next','notifsNext')}
+    ${btn('Skip','notifsSkip','ghost')}
+  </div>`;
+};
+
+R['settings-notifs'] = () => `<div class="scr">
+  ${backBtn('home')}
+  <h1>Notifications</h1>
+  <p class="sub">Settings › Notifications. Changes save straight away.</p>
+  <div class="section">Games and clubs · push</div>
+  ${toggle('gameInvites','Game invites','')}
+  ${toggle('clubActivity','Club activity','')}
+  ${toggle('seasonReminders','Season reminders','')}
+  ${toggle('palateUpdates','Palate updates','')}
+  ${toggle('weeklyDigest','Weekly digest','')}
+  <div class="section">Offers and news</div>
+  ${toggle('marketingPush','By notification','Off unless you turn it on', LEGAL)}
+  ${toggle('marketingEmail','By email','Every email has a one-tap unsubscribe', LEGAL)}
+  <div class="section">Always on</div>
+  <div class="card small">Account, security, age-check and billing messages. These aren't marketing, so they can't be turned off.</div>
+  <div class="small">Phone notifications: <b>${S.prefs.osPush.replace('_',' ')}</b></div>
+</div>`;
+
+R.home = () => `<div class="scr" style="padding-bottom:0">
+  <div class="logo">Cin<span>Cin</span></div>
+  <h1 style="font-size:20px">G'day, ${S.form.name} 🥂</h1>
+  <div class="card"><span class="pill">Verified 18+</span><h3 style="margin-top:8px">Start a game</h3><p class="small">Scan a bottle and get the table guessing.</p>${btn('New game','toast','primary','(Game setup)')}</div>
+  <div class="card row"><span class="small">Notification settings</span><button class="textbtn" data-act="go" data-arg="settings-notifs">Open ›</button></div>
+  <div class="grow"></div>
+</div>
+<div class="tabs"><button class="cur">🏠<span>Home</span></button><button>📷<span>Scan</span></button><button>🍷<span>Clubs</span></button><button>🛒<span>Buy</span></button><button>📊<span>Palate</span></button></div>`;
+
+/* ────────────────────────── actions ────────────────────────── */
+function goto(id){
+  const sc = SCREEN[id]; if(!sc) return;
+  if (sc.force) S.v[sc.vk] = sc.force;
+  enter(id);
+  S.screen = id;
+  if (id!=='notifs') S.ui.osPrompt=false;
+}
+// make a jumped-to screen look plausible
+function enter(id){
+  const av = S.store.ageVerification;
+  const needUser = !['signup','signup-agree'].includes(id);
+  if (needUser) ensureUser();
+  if (id==='av-sdk' && av.status!=='in_progress'){ if(av.attempts>=MAX_ATTEMPTS) av.attempts=0; startCheck(); S.ui.sdkStep=0; }
+  if (id==='av-pending' && !['pending','in_progress'].includes(av.status)){ if(av.status==='unverified'||!av.attempts) startCheck(); captureDone(); }
+  if (id==='av-approved' && av.status!=='verified') setOutcome('verified');
+  if (id==='av-declined' && av.status!=='declined') setOutcome('declined','blurry');
+  if (id==='av-review' && av.status!=='review') setOutcome('review');
+  if (id==='av-underage' && av.status!=='underage') { setOutcome('underage'); underageEffects(); }
+  if (id==='av-abandoned' && av.status!=='abandoned') setOutcome('abandoned');
+  if (id==='av-error' && av.status!=='error') setOutcome('error');
+  if (id==='av-appeal-sent' && !av.reviewRequest) { S.ui.reviewReason=S.ui.reviewReason||"I'm over 18"; sendAppeal(); }
+  if (id==='home' && av.status!=='verified') setOutcome('verified');
+  if (id==='settings-notifs' && !S.store.notificationPrefs) saveNotifPrefs('onboarding');
+}
+function underageEffects(){
+  const u = S.store.user;
+  if (V('underage')==='A'){
+    u.deletedAt = now(); u.email='[deleted]'; u.displayName='[deleted]';
+    S.store.signupBlocklist = { emailHash:'sha256:9f2c…', until:'+[N] months', reason:'underage' };
+    log('DELETE','/api/users/me  (hard delete + Onfido applicant delete)',null);
+  } else {
+    u.lockedAt = now(); u.scheduledDeletionAt = new Date(Date.now()+30*864e5).toISOString().slice(0,10);
+    log('PATCH','(server) lock account, schedule deletion in 30 days',null);
+  }
+}
+function sendAppeal(){
+  const av = S.store.ageVerification;
+  av.reviewRequest = { ref:'RV-'+(1000+Math.floor(Math.random()*9000)), reason:S.ui.reviewReason, note:S.ui.reviewNote||null,
+    fromStatus:av.status, requestedAt:now(), status:'open', replyBy:new Date(Date.now()+7*864e5).toISOString().slice(0,10) };
+  log('POST','/api/auth/age-verify/review-requests',{reason:S.ui.reviewReason,note:S.ui.reviewNote||null});
+}
+
+const ACT = {
+  go: a => goto(a),
+  tick: k => { S.ui[k]=!S.ui[k]; },
+  pref: k => { S.prefs[k]=!S.prefs[k]; if(S.screen==='settings-notifs'){ saveNotifPrefs('settings'); toast('Saved'); } },
+  prefGroup: g => {
+    if(g==='activity'){ const v=!S.prefs.gameInvites; ['gameInvites','clubActivity','seasonReminders'].forEach(k=>S.prefs[k]=v); }
+    else { const v=!(S.prefs.marketingPush||S.prefs.marketingEmail); S.prefs.marketingPush=v; S.prefs.marketingEmail=v; }
+  },
+  signupA: () => { S.ui.signupSource='email'; createAccount(); goto('av-intro'); },
+  signupB: () => { S.ui.signupSource='email'; goto('signup-agree'); },
+  social: p => { S.ui.signupSource=p; S.form.name = p==='apple'?'Sam (Apple)':'Sam (Google)';
+    if (V('signup')==='A'){ createAccount(); goto('av-intro'); } else goto('signup-agree'); },
+  signupAgree: () => { createAccount(); goto('av-intro'); },
+  introAgree: () => { bioConsent(true); startCheck(); S.ui.sdkStep=0; S.screen='av-sdk'; },
+  consentNo: () => { bioConsent(false); S.screen='av-consent-no'; },
+  sdkNext: () => { S.ui.sdkStep=Math.min(3,S.ui.sdkStep+1); },
+  sdkDone: () => { captureDone(); S.screen='av-pending'; },
+  sdkExit: () => { S.store.ageVerification.status='unverified'; S.store.ageVerification.attempts=Math.max(0,S.store.ageVerification.attempts-1);
+    log('SDK','onUserExit → tearDown(); Studio marks the run abandoned later',null); toast('Check cancelled. Nothing was sent.'); S.screen='av-intro'; },
+  sdkErr: k => {
+    log('SDK','onError: '+({camera:'permissions_unavailable',token:'expired_token',offline:'(navigator.onLine=false)',closed:'(page reloaded mid-capture)',service:'exception'}[k]),null);
+    if(k==='token'){ log('POST','/api/auth/age-verify/initiate  (fresh token, same run)',null); toast('(Silent: token refreshed, SDK re-initialised)'); return; }
+    if(k==='camera') S.screen='av-camera';
+    else if(k==='closed'){ setOutcome('abandoned'); S.screen='av-abandoned'; }
+    else { S.ui.errorKind=k==='offline'?'offline':'service'; setOutcome('error', k); S.store.ageVerification.attempts--; S.screen='av-error'; }
+  },
+  retrySdk: () => { const av=S.store.ageVerification; if(av.status!=='in_progress'){ if(av.status==='abandoned'){ av.status='in_progress'; log('POST','/api/auth/age-verify/initiate  (resume same workflow run)',null);} else startCheck(); } S.ui.sdkStep=0; S.screen='av-sdk'; },
+  retry: () => { S.ui.bio=false; S.screen='av-intro'; },
+  outcome: a => { const [st,reason]=a.split(':');
+    const map={verified:'av-approved',declined:'av-declined',review:'av-review',underage:'av-underage',abandoned:'av-abandoned',error:'av-error'};
+    setOutcome(st,reason); if(st==='underage') underageEffects(); if(st==='error') S.store.ageVerification.attempts--; S.screen=map[st]; },
+  reason: r => { S.ui.reviewReason=r; },
+  appealSend: () => { sendAppeal(); S.screen='av-appeal-sent'; },
+  approvedNext: () => { goto('notifs'); },
+  notifsNext: () => {
+    const wantsPush = ['gameInvites','clubActivity','seasonReminders','palateUpdates','weeklyDigest','marketingPush'].some(k=>S.prefs[k]);
+    if (wantsPush && S.prefs.osPush==='not_asked'){ S.ui.osPrompt=true; return; }
+    finishNotifs('onboarding');
+  },
+  notifsSkip: () => { finishNotifs('onboarding_skip'); },
+  os: r => { S.prefs.osPush=r; S.ui.osPrompt=false; log('OS','Notification.requestPermission() → '+r,null); finishNotifs('onboarding'); },
+  remindLater: () => { log('(server)','schedule reminder push in 24h, if push allowed (transactional)',null); toast("OK. We'll remind you tomorrow."); },
+  errKind: k => { S.ui.errorKind=k; },
+  devSkip: () => { goto('av-approved'); },
+  doc: d => { toast(`(Opens ${d}, ${d.startsWith('Onfido')?'external':VERSIONS[d.startsWith('Terms')?'terms':'privacy']})`); },
+  toast: m => toast(m),
+  variant: k => { S.v[k] = S.v[k]==='A'?'B':'A'; const sc=SCREEN[S.screen]; if(sc.force && sc.vk===k && S.v[k]!==sc.force){ S.screen = sc.id==='signup-agree'?'signup':'av-intro'; } },
+  setVariant: kv => { const [k,v]=kv.split('='); S.v[k]=v; const sc=SCREEN[S.screen]; if(sc.force && sc.vk===k && v!==sc.force){ S.screen = sc.id==='signup-agree'?'signup':'av-intro'; } },
+  panel: () => document.getElementById('panel').classList.toggle('open'),
+  ptab: t => { S.ui.panelTab=t; },
+  reset: () => { const v={...S.v}; S=freshState(); S.v=v; prevStoreLines=new Set(); },
+};
+function finishNotifs(source){
+  saveNotifPrefs(source);
+  S.ui.osPrompt=false;
+  S.screen = S.store.ageVerification.status==='verified' ? 'home'
+    : ({pending:'av-pending',in_progress:'av-pending',review:'av-review'}[S.store.ageVerification.status] || 'av-pending');
+}
+
+/* ────────────────────────── render ────────────────────────── */
+function renderBar(){
+  const sc = SCREEN[S.screen];
+  const groups = [...new Set(SCREENS.map(s=>s[2]))];
+  const opts = groups.map(g=>`<optgroup label="${g}">${SCREENS.filter(s=>s[2]===g).map(s=>`<option value="${s[0]}" ${s[0]===S.screen?'selected':''}>${s[1]}${s[3]?' (A/B)':''}</option>`).join('')}</optgroup>`).join('');
+  const vk = sc.vk;
+  const vbtns = vk ? `<span class="grp">${['A','B'].map(x=>`<button class="${S.v[vk]===x?'on':''}" data-act="setVariant" data-arg="${vk}=${x}">${x}</button>`).join('')}</span>` : '';
+  document.getElementById('bar').innerHTML = `
+    <span class="tag">PROTOTYPE</span><span>#9 + #28</span>
+    <button data-act="prev" title="Previous screen (←)">‹</button>
+    <select id="sel">${opts}</select>
+    <button data-act="next" title="Next screen (→)">›</button>
+    ${vbtns}
+    <button data-act="reset" title="Clear stored data">Reset</button>
+    <span class="vlabel">${vk ? `Variant ${S.v[vk]}: ${VARIANTS[vk][S.v[vk]]}  ·  (V flips)` : 'No A/B on this screen'}  ·  ← → screens</span>`;
+  document.getElementById('sel').onchange = e => { goto(e.target.value); render(); };
+}
+function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+function renderPanel(){
+  const tab = S.ui.panelTab;
+  let body;
+  if (tab==='store'){
+    const json = JSON.stringify(S.store,null,2);
+    const lines = json.split('\n');
+    body = `<pre>${lines.map(l=> prevStoreLines.size && !prevStoreLines.has(l) ? `<mark>${esc(l)}</mark>` : esc(l)).join('\n')}</pre>
+      <div class="note">Highlighted = changed by the last action. Field names are a proposal, not the current schema.</div>`;
+    prevStoreLines = new Set(lines);
+  } else if (tab==='log'){
+    body = `<pre class="log">${S.log.length?S.log.map(e=>`<div><span class="m">${e.t} ${e.method}</span> ${esc(e.path)}${e.body?'\n'+esc(JSON.stringify(e.body,null,1)):''}</div>`).join(''):'No calls yet.'}</pre>`;
+  } else {
+    body = `<pre>${Object.entries(VARIANTS).map(([k,v])=>`${k.padEnd(9)} ${S.v[k]}  ${v[S.v[k]]}\n          (other: ${S.v[k]==='A'?'B':'A'}  ${v[S.v[k]==='A'?'B':'A']})`).join('\n\n')}</pre>`;
+  }
+  document.getElementById('panel').innerHTML = `<header><b>What we store</b>
+    ${[['store','Stored'],['log','API calls'],['vars','Variants']].map(([t,l])=>`<button class="${tab===t?'on':''}" data-act="ptab" data-arg="${t}">${l}</button>`).join('')}
+    <button data-act="panel" class="mclose" title="Close">×</button></header>${body}`;
+  const pre=document.querySelector('#panel pre'), m=pre&&pre.querySelector('mark'); if(m) pre.scrollTop=Math.max(0,m.offsetTop-pre.offsetTop-40);
+}
+function render(){
+  document.getElementById('phone').innerHTML = R[S.screen]();
+  renderBar(); renderPanel();
+  const p = new URLSearchParams({s:S.screen, ...S.v});
+  history.replaceState(null,'','#'+p.toString());
+}
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if(!el || el.disabled) return;
+  e.preventDefault();
+  const a = el.dataset.act, arg = el.dataset.arg;
+  if (a==='prev'||a==='next'){ const i=SCREENS.findIndex(s=>s[0]===S.screen); const n=SCREENS[(i+(a==='next'?1:SCREENS.length-1))%SCREENS.length][0]; goto(n); render(); return; }
+  if (ACT[a]) { ACT[a](arg); render(); }
+});
+document.addEventListener('input', e => {
+  const k = e.target.dataset.bind; if(!k) return;
+  if (k==='reviewNote') S.ui.reviewNote = e.target.value; else S.form[k] = e.target.value;
+});
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea,select,[contenteditable]')) return;
+  if (e.key==='ArrowRight'||e.key==='ArrowLeft'){ document.querySelector(`[data-act="${e.key==='ArrowRight'?'next':'prev'}"]`).click(); }
+  if (e.key==='v'||e.key==='V'){ const vk=SCREEN[S.screen].vk; if(vk){ ACT.variant(vk); render(); } }
+});
+
+// restore from URL hash: #s=av-pending&pending=B
+(function init(){
+  const p = new URLSearchParams(location.hash.slice(1));
+  Object.keys(S.v).forEach(k=>{ if(['A','B'].includes(p.get(k))) S.v[k]=p.get(k); });
+  const s = p.get('s');
+  if (s && SCREEN[s]) goto(s);
+  prevStoreLines = new Set();
+  render();
+})();
+</script>
+</body>
+</html>

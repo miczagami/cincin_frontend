@@ -142,6 +142,44 @@ test('when a page fails to load, the games already listed stay and "Load more" t
   await expect(page.getByRole('alert').filter({ hasText: "Your games couldn't be loaded" })).toHaveCount(0);
 });
 
+test('when the first page fails to load, the page says so and "Try again" loads it', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  let failFirst = true;
+  await page.route('**/api/games/history*', (route) => {
+    if (failFirst) {
+      failFirst = false;
+      return route.fulfill({ status: 500, json: { error: 'boom' } });
+    }
+    return route.fulfill({ json: [PLAYED] });
+  });
+  await page.goto('/game/history');
+
+  await expect(page.getByRole('alert').filter({ hasText: "Your games couldn't be loaded" })).toBeVisible();
+  await expect(gameList(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Try again' }).click();
+
+  await expect(gameList(page).getByRole('listitem')).toHaveText([/Coastal Shiraz/]);
+  await expect(page.getByRole('alert').filter({ hasText: "Your games couldn't be loaded" })).toHaveCount(0);
+});
+
+// The rest of the history holds only games Recent Games doesn't list: "Load more" finds none to add
+test('when "Load more" finds no more games to list, focus moves to the note that the list has ended', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const games = [
+    ...Array.from({ length: 20 }, (_, i) => ({ ...PLAYED, gameId: `g-${i}`, bottle: { ...PLAYED.bottle, name: `Bottle ${i}` } })),
+    { ...PLAYED, gameId: 'g-lobby', status: 'LOBBY' },
+    { ...PLAYED, gameId: 'g-cancelled', status: 'CANCELLED' },
+  ];
+  await serveHistory(page, games);
+  await page.goto('/game/history');
+  await expect(gameList(page).getByRole('listitem')).toHaveCount(20);
+
+  await loadMore(page).click();
+
+  await expect(page.getByText("That's all your games.")).toBeFocused();
+  await expect(gameList(page).getByRole('listitem')).toHaveCount(20);
+});
+
 /** The API reports the game expired, in its state and its results (as expiredGame.spec.js does). */
 async function reportExpired(page, gameId) {
   await page.route(new RegExp(`/api/games/${gameId}/(state|results)$`), async (route) => {
@@ -169,8 +207,8 @@ test('an expired game is listed as expired, and opens to its results, which say 
 
   const expired = gameList(page).getByRole('link', { name: /Left idle/ });
   await expect(expired).toHaveAccessibleName(/Expired/);
-  // It ended without results, so it shows no score
-  await expect(expired).not.toContainText('0');
+  // It ended without results, so it shows no score (its date, e.g. "Dec 10", may hold digits)
+  await expect(expired.getByText(/^[+-]?\d+$/)).toHaveCount(0);
   await expired.click();
 
   await expect(page).toHaveURL(new RegExp(`/game/results/${game.id}$`));

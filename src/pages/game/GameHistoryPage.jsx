@@ -74,7 +74,7 @@ export default function GameHistoryPage() {
         {hasMore && !(firstLoad && loading) && status !== 'requiresPro' && (
           <div className="text-center py-4">
             {/* Not disabled while loading: a disabled button would drop the focus it holds */}
-            <Button variant="outline" aria-disabled={loading} onClick={() => { if (!loading) showMore(); }}>
+            <Button variant="outline" aria-disabled={loading} className="aria-disabled:opacity-40 aria-disabled:cursor-not-allowed" onClick={() => { if (!loading) showMore(); }}>
               {loading ? t('common.loading') : t(firstLoad ? 'common.retry' : 'history.loadMore')}
             </Button>
           </div>

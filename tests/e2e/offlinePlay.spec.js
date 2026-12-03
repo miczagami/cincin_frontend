@@ -234,3 +234,21 @@ test("only the signed-in player's games played offline are sent, and only those 
   await expect(notSynced.getByRole('listitem')).toHaveText([/My refused bottle/]);
   await expect.poll(() => sent).toEqual(['mine-waiting']);
 });
+
+test('a guest the host removes on game setup does not play the game', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await pickBottle(page);
+  await savedForOffline(page, BOTTLE_ID);
+  for (const name of ['Sam', 'Alex']) {
+    await page.getByPlaceholder('Add player name').fill(name);
+    await page.getByRole('button', { name: 'Add' }).click();
+  }
+
+  await page.getByText('Sam', { exact: true }).locator('..').getByRole('button', { name: '✕' }).click();
+
+  await expect(page.getByText('Sam', { exact: true })).toHaveCount(0);
+  await page.context().setOffline(true);
+  await page.getByRole('button', { name: /create game/i }).click();
+  await guess(page, 'Test Host', 'Rainier cherry');
+  await expect(page.getByText('Alex', { exact: true })).toBeVisible();
+});

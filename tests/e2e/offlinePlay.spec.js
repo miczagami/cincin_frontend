@@ -252,3 +252,15 @@ test('a guest the host removes on game setup does not play the game', async ({ b
   await guess(page, 'Test Host', 'Rainier cherry');
   await expect(page.getByText('Alex', { exact: true })).toBeVisible();
 });
+
+// The server takes a guess of up to 200 characters: a longer one would get the whole game refused
+test('a game played offline with a guess longer than the server takes still syncs', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'cherry '.repeat(40));
+  await endGame(page);
+
+  await page.context().setOffline(false);
+
+  await expect(toast(page, 'now in your history')).toHaveCount(1);
+});

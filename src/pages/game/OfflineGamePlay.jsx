@@ -20,6 +20,9 @@ const PHASE = {
   ENDED: 'ended',
 };
 
+// The longest guess the server takes: a sync with a longer one is refused, the whole game with it
+const MAX_GUESS_LENGTH = 200;
+
 const OFFLINE_NOTE = "You're offline: this game is played on this device, and added to your history once you're back online.";
 
 export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
@@ -161,7 +164,7 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
       )}
 
       <Card className="mb-4">
-        <Input placeholder="Type a tasting note..." value={guessText}
+        <Input placeholder="Type a tasting note..." value={guessText} maxLength={MAX_GUESS_LENGTH}
           onChange={(e) => setGuessText(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleGuess()} autoFocus />
         <Button variant="primary" className="w-full mt-3" onClick={handleGuess} disabled={!guessText.trim()}>

@@ -7,11 +7,15 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button, Card } from '../../components/ui';
 import FocusTrap from '../../components/ui/FocusTrap';
+import useToast from '../../hooks/useToast';
 import { getGameInProgress, discardGameInProgress } from '../../utils/offlineGame';
 
 export default function OfflineGameInProgress({ hostId, onResume, className = '' }) {
+  const { t } = useTranslation();
+  const toast = useToast();
   const [kept, setKept] = useState(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
@@ -30,7 +34,7 @@ export default function OfflineGameInProgress({ hostId, onResume, className = ''
     setConfirmDiscard(false);
     discardGameInProgress(hostId)
       .then(() => setKept(null))
-      .catch(() => { /* not forgotten: it is still offered, to discard again */ });
+      .catch(() => toast.error(t('offlineGame.discardFailed'))); // not forgotten: it is still offered
   };
 
   if (!kept) return null;

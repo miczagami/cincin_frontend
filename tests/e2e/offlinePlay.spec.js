@@ -688,3 +688,29 @@ test('while a tab of an older version of the app holds the device\'s storage, of
   await guess(page, 'Test Host', 'Rainier cherry');
   await keptAtTurnOf(page, 'Sam');
 });
+
+// ── The device failing to read or forget a game in progress (#74) ──
+
+test("an offline game in progress the device couldn't discard is still offered, and the host is told", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  // The device takes the removal, then fails it as it is committed
+  await page.addInitScript(() => {
+    const remove = IDBObjectStore.prototype.delete;
+    IDBObjectStore.prototype.delete = function failingDelete(...args) {
+      const request = remove.apply(this, args);
+      if (this.name === 'games-in-progress') this.transaction.abort();
+      return request;
+    };
+  });
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+  await keptAtTurnOf(page, 'Sam');
+  await page.context().setOffline(false);
+  await page.reload();
+
+  await inProgress(page).getByRole('button', { name: 'Discard' }).click();
+  await page.getByRole('dialog', { name: 'Discard this game?' }).getByRole('button', { name: 'Discard' }).click();
+
+  await expect(toast(page, "couldn't be discarded")).toHaveCount(1);
+  await expect(inProgress(page).getByRole('button', { name: 'Resume' })).toBeVisible();
+});

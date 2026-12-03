@@ -117,8 +117,10 @@ async function evictOldBottles(db) {
 
 // ── Pending Offline Games ──
 
-// Whoever listens (onOfflineGameSaved) for each game saved on the device
+// Whoever listens for each game saved on the device (onOfflineGameSaved), and each the server refused
+// (onOfflineGameRefused)
 const savedListeners = new Set();
+const refusedListeners = new Set();
 
 /**
  * Call `listener` each time a game played offline has been saved on the device: a sync can then send
@@ -128,6 +130,15 @@ const savedListeners = new Set();
 export function onOfflineGameSaved(listener) {
   savedListeners.add(listener);
   return () => savedListeners.delete(listener);
+}
+
+/**
+ * Call `listener` each time a sync has marked a game the server refused: the games shown as not
+ * synced change. Returns a function that stops listening.
+ */
+export function onOfflineGameRefused(listener) {
+  refusedListeners.add(listener);
+  return () => refusedListeners.delete(listener);
 }
 
 export async function saveOfflineGame(gameData) {
@@ -171,28 +182,25 @@ export async function getRefusedGames(hostId) {
   });
 }
 
-// Set `fields` on the game `localId` in the offline queue
+// Set `fields` on the game `localId` in the offline queue: resolves once the device has written them
 async function updatePendingGame(localId, fields) {
   const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(PENDING_GAMES_STORE, 'readwrite');
-    const store = tx.objectStore(PENDING_GAMES_STORE);
-    const req = store.get(localId);
-    req.onsuccess = () => {
-      const game = req.result;
-      if (game) store.put({ ...game, ...fields });
-      resolve();
-    };
-    req.onerror = () => reject(req.error);
-  });
+  const tx = db.transaction(PENDING_GAMES_STORE, 'readwrite');
+  const store = tx.objectStore(PENDING_GAMES_STORE);
+  const req = store.get(localId);
+  req.onsuccess = () => {
+    if (req.result) store.put({ ...req.result, ...fields });
+  };
+  return committed(tx);
 }
 
 export function markGameSynced(localId) {
   return updatePendingGame(localId, { synced: true, syncedAt: Date.now() });
 }
 
-export function markGameRefused(localId) {
-  return updatePendingGame(localId, { refused: true, refusedAt: Date.now() });
+export async function markGameRefused(localId) {
+  await updatePendingGame(localId, { refused: true, refusedAt: Date.now() });
+  refusedListeners.forEach((listener) => listener(localId));
 }
 
 export async function clearSyncedGames() {

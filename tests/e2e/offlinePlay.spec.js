@@ -307,3 +307,22 @@ test('a game played on the device while it is online syncs as soon as it ends', 
 
   await expect(toast(page, 'now in your history')).toHaveCount(1);
 });
+
+// Home lists the games the server refused; one refused by a sync while Home is open is listed then
+test('Home lists a game the server refuses as not synced once the sync ends', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  let answer;
+  const answered = new Promise((resolve) => { answer = resolve; });
+  await page.route('**/api/games/offline-sync', async (route) => {
+    await answered;
+    return route.fulfill({ status: 422, json: { status: 'FAILED', error: 'Guest player not found' } });
+  });
+  await keepOfflineGames(page, [{ localId: 'mine-waiting', hostId: await currentUserId(page), bottleName: 'My waiting bottle' }]);
+  await page.reload();
+  await expect(page.getByText('Welcome back')).toBeVisible(); // Home has looked for games not synced
+
+  answer();
+
+  await expect(toast(page, "couldn't be added to your history")).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Not synced' }).getByRole('listitem')).toHaveText([/My waiting bottle/]);
+});

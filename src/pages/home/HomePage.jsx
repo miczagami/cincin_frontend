@@ -6,7 +6,7 @@ import { Card, Pill } from '../../components/ui';
 import useAuthStore from '../../context/authStore';
 import Logo from '../../components/brand/Logo';
 import { commerce, games } from '../../services/api';
-import { getRefusedGames } from '../../utils/offlineGame';
+import { getRefusedGames, onOfflineGameRefused } from '../../utils/offlineGame';
 
 /** How many discovery-feed items Home previews; the rest are on /discover. */
 const DISCOVER_PREVIEW = 2;
@@ -51,16 +51,19 @@ export default function HomePage() {
   }, []);
 
   // Games the player played offline that the server refused (#68): they never sync, so they are
-  // listed here rather than in Recent Games
+  // listed here rather than in Recent Games. Read again each time a sync, under way while Home is
+  // open, has the server refuse one.
   const [notSynced, setNotSynced] = useState([]);
 
   useEffect(() => {
     if (!user?.id) return undefined;
     let live = true;
-    getRefusedGames(user.id)
+    const load = () => getRefusedGames(user.id)
       .then((refused) => { if (live) setNotSynced(refused.sort((a, b) => b.createdAt - a.createdAt)); })
       .catch(() => {});
-    return () => { live = false; };
+    load();
+    const stopListening = onOfflineGameRefused(load);
+    return () => { live = false; stopListening(); };
   }, [user?.id]);
 
   return (

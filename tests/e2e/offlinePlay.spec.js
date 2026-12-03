@@ -500,3 +500,30 @@ test("an offline game the device can't keep in progress plays on, tells the host
   await page.context().setOffline(false);
   await expect(toast(page, 'now in your history')).toHaveCount(1);
 });
+
+// One game in progress at a time: another started in its place replaces it
+test('starting another offline game while one is in progress asks to discard it first', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+  await page.context().setOffline(false);
+  await page.reload();
+  await expect(inProgress(page)).toBeVisible();
+  const replace = page.getByRole('dialog', { name: 'Discard your game in progress?' });
+
+  await createWithNoConnection(page, ['Alex'], { bottlePicked: true });
+  await replace.getByRole('button', { name: 'Cancel' }).click();
+  await expect(replace).toHaveCount(0);
+  await expect(inProgress(page)).toBeVisible();
+  await page.getByRole('button', { name: /create game/i }).click();
+  await replace.getByRole('button', { name: 'Discard and start' }).click();
+  await expect(page.getByText('Pass the phone to')).toBeVisible();
+
+  // Kept as it starts, the new game is the one offered, before anyone has taken a turn
+  await page.context().setOffline(false);
+  await page.reload();
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+  await guess(page, 'Test Host', 'vanilla');
+  await expect(page.getByText('Alex', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Round 1/)).toBeVisible();
+});

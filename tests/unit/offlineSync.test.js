@@ -132,13 +132,17 @@ test('a game the server synced or refused no longer waits to sync', () => {
 // Which waiting games a sync sends: not one a sync already under way is sending (another tab, or a
 // reconnect while one runs), nor one marked synced
 test('a sync sends the waiting games no sync is sending already', () => {
-  const waiting = [{ localId: 'offline-1' }, { localId: 'offline-2' }, { localId: 'offline-3', synced: true }];
+  const waiting = [
+    { localId: 'offline-1', hostId: 'user-1' },
+    { localId: 'offline-2', hostId: 'user-1' },
+    { localId: 'offline-3', hostId: 'user-1', synced: true },
+  ];
 
-  assert.deepEqual(gamesToSync(waiting, new Set(['offline-1'])), [{ localId: 'offline-2' }]);
+  assert.deepEqual(gamesToSync(waiting, new Set(['offline-1']), 'user-1'), [{ localId: 'offline-2', hostId: 'user-1' }]);
 });
 
 test('while every waiting game is being sent already, a sync sends none', () => {
-  assert.deepEqual(gamesToSync([{ localId: 'offline-1' }], new Set(['offline-1'])), []);
+  assert.deepEqual(gamesToSync([{ localId: 'offline-1', hostId: 'user-1' }], new Set(['offline-1']), 'user-1'), []);
 });
 
 // The server makes a synced game the signed-in player's: on a shared device, another player's

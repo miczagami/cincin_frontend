@@ -200,12 +200,14 @@ test('organic discovery items show on Home without a Sponsored label', async ({ 
   await expect(discover(page).getByText('Sponsored', { exact: true })).toHaveCount(0);
 });
 
-test('Recent Games lists only finished games, never one left in the lobby or abandoned', async ({ browser }) => {
+// A game the server expired (miczagami/cincin_backend#36) is listed too, marked as expired; a
+// cancelled one never was a game
+test('Recent Games lists finished and expired games, never one in the lobby, being played or cancelled', async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
   const games = [
     { ...PLAYED, gameId: 'g-lobby', status: 'LOBBY', yourScore: 0, bottle: { ...PLAYED.bottle, name: 'Still in the lobby' } },
     { ...PLAYED, gameId: 'g-live', status: 'IN_PROGRESS', yourScore: 0, bottle: { ...PLAYED.bottle, name: 'Still being played' } },
-    { ...PLAYED, gameId: 'g-expired', status: 'EXPIRED', yourScore: 0, bottle: { ...PLAYED.bottle, name: 'Lobby expired' } },
+    { ...PLAYED, gameId: 'g-expired', status: 'EXPIRED', yourScore: 0, bottle: { ...PLAYED.bottle, name: 'Left idle' } },
     { ...PLAYED, gameId: 'g-cancelled', status: 'CANCELLED', yourScore: 0, bottle: { ...PLAYED.bottle, name: 'Called off' } },
     ...['One', 'Two', 'Three'].map((name, i) => ({ ...PLAYED, gameId: `g-${i}`, bottle: { ...PLAYED.bottle, name } })),
   ];
@@ -215,9 +217,23 @@ test('Recent Games lists only finished games, never one left in the lobby or aba
 
   // Asking for only 3 would leave gaps whenever unfinished games are among the latest
   expect(Number(new URL((await historyRequest).url()).searchParams.get('limit'))).toBeGreaterThan(3);
-  await expect(recentGames(page).getByRole('listitem')).toHaveCount(3);
-  await expect(recentGames(page).getByText('Three')).toBeVisible();
-  await expect(recentGames(page).getByText(/Still in the lobby|Still being played|Lobby expired|Called off/)).toHaveCount(0);
+  await expect(recentGames(page).getByRole('listitem')).toHaveText([/Left idle/, /One/, /Two/]);
+  // Marked as expired, with no score: it ended without results
+  const expired = recentGames(page).getByRole('link', { name: /Left idle/ });
+  await expect(expired).toHaveAccessibleName(/Expired/);
+  await expect(expired).not.toContainText('0');
+  await expect(recentGames(page).getByRole('link', { name: /One/ })).not.toHaveAccessibleName(/Expired/);
+  await expect(recentGames(page).getByText(/Still in the lobby|Still being played|Called off/)).toHaveCount(0);
+});
+
+test('a recent game opens to its results', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await page.route('**/api/games/history*', (route) => route.fulfill({ json: [PLAYED] }));
+  await page.goto('/');
+
+  await recentGames(page).getByRole('link', { name: /Coastal Shiraz/ }).click();
+
+  await expect(page).toHaveURL(/\/game\/results\/g-1$/);
 });
 
 test('Discover previews at most one sponsored tasting, then organic items', async ({ browser }) => {

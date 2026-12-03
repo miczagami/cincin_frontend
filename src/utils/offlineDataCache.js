@@ -7,7 +7,7 @@
  *   - Game history (paginated, last-fetched snapshot)
  *   - User profile summary
  *
- * Uses the same IndexedDB database as offlineGame.js (DB_VERSION bumped to 3)
+ * Uses the same IndexedDB database as offlineGame.js, opened by its openDB,
  * to avoid opening multiple databases. Adds two new object stores:
  *   - 'cached-data' — key-value store for JSON blobs (profile, history, etc.)
  *   - Reuses existing 'bottles' and 'pending-games' stores unchanged.
@@ -16,13 +16,10 @@
  * cached data is served when the network is unavailable.
  */
 
-const DB_NAME = 'cincin-offline';
-const DB_VERSION = 3;
-const CACHED_DATA_STORE = 'cached-data';
+// The same database as offlineGame.js, opened the same way: a version behind its, the open would fail
+import { openDB } from './offlineGame.js';
 
-// Existing stores (must be preserved during upgrade)
-const BOTTLE_STORE = 'bottles';
-const PENDING_GAMES_STORE = 'pending-games';
+const CACHED_DATA_STORE = 'cached-data';
 
 // Cache keys
 const KEY_PALATE_PROFILE_ALL_TIME = 'palate-profile:all_time';
@@ -30,35 +27,6 @@ const KEY_PALATE_PROFILE_RECENT = 'palate-profile:recent';
 const KEY_PALATE_PROGRESS = 'palate-progress';
 const KEY_GAME_HISTORY = 'game-history';
 const KEY_USER_PROFILE = 'user-profile';
-
-// ── Database ──
-
-function openDB() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-
-    request.onupgradeneeded = (e) => {
-      const db = e.target.result;
-
-      // Preserve existing stores from Phase 2
-      if (!db.objectStoreNames.contains(BOTTLE_STORE)) {
-        const store = db.createObjectStore(BOTTLE_STORE, { keyPath: 'id' });
-        store.createIndex('lastUsed', 'lastUsed');
-      }
-      if (!db.objectStoreNames.contains(PENDING_GAMES_STORE)) {
-        db.createObjectStore(PENDING_GAMES_STORE, { keyPath: 'localId' });
-      }
-
-      // New store for Priority 5
-      if (!db.objectStoreNames.contains(CACHED_DATA_STORE)) {
-        db.createObjectStore(CACHED_DATA_STORE, { keyPath: 'key' });
-      }
-    };
-
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
 
 // ── Generic get/set for cached-data store ──
 

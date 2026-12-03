@@ -8,7 +8,8 @@
  *
  * Offline play (#68): while online, setup saves the bottle on the device for offline play. With no
  * connection, a pass-the-phone game of a saved bottle is played on the device (OfflineGamePlay)
- * instead of on the server, and syncs once the device is back online.
+ * instead of on the server, and syncs once the device is back online. A game the host left in
+ * progress (the app reloaded or closed mid-game, #74) is offered here to resume.
  */
 
 import { useState, useEffect } from 'react';
@@ -20,8 +21,9 @@ import useToast from '../../hooks/useToast';
 import { FREE_GUESS_TIMER, ROUND_OPTIONS, guessTimerChoices } from '../../utils/gameLimits';
 import { bottleCache } from '../../services/api';
 import { cacheBottle, getCachedBottle } from '../../utils/offlineGame';
-import { offlineBottle, startOfflineGame } from '../../utils/offlinePlay';
+import { offlineBottle, startOfflineGame, resumeOfflineGame } from '../../utils/offlinePlay';
 import OfflineGamePlay from './OfflineGamePlay';
+import OfflineGameInProgress from './OfflineGameInProgress';
 import {
   ScreenHeader, Button, Card, Input, Toggle, Pill,
 } from '../../components/ui';
@@ -51,7 +53,8 @@ export default function GameSetupPage() {
   const { clubs, fetchMyClubs } = useClubStore();
   const [selectedClubId, setSelectedClubId] = useState(null);
   const [newPlayerName, setNewPlayerName] = useState('');
-  // A pass-the-phone game played on this device, with no connection (OfflineGameEngine)
+  // A pass-the-phone game played on this device, with no connection (an OfflineGameEngine), and
+  // whether its scoreboard shows
   const [offlineGame, setOfflineGame] = useState(null);
 
   useEffect(() => {
@@ -97,20 +100,25 @@ export default function GameSetupPage() {
       toast.error("You're offline, and this bottle isn't saved on this device to play offline.");
       return;
     }
-    setOfflineGame(startOfflineGame({
-      bottle: saved,
-      hostName: user?.displayName || 'You',
-      guestPlayerNames,
-      config,
-    }));
+    setOfflineGame({
+      game: startOfflineGame({
+        bottle: saved,
+        hostName: user?.displayName || 'You',
+        guestPlayerNames,
+        config,
+      }),
+      showScores: config.scoreboardVisible,
+    });
   };
+
+  const resumeOffline = (kept) => setOfflineGame({ game: resumeOfflineGame(kept), showScores: kept.showScores });
 
   if (offlineGame) {
     return (
       <OfflineGamePlay
-        game={offlineGame}
+        game={offlineGame.game}
         hostId={user?.id}
-        showScores={config.scoreboardVisible}
+        showScores={offlineGame.showScores}
         onDone={() => { resetGame(); navigate('/', { replace: true }); }}
       />
     );
@@ -128,6 +136,8 @@ export default function GameSetupPage() {
         back="Back"
         onBack={() => navigate(-1)}
       />
+
+      <OfflineGameInProgress hostId={user?.id} onResume={resumeOffline} className="mt-4" />
 
       {/* Bottle card */}
       {bottle && (

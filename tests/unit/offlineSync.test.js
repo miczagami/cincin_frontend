@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OfflineGameEngine, isWaitingToSync } from '../../src/utils/offlineGame.js';
-import { syncOfflineGames, gamesToSync, syncStatusAfter } from '../../src/utils/offlineSync.js';
+import { syncOfflineGames, gamesToSync, syncStatusAfter, syncNotice } from '../../src/utils/offlineSync.js';
 
 const BOTTLE = {
   id: 'b-1',
@@ -141,6 +141,14 @@ test('while every waiting game is being sent already, a sync sends none', () => 
   assert.deepEqual(gamesToSync([{ localId: 'offline-1' }], new Set(['offline-1'])), []);
 });
 
+// The server makes a synced game the signed-in player's: on a shared device, another player's
+// game waits for them to sign in
+test('a sync sends only the waiting games the signed-in player hosted', () => {
+  const waiting = [{ localId: 'offline-1', hostId: 'user-1' }, { localId: 'offline-2', hostId: 'user-2' }];
+
+  assert.deepEqual(gamesToSync(waiting, new Set(), 'user-1'), [{ localId: 'offline-1', hostId: 'user-1' }]);
+});
+
 // What the player is shown when a sync ends
 test('a sync whose every game synced ends in success', () => {
   assert.equal(syncStatusAfter({ synced: 2, refused: 0, errors: 0 }), 'success');
@@ -153,4 +161,18 @@ test('a sync where a game failed, to be tried again, ends in error', () => {
 // A refused game never syncs, though it stays on the device: the player is told
 test('a sync where the server refused a game ends in error, though every other synced', () => {
   assert.equal(syncStatusAfter({ synced: 1, refused: 1, errors: 0 }), 'error');
+});
+
+// The toast a sync ends with (#68): the player hears of a game added to their history, and of one the
+// server refused, which never syncs; one that failed is tried again at the next sync without a word
+test('a sync where the server refused a game ends with an error toast, though another synced', () => {
+  assert.equal(syncNotice({ synced: 1, refused: 1, errors: 0 })?.type, 'error');
+});
+
+test('a sync whose games all synced ends with a success toast', () => {
+  assert.equal(syncNotice({ synced: 2, refused: 0, errors: 0 })?.type, 'success');
+});
+
+test('a sync whose games failed, to be tried again, ends with no toast', () => {
+  assert.equal(syncNotice({ synced: 0, refused: 0, errors: 1 }), null);
 });

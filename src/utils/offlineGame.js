@@ -136,6 +136,16 @@ export async function getPendingGames() {
   });
 }
 
+// The games `hostId` played offline that the server refused: they never sync, and the player is shown them
+export async function getRefusedGames(hostId) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(PENDING_GAMES_STORE, 'readonly').objectStore(PENDING_GAMES_STORE).getAll();
+    req.onsuccess = () => resolve((req.result || []).filter((game) => game.refused && game.hostId === hostId));
+    req.onerror = () => reject(req.error);
+  });
+}
+
 // Set `fields` on the game `localId` in the offline queue
 async function updatePendingGame(localId, fields) {
   const db = await openDB();

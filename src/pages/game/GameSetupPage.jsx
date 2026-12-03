@@ -5,6 +5,10 @@
  * Changes from Phase 3:
  * - handleStart: createGame failure now shows toast instead of relying only on inline error text
  * - The inline `error` display is kept as a secondary fallback
+ *
+ * Offline play (#68): while online, setup saves the bottle on the device for offline play. With no
+ * connection, a pass-the-phone game of a saved bottle is played on the device (OfflineGamePlay)
+ * instead of on the server, and syncs once the device is back online.
  */
 
 import { useState, useEffect } from 'react';
@@ -14,6 +18,10 @@ import useAuthStore from '../../context/authStore';
 import useClubStore from '../../context/clubStore';
 import useToast from '../../hooks/useToast';
 import { FREE_GUESS_TIMER, ROUND_OPTIONS, guessTimerChoices } from '../../utils/gameLimits';
+import { bottleCache } from '../../services/api';
+import { cacheBottle, getCachedBottle } from '../../utils/offlineGame';
+import { offlineBottle, startOfflineGame } from '../../utils/offlinePlay';
+import OfflineGamePlay from './OfflineGamePlay';
 import {
   ScreenHeader, Button, Card, Input, Toggle, Pill,
 } from '../../components/ui';
@@ -37,18 +45,29 @@ export default function GameSetupPage() {
   const {
     config, guestPlayerNames,
     updateConfig, addGuestPlayer, removeGuestPlayer,
-    setBottle, createGame, isLoading, error,
+    setBottle, createGame, resetGame, isLoading, error,
   } = useGameStore();
 
   const { clubs, fetchMyClubs } = useClubStore();
   const [selectedClubId, setSelectedClubId] = useState(null);
   const [newPlayerName, setNewPlayerName] = useState('');
+  // A pass-the-phone game played on this device, with no connection (OfflineGameEngine)
+  const [offlineGame, setOfflineGame] = useState(null);
 
   useEffect(() => {
     if (bottle) setBottle(bottle, noteRange);
   }, [bottle, noteRange, setBottle]);
 
   useEffect(() => { fetchMyClubs(); }, [fetchMyClubs]);
+
+  // Save the bottle, with its tasting notes, while there is a connection: the game can then be
+  // played on this device if the connection goes before it is created
+  useEffect(() => {
+    if (!bottle?.id) return;
+    bottleCache.get(bottle.id)
+      .then((answer) => cacheBottle(offlineBottle(answer)))
+      .catch(() => { /* not saved: with no connection the game can't be played offline */ });
+  }, [bottle?.id]);
 
   const handleAddPlayer = () => {
     const name = newPlayerName.trim();
@@ -64,10 +83,38 @@ export default function GameSetupPage() {
     const result = await createGame(bottle.id, { clubId: selectedClubId });
     if (result.success) {
       navigate(`/game/lobby/${result.data.id}`);
+    } else if (config.multiplayerType === 'PASS_THE_PHONE' && result.noConnection) {
+      // Pass-the-phone needs no other device, so with no connection it is played on this one
+      playOffline();
     } else {
       toast.error(result.error || 'Failed to create game. Please try again.');
     }
   };
+
+  const playOffline = async () => {
+    const saved = await getCachedBottle(bottle.id).catch(() => null);
+    if (!saved?.tastingNotes) {
+      toast.error("You're offline, and this bottle isn't saved on this device to play offline.");
+      return;
+    }
+    setOfflineGame(startOfflineGame({
+      bottle: saved,
+      hostName: user?.displayName || 'You',
+      guestPlayerNames,
+      config,
+    }));
+  };
+
+  if (offlineGame) {
+    return (
+      <OfflineGamePlay
+        game={offlineGame}
+        hostId={user?.id}
+        showScores={config.scoreboardVisible}
+        onDone={() => { resetGame(); navigate('/', { replace: true }); }}
+      />
+    );
+  }
 
   const isPassThePhone = config.multiplayerType === 'PASS_THE_PHONE';
   const totalPlayers = isPassThePhone ? guestPlayerNames.length + 1 : 1;

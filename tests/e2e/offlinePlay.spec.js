@@ -626,3 +626,65 @@ test('starting another offline game while one is in progress asks to discard it 
   await expect(page.getByText('Alex', { exact: true })).toBeVisible();
   await expect(page.getByText(/Round 1/)).toBeVisible();
 });
+
+// ── The device's storage shared with other tabs of the app (#74) ──
+
+// The next version of the app may upgrade the device's storage while this one is open in another tab
+test('an open tab of the app gives way to a newer version of the app upgrading the device\'s storage', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  expect(await gameInProgressOf(page)).toBeNull(); // the app has the device's storage open
+
+  const newer = await page.context().newPage();
+  await newer.goto('/favicon.svg');
+  const upgrade = await newer.evaluate(() => new Promise((resolve) => {
+    const open = indexedDB.open('cincin-offline', 5);
+    open.onsuccess = () => { open.result.close(); resolve('upgraded'); };
+    open.onblocked = () => resolve('blocked');
+    open.onerror = () => resolve('failed');
+  }));
+
+  expect(upgrade).toBe('upgraded');
+});
+
+// A tab still on the version before #74 holds the device's storage at that version, which this one
+// can't upgrade until that tab is closed
+test('while a tab of an older version of the app holds the device\'s storage, offline play tells the host rather than hanging, and plays once that tab is closed', async ({ browser }) => {
+  const context = await browser.newContext();
+  const older = await context.newPage();
+  await older.goto('/favicon.svg');
+  await older.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('cincin-offline', 3);
+    open.onupgradeneeded = () => {
+      open.result.createObjectStore('bottles', { keyPath: 'id' }).createIndex('lastUsed', 'lastUsed');
+      open.result.createObjectStore('pending-games', { keyPath: 'localId' });
+      open.result.createObjectStore('cached-data', { keyPath: 'key' });
+    };
+    open.onsuccess = () => { window.held = open.result; resolve(); };
+    open.onerror = () => reject(open.error);
+  }));
+  const page = await context.newPage();
+  await page.goto('/auth/login');
+  await fillLogin(page, 'host@test.com');
+  await expect(page.getByText('Welcome back')).toBeVisible();
+  // The older tab saved the bottle for offline play
+  const answer = await api(page, 'GET', `/bottles/${BOTTLE_ID}/cache`);
+  await older.evaluate((bottle) => new Promise((resolve, reject) => {
+    const tx = window.held.transaction('bottles', 'readwrite');
+    tx.objectStore('bottles').put(bottle);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  }), { ...answer.bottle, noteRange: answer.noteRange, tastingNotes: answer.tastingNotes, lastUsed: Date.now(), cachedAt: Date.now() });
+  await pickBottle(page);
+  await page.getByPlaceholder('Add player name').fill('Sam');
+  await page.getByRole('button', { name: 'Add' }).click();
+  await page.context().setOffline(true);
+
+  await page.getByRole('button', { name: /create game/i }).click();
+  await expect(toast(page, "isn't saved on this device")).toHaveCount(1);
+  await expect(page.getByText('Pass the phone to')).toHaveCount(0);
+
+  await older.close();
+  await page.getByRole('button', { name: /create game/i }).click();
+  await guess(page, 'Test Host', 'Rainier cherry');
+  await keptAtTurnOf(page, 'Sam');
+});

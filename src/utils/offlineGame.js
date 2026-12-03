@@ -25,9 +25,24 @@ const CACHED_DATA_STORE = 'cached-data'; // Priority 5: new store
 const GAMES_IN_PROGRESS_STORE = 'games-in-progress';
 const MAX_CACHED_BOTTLES = 50;
 
-// offlineDataCache.js opens the same database with this, so both always ask for the same version
+// The page's one connection to the database, once open: each call shares it. Until then, the
+// request to open it
+let connection = null;
+let opening = null;
+
+const BLOCKED = "Another tab of the app holds the device's storage at an older version";
+// How long an open may take before it is taken to be held up by such a tab: only the first open
+// queued is told it is blocked, and one queued behind it (a page reloaded, say) is told nothing
+const BLOCKED_AFTER_MS = 2000;
+
+// offlineDataCache.js opens the same database with this, so both always ask for the same version.
+// Other tabs of the app share the database too. This page closes its connection as soon as a newer
+// version of the app asks to upgrade it. While a tab of an older version holds the database at a
+// version this one has to upgrade, each call fails, for its caller to handle as any failure to read
+// or write: the open waits for that tab to close, and every call after shares it.
 export function openDB() {
-  return new Promise((resolve, reject) => {
+  if (connection) return Promise.resolve(connection);
+  opening ||= new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = (e) => {
       const db = e.target.result;
@@ -47,9 +62,29 @@ export function openDB() {
         db.createObjectStore(GAMES_IN_PROGRESS_STORE, { keyPath: 'hostId' });
       }
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    // Another open asked for meanwhile would only queue behind this one: until it opens, each call
+    // is given this one, failed
+    const heldUp = () => reject(new Error(BLOCKED));
+    request.onblocked = heldUp;
+    const waiting = setTimeout(heldUp, BLOCKED_AFTER_MS);
+    request.onsuccess = () => {
+      clearTimeout(waiting);
+      const db = request.result;
+      db.onversionchange = () => {
+        db.close();
+        if (connection === db) connection = null;
+      };
+      connection = db;
+      opening = null;
+      resolve(db);
+    };
+    request.onerror = () => {
+      clearTimeout(waiting);
+      opening = null;
+      reject(request.error);
+    };
   });
+  return opening;
 }
 
 // Resolves once `tx` has written all it was given to the device; rejects if it was abandoned, as it

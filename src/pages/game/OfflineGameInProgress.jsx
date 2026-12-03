@@ -5,8 +5,9 @@
  *
  * Discarded (once the host confirms), the game is forgotten: it never syncs.
  *
- * onResume(game) carries on the game as it was offered; onGone() is called once the host, resuming
- * it, is told it is no longer there (ended or discarded in another tab).
+ * onResume(game) carries on the game as it was offered; onGone(), if given, is called once the host,
+ * resuming it, is told it is no longer there (ended or discarded in another tab) and it is no longer
+ * offered.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -44,7 +45,7 @@ export default function OfflineGameInProgress({
 
   // Resumed only as it was offered: another tab may since have carried it on, or ended it and kept it
   // to sync, and resumed as it was it would be played, and synced, twice. Offered then as it now is,
-  // or, gone (ended or discarded there), no longer offered: the player is sent Home (onGone).
+  // or, gone (ended or discarded there), no longer offered (and onGone called).
   const resume = () => {
     getGameInProgress(hostId).then((current) => {
       if (current?.keptAt === kept.keptAt) {

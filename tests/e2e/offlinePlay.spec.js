@@ -772,9 +772,28 @@ async function offeredOnGameSetup(page) {
   await expect(inProgress(page)).toBeVisible();
 }
 
-test('a game in progress offered on game setup that is gone by the time the host resumes it sends the host Home, told it is no longer there', async ({ browser }) => {
+// Setting up a game of a bottle, the host stays to play it; on a game setup with no bottle there is
+// nothing left to do, so they go Home
+test('a game in progress offered while setting up a game of a bottle that is gone by the time the host resumes it is no longer offered, and the host is told and stays to set up their game', async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
   await offeredOnGameSetup(page);
+
+  await goneElsewhere(page);
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+
+  await expect(toast(page, 'no longer')).toHaveCount(1);
+  await expect(inProgress(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/game\/setup$/);
+  await expect(page.getByText(BOTTLE).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /create game/i })).toBeVisible();
+});
+
+test('a game in progress offered on a game setup with no bottle that is gone by the time the host resumes it sends the host Home in its place, told it is no longer there', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await offeredOnGameSetup(page);
+  await page.goto('/');
+  await page.goto('/game/setup');
+  await expect(inProgress(page)).toBeVisible();
 
   await goneElsewhere(page);
   await inProgress(page).getByRole('button', { name: 'Resume' }).click();
@@ -783,7 +802,10 @@ test('a game in progress offered on game setup that is gone by the time the host
   await expect(toast(page, 'no longer')).toHaveCount(1);
   await expect(page.getByText('Welcome back')).toBeVisible();
   await expect(inProgress(page)).toHaveCount(0);
-  await expect(page.getByText('Pass the phone to')).toHaveCount(0);
+  // Home took the empty game setup's place, so Back does not return to it
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByText('Welcome back')).toBeVisible();
 });
 
 test('a game in progress offered on Home that is gone by the time the host resumes it is no longer offered, and the host is told', async ({ browser }) => {

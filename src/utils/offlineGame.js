@@ -124,8 +124,8 @@ const refusedListeners = new Set();
 
 /**
  * Call `listener` each time a game played offline has been saved on the device: a sync can then send
- * it if the device is online, which it may have been all along (the server unreachable, say). Returns
- * a function that stops listening.
+ * it, as the device may be online (back online during the game, or the server unreachable though it
+ * was online all along). Returns a function that stops listening.
  */
 export function onOfflineGameSaved(listener) {
   savedListeners.add(listener);
@@ -182,16 +182,22 @@ export async function getRefusedGames(hostId) {
   });
 }
 
-// Set `fields` on the game `localId` in the offline queue: resolves once the device has written them
+// Set `fields` on the game `localId` in the offline queue. Resolves without waiting for the write to
+// commit: a read begun after it still sees it, and a mark the device loses leaves the game waiting,
+// for the next sync to mark by the server's answer again (it knows a game it synced by its localId)
 async function updatePendingGame(localId, fields) {
   const db = await openDB();
-  const tx = db.transaction(PENDING_GAMES_STORE, 'readwrite');
-  const store = tx.objectStore(PENDING_GAMES_STORE);
-  const req = store.get(localId);
-  req.onsuccess = () => {
-    if (req.result) store.put({ ...req.result, ...fields });
-  };
-  return committed(tx);
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PENDING_GAMES_STORE, 'readwrite');
+    const store = tx.objectStore(PENDING_GAMES_STORE);
+    const req = store.get(localId);
+    req.onsuccess = () => {
+      const game = req.result;
+      if (game) store.put({ ...game, ...fields });
+      resolve();
+    };
+    req.onerror = () => reject(req.error);
+  });
 }
 
 export function markGameSynced(localId) {

@@ -55,11 +55,11 @@ export default function OfflineGameInProgress({ hostId, onResume, className = ''
   return (
     <section aria-labelledby="offline-game-in-progress" className={className}>
       <Card className="border-cin-gold/30">
-        <h2 id="offline-game-in-progress" className="text-base font-display font-bold text-cin-cream">Offline game in progress</h2>
-        <p className="text-xs text-cin-muted font-body mt-1 mb-3">{kept.bottleName} · Round {kept.game.round}</p>
+        <h2 id="offline-game-in-progress" className="text-base font-display font-bold text-cin-cream">{t('offlineGame.inProgress')}</h2>
+        <p className="text-xs text-cin-muted font-body mt-1 mb-3">{t('offlineGame.inProgressAt', { bottle: kept.bottleName, round: kept.game.round })}</p>
         <div className="flex gap-3">
-          <Button variant="outline" className="flex-1" onClick={() => setConfirmDiscard(true)}>Discard</Button>
-          <Button variant="primary" className="flex-1" onClick={resume}>Resume</Button>
+          <Button variant="outline" className="flex-1" onClick={() => setConfirmDiscard(true)}>{t('offlineGame.discard')}</Button>
+          <Button variant="primary" className="flex-1" onClick={resume}>{t('offlineGame.resume')}</Button>
         </div>
       </Card>
 
@@ -67,11 +67,11 @@ export default function OfflineGameInProgress({ hostId, onResume, className = ''
         <FocusTrap active onEscape={closeDiscard}>
           <div className="fixed inset-0 bg-cin-espresso/80 flex items-center justify-center z-50 px-5" role="dialog" aria-modal="true" aria-labelledby="offline-discard-title">
             <Card className="w-full max-w-sm">
-              <h3 id="offline-discard-title" className="text-cin-cream font-semibold text-lg mb-2">Discard this game?</h3>
-              <p className="text-cin-muted text-sm mb-4">Its turns are lost, and it won't be added to your history.</p>
+              <h3 id="offline-discard-title" className="text-cin-cream font-semibold text-lg mb-2">{t('offlineGame.discardTitle')}</h3>
+              <p className="text-cin-muted text-sm mb-4">{t('offlineGame.discardBody')}</p>
               <div className="flex gap-3">
-                <Button variant="outline" className="flex-1" onClick={closeDiscard}>Cancel</Button>
-                <Button variant="primary" className="flex-1 !bg-cin-red" onClick={discard}>Discard</Button>
+                <Button variant="outline" className="flex-1" onClick={closeDiscard}>{t('common.cancel')}</Button>
+                <Button variant="primary" className="flex-1 !bg-cin-red" onClick={discard}>{t('offlineGame.discard')}</Button>
               </div>
             </Card>
           </div>

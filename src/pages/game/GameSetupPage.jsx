@@ -20,7 +20,7 @@ import useClubStore from '../../context/clubStore';
 import useToast from '../../hooks/useToast';
 import { FREE_GUESS_TIMER, ROUND_OPTIONS, guessTimerChoices } from '../../utils/gameLimits';
 import { bottleCache } from '../../services/api';
-import { cacheBottle, getCachedBottle } from '../../utils/offlineGame';
+import { cacheBottle, getCachedBottle, getGameInProgress } from '../../utils/offlineGame';
 import { offlineBottle, startOfflineGame, resumeOfflineGame } from '../../utils/offlinePlay';
 import OfflineGamePlay from './OfflineGamePlay';
 import OfflineGameInProgress from './OfflineGameInProgress';
@@ -112,6 +112,22 @@ export default function GameSetupPage() {
   };
 
   const resumeOffline = (kept) => setOfflineGame({ game: resumeOfflineGame(kept), showScores: kept.showScores });
+
+  // Home's offer to resume an offline game in progress opens here, where it is played. Asked once:
+  // the request is taken off this page's history entry, so a reload offers the game again rather
+  // than resuming it unasked
+  const [resuming, setResuming] = useState(Boolean(location.state?.resumeOfflineGame));
+
+  useEffect(() => {
+    if (!resuming || !user?.id) return;
+    navigate(location.pathname, { replace: true, state: { ...location.state, resumeOfflineGame: false } });
+    getGameInProgress(user.id)
+      .then((kept) => { if (kept) resumeOffline(kept); })
+      .catch(() => {})
+      .finally(() => setResuming(false));
+  }, [resuming, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (resuming) return null;
 
   if (offlineGame) {
     return (

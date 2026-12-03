@@ -7,6 +7,7 @@ import useAuthStore from '../../context/authStore';
 import Logo from '../../components/brand/Logo';
 import { commerce, games } from '../../services/api';
 import { getRefusedGames, onOfflineGameRefused } from '../../utils/offlineGame';
+import OfflineGameInProgress from '../game/OfflineGameInProgress';
 
 /** How many discovery-feed items Home previews; the rest are on /discover. */
 const DISCOVER_PREVIEW = 2;
@@ -90,6 +91,13 @@ export default function HomePage() {
           <Pill color="gold" className="mt-3">{t('home.scansRemaining', { count: 3, total: 5 })}</Pill>
         </Card>
       </div>
+
+      {/* An offline game left in progress (#74): game setup, where it is played, resumes it */}
+      <OfflineGameInProgress
+        hostId={user?.id}
+        onResume={() => navigate('/game/setup', { state: { resumeOfflineGame: true } })}
+        className="px-5 mt-6"
+      />
 
       {recentGames.length > 0 && (
         <section aria-labelledby="home-recent-games" className="px-5 mt-6">

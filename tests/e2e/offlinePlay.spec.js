@@ -4,7 +4,9 @@
  * back online (POST /api/games/offline-sync, miczagami/cincin_backend#32).
  */
 import { test, expect } from '@playwright/test';
-import { signIn, pickBottle, api, toast, currentUserId, BOTTLE, BOTTLE_ID } from './helpers';
+import {
+  signIn, fillLogin, pickBottle, api, toast, currentUserId, BOTTLE, BOTTLE_ID,
+} from './helpers';
 
 /** Wait until game setup has saved the bottle `id`, with its tasting notes, for offline play. */
 async function savedForOffline(page, id) {
@@ -389,4 +391,36 @@ test('a resumed offline game keeps the scoreboard hidden when the host set it so
 
   await expect(page.getByText('Correct!')).toBeVisible();
   await expect(page.getByText('Scoreboard')).toHaveCount(0);
+});
+
+/** The app is closed, and opened again online: the session lives with the tab, so `email` signs in afresh. */
+async function reopenApp(page, email) {
+  const context = page.context();
+  await page.close();
+  await context.setOffline(false);
+  const reopened = await context.newPage();
+  await reopened.goto('/auth/login');
+  await fillLogin(reopened, email);
+  await expect(reopened.getByText('Welcome back')).toBeVisible();
+  return reopened;
+}
+
+test("an offline game whose app closed on a guess's result is offered on Home once reopened, and carries on with the next player's turn", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await createWithNoConnection(page, ['Sam']);
+  await page.getByRole('button', { name: /i'm ready/i }).click();
+  await page.getByPlaceholder('Type a tasting note...').fill('Rainier cherry');
+  await page.getByRole('button', { name: /submit guess/i }).click();
+  await expect(page.getByText('Correct!')).toBeVisible();
+
+  const reopened = await reopenApp(page, 'host@test.com');
+  await inProgress(reopened).getByRole('button', { name: 'Resume' }).click();
+
+  await expect(reopened.getByText('Pass the phone to')).toBeVisible();
+  await expect(reopened.getByText('Sam', { exact: true })).toBeVisible();
+  await expect(reopened.getByText(/Round 1/)).toBeVisible();
+
+  // Reloaded again, the game is offered again, as it was the first time
+  await reopened.reload();
+  await expect(inProgress(reopened).getByRole('button', { name: 'Resume' })).toBeVisible();
 });

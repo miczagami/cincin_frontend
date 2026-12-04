@@ -44,7 +44,7 @@ export default function SubscriptionPage() {
     status, trial, isLoading,
     fetchStatus, checkTrialEligibility, startCheckout,
     cancelSubscription, reactivateSubscription, openBillingPortal,
-    isPro, isTrialing, isCanceling, clearError,
+    isPro, isTrialing, isCanceling, isComped, clearError,
   } = useSubscriptionStore();
   const { user } = useAuthStore();
 
@@ -121,6 +121,7 @@ export default function SubscriptionPage() {
   const isActivePro = isPro?.();
   const isCancellingState = isCanceling?.();
   const isOnTrial = isTrialing?.();
+  const isCompedState = isComped?.();
 
   return (
     <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
@@ -134,11 +135,11 @@ export default function SubscriptionPage() {
               <span className="text-2xl">👑</span>
               <div className="flex-1">
                 <p className="text-sm font-bold text-cin-cream">
-                  {isOnTrial ? 'Pro Trial' : 'Pro'} — Active
+                  {isOnTrial ? 'Pro Trial' : isCompedState ? 'Pro (complimentary)' : 'Pro'} — Active
                 </p>
                 {status?.currentPeriodEnd && (
                   <p className="text-xs text-cin-muted">
-                    {isCancellingState
+                    {isCancellingState || isCompedState
                       ? `Access until ${new Date(status.currentPeriodEnd).toLocaleDateString()}`
                       : `Renews ${new Date(status.currentPeriodEnd).toLocaleDateString()}`}
                   </p>
@@ -148,6 +149,12 @@ export default function SubscriptionPage() {
             </div>
           </Card>
 
+          {/* Complimentary Pro from CinCin: no payment to manage or cancel */}
+          {isCompedState ? (
+            <p className="mt-4 text-xs text-cin-muted text-center">
+              CinCin gave you Pro free until then. When it ends you're back on Free, and can subscribe then to keep Pro.
+            </p>
+          ) : (
           <div className="mt-4 space-y-2">
             <Button variant="outline" fullWidth onClick={handleBillingPortal}>
               Manage Billing
@@ -187,6 +194,7 @@ export default function SubscriptionPage() {
               )
             )}
           </div>
+          )}
         </>
       )}
 

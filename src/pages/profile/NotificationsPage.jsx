@@ -26,6 +26,7 @@ const NOTIF_ICONS = {
   payment_failed: '💳',
   club_membership_reduced: '👥',
   weekly_digest: '📬',
+  announcement: '📣',
   default: '🔔',
 };
 

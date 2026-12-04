@@ -115,9 +115,12 @@ const useScanStore = create((set, get) => ({
     set({ isSourcing: true });
     try {
       const data = await scanApi.sourceNotes(bottleId);
-      // Only keep the count — note content stays sealed until the game ends
+      // Only keep the count and the range — note content stays sealed until the game ends.
+      // A bottle just found online has no notes, so no range, until this writes them.
       set((s) => ({
-        confirmedBottle: s.confirmedBottle ? { ...s.confirmedBottle, noteCount: data.totalNotes } : null,
+        confirmedBottle: s.confirmedBottle
+          ? { ...s.confirmedBottle, noteCount: data.totalNotes, noteRange: data.noteRange ?? s.confirmedBottle.noteRange ?? null }
+          : null,
         isSourcing: false,
       }));
       return { success: true, data };

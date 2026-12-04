@@ -15,6 +15,7 @@
  */
 
 import { withinGameLimits, DEFAULT_ROUNDS, DEFAULT_GUESS_TIMER } from './gameLimits.js';
+import { appSettings } from '../context/appConfigStore.js';
 
 const DB_NAME = 'cincin-offline';
 const DB_VERSION = 4; // #74: bumped from 3 to add 'games-in-progress'
@@ -315,7 +316,7 @@ export class OfflineGameEngine {
     }));
     this.config = withinGameLimits({
       mode: 'PARALLEL', maxRounds: DEFAULT_ROUNDS, roundTimerSecs: DEFAULT_GUESS_TIMER, optOutTiming: 'START_OF_ROUND', ...config,
-    });
+    }, appSettings());
     this.round = 1;
     this.turnIndex = 0;
     this.claimedNotes = new Set();

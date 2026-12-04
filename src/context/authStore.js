@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { auth as authApi, ageVerify as ageApi, setAuth, endSessionOnDevice, getToken, API_TIMEOUT_MS } from '../services/api';
 import { clearPlayerCaches, clearLeftPlayerCaches, holdPlayerCaches } from '../services/workerCaches';
 import { waitAtMost } from '../utils/waitAtMost';
+import { maintenanceMessageOf } from '../utils/appSettings';
+import useAppConfigStore from './appConfigStore';
 
 /**
  * A player is signing in on this tab. A tab left open signed out may have outlived the last
@@ -35,7 +37,13 @@ const useAuthStore = create((set, get) => ({
       // Its failure signs the player out, so it waits out a renewal the server may be slow to answer
       const user = await authApi.me({ waitsOutRenewal: true });
       set({ user, token, isAuthenticated: true, ageVerified: user.ageVerified || false, isLoading: false });
-    } catch {
+    } catch (err) {
+      // The API is down for maintenance, which doesn't end the session: the maintenance screen
+      // shows meanwhile, and the profile is read again once it's over
+      if (maintenanceMessageOf(err)) {
+        await useAppConfigStore.getState().untilMaintenanceEnds();
+        return get().init();
+      }
       // Signed out on this device, so the player's cached API responses go with the tokens
       await endSessionOnDevice();
       set({ isLoading: false, isAuthenticated: false, token: null, user: null });

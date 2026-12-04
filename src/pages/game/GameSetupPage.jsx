@@ -19,7 +19,8 @@ import useGameStore from '../../context/gameStore';
 import useAuthStore from '../../context/authStore';
 import useClubStore from '../../context/clubStore';
 import useToast from '../../hooks/useToast';
-import { FREE_GUESS_TIMER, ROUND_OPTIONS, guessTimerChoices } from '../../utils/gameLimits';
+import { roundOptions, guessTimerChoices, setupWithinLimits } from '../../utils/gameLimits';
+import { useAppSettings } from '../../context/appConfigStore';
 import { bottleCache } from '../../services/api';
 import { cacheBottle, getCachedBottle, getGameInProgress } from '../../utils/offlineGame';
 import { offlineBottle, startOfflineGame, resumeOfflineGame } from '../../utils/offlinePlay';
@@ -46,6 +47,8 @@ export default function GameSetupPage() {
 
   const user = useAuthStore((s) => s.user);
   const isPro = user?.subscriptionTier === 'PRO';
+  // The limits staff set (GET /api/app-config): the choices below are inside them
+  const limits = useAppSettings();
 
   const {
     config, guestPlayerNames,
@@ -68,6 +71,16 @@ export default function GameSetupPage() {
   }, [bottle, noteRange, setBottle]);
 
   useEffect(() => { fetchMyClubs(); }, [fetchMyClubs]);
+
+  // The rounds and guess timer chosen are ones offered: the limits may have changed since they were
+  // chosen, and a Free host's game has the Free guess timer
+  useEffect(() => {
+    const { config: current } = useGameStore.getState();
+    const within = setupWithinLimits(current, isPro, limits);
+    if (within.maxRounds !== current.maxRounds || within.roundTimer !== current.roundTimer) {
+      updateConfig({ maxRounds: within.maxRounds, roundTimer: within.roundTimer });
+    }
+  }, [isPro, limits, updateConfig]);
 
   // Save the bottle, with its tasting notes, while there is a connection: the game can then be
   // played on this device if the connection goes before it is created
@@ -252,13 +265,13 @@ export default function GameSetupPage() {
       <section className="mb-5">
         <label className="text-xs text-cin-muted mb-2 block">Round Timer</label>
         <div className="flex gap-2 flex-wrap">
-          {guessTimerChoices(isPro).map(({ value: t, locked }) => (
+          {guessTimerChoices(isPro, limits).map(({ value: t, locked }) => (
             <button
               key={t}
               onClick={() => !locked && updateConfig({ roundTimer: t })}
               aria-disabled={locked}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all
-                ${(isPro ? config.roundTimer : FREE_GUESS_TIMER) === t
+                ${(isPro ? config.roundTimer : limits.freeRoundTimerSecs) === t
                   ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
                   : 'bg-cin-surface border border-cin-border text-cin-muted'}
                 ${locked ? 'opacity-40 cursor-not-allowed' : ''}`}
@@ -273,7 +286,7 @@ export default function GameSetupPage() {
       <section className="mb-5">
         <label className="text-xs text-cin-muted mb-2 block">Rounds</label>
         <div className="flex gap-2 flex-wrap">
-          {ROUND_OPTIONS.map((r) => (
+          {roundOptions(limits).map((r) => (
             <button
               key={r}
               onClick={() => updateConfig({ maxRounds: r })}

@@ -12,6 +12,7 @@
 import { useEffect } from 'react';
 import { CheckCircle, XCircle, Info, AlertTriangle, X } from 'lucide-react';
 import useToastStore from '../../context/toastStore';
+import useAppConfigStore from '../../context/appConfigStore';
 
 const ICONS = {
   success: CheckCircle,
@@ -83,8 +84,10 @@ function Toast({ toast, onDismiss }) {
 
 export default function ToastContainer() {
   const { toasts, dismissToast } = useToastStore();
+  // The maintenance screen says why calls fail: their errors don't show over it
+  const maintenance = useAppConfigStore((s) => s.maintenance);
 
-  if (toasts.length === 0) return null;
+  if (toasts.length === 0 || maintenance) return null;
 
   return (
     <div

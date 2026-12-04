@@ -5,7 +5,8 @@
  */
 import { test, expect } from '@playwright/test';
 import { signIn, signUp, pickBottle, emailedLink, currentUserId, PASSWORD, api } from './helpers';
-import { ROUND_OPTIONS, GUESS_TIMER_OPTIONS } from '../../src/utils/gameLimits.js';
+import { roundOptions, guessTimerOptions } from '../../src/utils/gameLimits.js';
+import { readAppSettings } from '../../src/utils/appSettings.js';
 
 test('login survives a page reload', async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
@@ -91,9 +92,11 @@ test('pass-the-phone game from scan to results', async ({ browser }) => {
   await expect(page.getByText(/Penfolds Bin 389/).first()).toBeVisible();
 
   await test.step('create with a guest, the most rounds and the shortest guess timer, and start', async () => {
-    // #34: every choice offered is one the server accepts, the extremes included
-    const rounds = Math.max(...ROUND_OPTIONS);
-    await page.getByRole('button', { name: `${Math.min(...GUESS_TIMER_OPTIONS)}s`, exact: true }).click();
+    // #34: every choice offered is one the server accepts, the extremes included, within the
+    // limits the API serves (GET /api/app-config)
+    const limits = readAppSettings((await api(page, 'GET', '/app-config')).settings);
+    const rounds = Math.max(...roundOptions(limits));
+    await page.getByRole('button', { name: `${Math.min(...guessTimerOptions(limits))}s`, exact: true }).click();
     await page.getByRole('button', { name: `${rounds}`, exact: true }).click();
     await page.getByPlaceholder('Add player name').fill('Guesty');
     await page.getByRole('button', { name: 'Add' }).click();

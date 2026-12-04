@@ -12,6 +12,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import useGameStore from '../../context/gameStore';
+import { useAppSettings } from '../../context/appConfigStore';
 import useMultiDeviceGame from '../../hooks/useMultiDeviceGame';
 import { ScreenHeader, Button, Card, Pill } from '../../components/ui';
 
@@ -27,9 +28,11 @@ export default function GameLobbyPage() {
   // Phase 3: WebSocket event handling for multi-device
   const { isMultiDevice, connectionLost } = useMultiDeviceGame(gameId);
 
-  const [lobbyTimer, setLobbyTimer] = useState(10 * 60);
+  // A lobby nobody starts expires (Section 3.7), after the time staff set
+  const { lobbyTimeoutMinutes } = useAppSettings();
+  const [lobbyTimer, setLobbyTimer] = useState(() => lobbyTimeoutMinutes * 60);
 
-  // Lobby countdown (10 min timeout, Section 3.7)
+  // Lobby countdown
   useEffect(() => {
     if (status !== 'LOBBY') return;
     const interval = setInterval(() => {

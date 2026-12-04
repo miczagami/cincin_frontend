@@ -16,6 +16,8 @@ import axios from 'axios';
 import { API_BASE_URL } from './apiBaseUrl';
 import { clearPlayerCaches, releasePlayerCaches } from './workerCaches';
 import { rejectAfter } from '../utils/waitAtMost';
+import { maintenanceMessageOf } from '../utils/appSettings';
+import useAppConfigStore from '../context/appConfigStore';
 
 // How long a call to the API waits for an answer, and for a renewal of the session it needs
 export const API_TIMEOUT_MS = 15000;
@@ -110,6 +112,13 @@ const LOGOUT = /^\/auth\/logout/;
 api.interceptors.response.use(
   (res) => res.data,
   async (err) => {
+    // The API is down for maintenance (503 { error: "maintenance", message }): the app shows the
+    // maintenance screen until it's over (MaintenanceGate). The call still fails, as any other does
+    const maintenance = maintenanceMessageOf(err);
+    if (maintenance) {
+      useAppConfigStore.getState().reportMaintenance(maintenance);
+      return Promise.reject(err);
+    }
     const original = err.config;
     if (err.response?.status === 401 && !original._renewed && !CREDENTIAL_ENDPOINTS.test(original.url || '')) {
       // Renewed once, and made again with the token the renewal gives

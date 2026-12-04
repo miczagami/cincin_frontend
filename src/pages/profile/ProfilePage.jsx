@@ -12,6 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import useAuthStore from '../../context/authStore';
 import useSubscriptionStore from '../../context/subscriptionStore';
 import useToast from '../../hooks/useToast';
+import useSignOut from '../../hooks/useSignOut';
 import { users } from '../../services/api';
 import { ScreenHeader, Button, Card, Pill, Input, Spinner } from '../../components/ui';
 
@@ -20,6 +21,7 @@ export default function ProfilePage() {
   const { user, refreshUser } = useAuthStore();
   const { status, fetchStatus, isPro } = useSubscriptionStore();
   const toast = useToast();
+  const { logOut, switchAccount, signingOut } = useSignOut();
 
   const [profileData, setProfileData] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -202,6 +204,37 @@ export default function ProfilePage() {
             </div>
             <span className="text-cin-muted text-xs">›</span>
           </Card>
+        </div>
+      )}
+
+      {/* Account: lets someone else at the table sign in on this phone */}
+      {!isEditing && (
+        <div className="px-5 mt-6">
+          {p.email && (
+            <p className="text-xs text-cin-muted text-center mb-3">
+              Signed in as <span className="text-cin-cream">{p.email}</span>
+            </p>
+          )}
+          <div className="flex gap-3">
+            <Button
+              variant="outline"
+              className="flex-1"
+              loading={signingOut === 'switchAccount'}
+              disabled={!!signingOut}
+              onClick={switchAccount}
+            >
+              Switch account
+            </Button>
+            <Button
+              variant="outline"
+              className="flex-1"
+              loading={signingOut === 'logOut'}
+              disabled={!!signingOut}
+              onClick={logOut}
+            >
+              Log Out
+            </Button>
+          </div>
         </div>
       )}
     </div>

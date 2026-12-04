@@ -20,6 +20,7 @@ import { users, auth } from '../../services/api';
 import { getCachedBottles, clearBottleCache } from '../../utils/offlineGame';
 import { clearWorkerCaches } from '../../services/workerCaches';
 import useToast from '../../hooks/useToast';
+import useSignOut from '../../hooks/useSignOut';
 import { ScreenHeader, Button, Card, Toggle, Input } from '../../components/ui';
 
 export default function SettingsPage() {
@@ -28,6 +29,7 @@ export default function SettingsPage() {
   const { status, fetchStatus, openBillingPortal, isPro, isComped } = useSubscriptionStore();
   const comped = isComped();
   const { user, logout, setUser } = useAuthStore();
+  const { logOut, switchAccount, signingOut } = useSignOut();
 
   // ── Notification preferences ──
   const [notifPrefs, setNotifPrefs] = useState({
@@ -56,7 +58,6 @@ export default function SettingsPage() {
   const [isResendingVerification, setIsResendingVerification] = useState(false);
   const [cachedBottleCount, setCachedBottleCount] = useState(null);
   const [isClearingCache, setIsClearingCache] = useState(false);
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
   // Check if user has a password-based account (social login users can't change password)
@@ -470,20 +471,12 @@ export default function SettingsPage() {
         </Card>
       </div>
 
-      {/* ── Log Out ── */}
-      <div className="mt-6">
-        <Button
-          variant="outline"
-          loading={isLoggingOut}
-          onClick={async () => {
-            // Until logout has finished the player still counts as signed in, and /auth would
-            // send them on to Home, whose calls would end the session with a full page load
-            setIsLoggingOut(true);
-            await logout();
-            toast.info('Logged out.');
-            navigate('/auth');
-          }}
-        >
+      {/* ── Switch account / Log Out ── */}
+      <div className="mt-6 space-y-3">
+        <Button variant="outline" loading={signingOut === 'switchAccount'} disabled={!!signingOut} onClick={switchAccount}>
+          Switch account
+        </Button>
+        <Button variant="outline" loading={signingOut === 'logOut'} disabled={!!signingOut} onClick={logOut}>
           Log Out
         </Button>
       </div>

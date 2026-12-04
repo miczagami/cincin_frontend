@@ -25,7 +25,8 @@ import { ScreenHeader, Button, Card, Toggle, Input } from '../../components/ui';
 export default function SettingsPage() {
   const navigate = useNavigate();
   const toast = useToast();
-  const { status, fetchStatus, openBillingPortal, isPro } = useSubscriptionStore();
+  const { status, fetchStatus, openBillingPortal, isPro, isComped } = useSubscriptionStore();
+  const comped = isComped();
   const { user, logout, setUser } = useAuthStore();
 
   // ── Notification preferences ──
@@ -407,14 +408,14 @@ export default function SettingsPage() {
         <Card>
           <SettingsRow
             label="Current plan"
-            value={isPro() ? `Pro (${status?.plan || 'monthly'})` : 'Free'}
+            value={isPro() ? `Pro (${comped ? 'complimentary' : status?.plan || 'monthly'})` : 'Free'}
           />
           {isPro() ? (
             <>
-              <SettingsRow label="Manage subscription" onAction={() => openBillingPortal()} />
+              {!comped && <SettingsRow label="Manage subscription" onAction={() => openBillingPortal()} />}
               {status?.currentPeriodEnd && (
                 <SettingsRow
-                  label="Renews"
+                  label={comped ? 'Pro until' : 'Renews'}
                   value={new Date(status.currentPeriodEnd).toLocaleDateString()}
                   isLast
                 />

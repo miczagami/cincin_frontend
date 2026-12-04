@@ -37,6 +37,8 @@ const useSubscriptionStore = create((set, get) => ({
   isPro: () => get().status?.tier === 'PRO',
   isTrialing: () => get().status?.status === 'trialing',
   isCanceling: () => get().status?.status === 'canceling',
+  // Pro given by CinCin staff without payment, until currentPeriodEnd: nothing to bill or cancel
+  isComped: () => get().status?.status === 'comped',
 
   // ─── Actions ───
 

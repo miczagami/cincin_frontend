@@ -8,7 +8,7 @@ import useScanStore from '../../context/scanStore';
 export default function ScanPage() {
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const { scanLabel, isScanning } = useScanStore();
+  const { scanLabel, isScanning, scanError, clearScanError } = useScanStore();
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const [stream, setStream] = useState(null);
@@ -69,10 +69,27 @@ export default function ScanPage() {
         <p className="absolute bottom-[-40px] text-sm text-cin-text font-body whitespace-nowrap">{t('scan.pointCamera')}</p>
       </div>
 
+      {scanError && !isScanning && !cameraError && (
+        <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center bg-cin-espresso/90 px-8 text-center z-20">
+          <span className="text-4xl mb-4">🍷</span>
+          <p className="text-base text-cin-cream font-display font-semibold">
+            {scanError === 'No matching bottle found' ? "We couldn't identify this bottle" : 'The scan didn’t work'}
+          </p>
+          <p className="text-sm text-cin-text font-body leading-relaxed mt-2">
+            {scanError === 'No matching bottle found'
+              ? 'Try again with the front label filling the frame, in good light, or search for it by name.'
+              : scanError}
+          </p>
+          <button onClick={clearScanError} className="cin-btn-primary mt-6 w-auto px-8">Try again</button>
+          <button onClick={() => { clearScanError(); navigate('/scan/search'); }} className="cin-btn-outline mt-3 w-auto px-8">Search by name</button>
+        </div>
+      )}
+
       {isScanning && (
         <div className="absolute inset-0 bg-cin-espresso/70 flex flex-col items-center justify-center z-20">
           <Spinner size={40} />
           <p className="text-sm text-cin-gold font-body mt-4">Identifying bottle…</p>
+          <p className="text-xs text-cin-muted font-body mt-1">A bottle new to CinCin is looked up online, which can take a few seconds more</p>
         </div>
       )}
 

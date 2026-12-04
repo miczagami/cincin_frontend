@@ -32,9 +32,14 @@ function peekReturnPath() {
   }
 }
 
+/** The next sign-in ends at Home. */
+export function forgetReturnPath() {
+  try { sessionStorage.removeItem(KEY); } catch { /* nothing to forget */ }
+}
+
 /** Where signing in should end; forgets it, so a later sign-in ends at Home. */
 export function takeReturnPath() {
   const path = peekReturnPath();
-  try { sessionStorage.removeItem(KEY); } catch { /* nothing to forget */ }
+  forgetReturnPath();
   return path;
 }

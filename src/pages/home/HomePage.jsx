@@ -12,6 +12,8 @@ import { dismissRefusedGame, getRefusedGames, onOfflineGameRefused } from '../..
 import OfflineGameInProgress from '../game/OfflineGameInProgress';
 import GameHistoryCard from '../game/GameHistoryCard';
 import { inRecentGames } from '../../utils/gameStatus';
+import { useAppSettings } from '../../context/appConfigStore';
+import { freeScansLeft } from '../../utils/appSettings';
 
 /** How many discovery-feed items Home previews; the rest are on /discover. */
 const DISCOVER_PREVIEW = 2;
@@ -24,6 +26,8 @@ export default function HomePage() {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { user } = useAuthStore();
+  const isPro = user?.subscriptionTier === 'PRO';
+  const { freeMonthlyScans } = useAppSettings();
   const toast = useToast();
   const [discoverItems, setDiscoverItems] = useState(null); // null until the feed answers
 
@@ -123,7 +127,12 @@ export default function HomePage() {
           </div>
           <div className="text-lg font-display font-extrabold text-cin-cream">{t('home.scanBottle')}</div>
           <div className="text-sm text-cin-text font-body mt-1">{t('home.scanSubtitle')}</div>
-          <Pill color="gold" className="mt-3">{t('home.scansRemaining', { count: 3, total: 5 })}</Pill>
+          {/* Pro players scan without a limit */}
+          {user && !isPro && (
+            <Pill color="gold" className="mt-3">
+              {t('home.scansRemaining', { count: freeScansLeft(user, freeMonthlyScans), total: freeMonthlyScans })}
+            </Pill>
+          )}
         </Card>
       </div>
 

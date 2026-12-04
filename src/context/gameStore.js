@@ -15,7 +15,8 @@ import { games as gamesApi, scan as scanApi } from '../services/api';
 import socketService from '../services/socketService';
 import useAuthStore from './authStore';
 import { afterEndFailed } from '../utils/gameEnd';
-import { DEFAULT_ROUNDS, DEFAULT_GUESS_TIMER } from '../utils/gameLimits';
+import { defaultGameSetup } from '../utils/gameLimits';
+import { appSettings } from './appConfigStore';
 import { isNoConnection } from '../utils/offlinePlay';
 import { toStatus } from '../utils/gameStatus';
 
@@ -98,8 +99,8 @@ const useGameStore = create((set, get) => ({
   config: {
     multiplayerType: 'PASS_THE_PHONE', // 'PASS_THE_PHONE' | 'MULTI_DEVICE' | 'REMOTE'
     gameMode: 'PARALLEL',
-    roundTimer: DEFAULT_GUESS_TIMER,
-    maxRounds: DEFAULT_ROUNDS,
+    // Game setup brings these inside the limits the API serves, once it has them
+    ...defaultGameSetup(),
     optOutTiming: 'START_OF_ROUND',
     scoreboardVisible: true,
     cellarClubId: null, // Phase 3: tag game to club
@@ -371,7 +372,7 @@ const useGameStore = create((set, get) => ({
     claimedNotes: [], scores: {}, lastGuessResult: null, roundResults: null,
     submittedPlayers: [], waitingForResults: false, disconnectedPlayers: [], gamePaused: false, endFailedGameId: null,
     guestPlayerNames: [],
-    config: { multiplayerType: 'PASS_THE_PHONE', gameMode: 'PARALLEL', roundTimer: DEFAULT_GUESS_TIMER, maxRounds: DEFAULT_ROUNDS, optOutTiming: 'START_OF_ROUND', scoreboardVisible: true, cellarClubId: null },
+    config: { multiplayerType: 'PASS_THE_PHONE', gameMode: 'PARALLEL', ...defaultGameSetup(appSettings()), optOutTiming: 'START_OF_ROUND', scoreboardVisible: true, cellarClubId: null },
     isLoading: false, error: null,
     });
   },

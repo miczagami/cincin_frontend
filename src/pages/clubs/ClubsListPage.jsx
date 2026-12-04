@@ -6,7 +6,7 @@
  * Main Cellar Clubs tab:
  * - List of user's clubs with season status, rank, days remaining
  * - Create new club / join club via code
- * - Free vs Pro membership limits (1 club free, unlimited Pro — Appendix C)
+ * - Free vs Pro membership limits (freeMaxCellarClubs from GET /api/app-config for Free, unlimited Pro — Appendix C)
  */
 
 import { useState, useEffect, useCallback } from 'react';
@@ -16,6 +16,8 @@ import useAuthStore from '../../context/authStore';
 import useToast from '../../hooks/useToast';
 import { ScreenHeader, Button, Card, Input, Pill, EmptyState } from '../../components/ui';
 import { cleanJoinCode, joinCodeFromLink } from '../../utils/joinCode';
+import { useAppSettings } from '../../context/appConfigStore';
+import { freeClubLimitText } from '../../utils/appSettings';
 
 function ordinalSuffix(n) {
   const s = ['th', 'st', 'nd', 'rd'];
@@ -27,6 +29,7 @@ export default function ClubsListPage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const isPro = user?.subscriptionTier === 'PRO';
+  const { freeMaxCellarClubs } = useAppSettings();
   const { clubs, fetchMyClubs, joinClub, myClubWithInviteCode, isLoading, isJoining, error } = useClubStore();
   const toast = useToast();
 
@@ -66,7 +69,7 @@ export default function ClubsListPage() {
     else { setJoinError(result.error); }
   }, [joinCode, joinClub, navigate]);
 
-  const canCreateOrJoin = isPro || clubs.length < 1;
+  const canCreateOrJoin = isPro || clubs.length < freeMaxCellarClubs;
 
   const getDaysRemaining = (endDate) => {
     if (!endDate) return null;
@@ -86,7 +89,7 @@ export default function ClubsListPage() {
           </>
         ) : (
           <Card className="w-full text-center py-4">
-            <p className="text-sm text-cin-muted">Free accounts can join 1 club</p>
+            <p className="text-sm text-cin-muted">{freeClubLimitText(freeMaxCellarClubs)}</p>
             <button className="text-xs text-cin-gold mt-1" onClick={() => navigate('/subscription')}>Upgrade to Pro for unlimited →</button>
           </Card>
         )}

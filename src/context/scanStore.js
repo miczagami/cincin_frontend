@@ -9,6 +9,11 @@ function toScanResult(res) {
   return { ...res, topCandidate: top, candidates: [top, ...(res.alternatives || [])].filter(Boolean) };
 }
 
+/** What the server said went wrong (e.g. the monthly scan limit), else the request's own error */
+function messageOf(err) {
+  return err?.response?.data?.error || err.message;
+}
+
 async function fileToBase64(file) {
   const dataUrl = await new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -26,6 +31,8 @@ const useScanStore = create((set, get) => ({
   searchQuery: '',
   isScanning: false,
   isSearching: false,
+  isLookingUp: false,
+  lookupError: null,
   isSourcing: false,
   scanError: null,
   taxonomyTree: null,
@@ -43,8 +50,8 @@ const useScanStore = create((set, get) => ({
       set({ scanResult: data, isScanning: false });
       return { success: true, data };
     } catch (err) {
-      set({ isScanning: false, scanError: err.message });
-      return { success: false, error: err.message };
+      set({ isScanning: false, scanError: messageOf(err) });
+      return { success: false, error: messageOf(err) };
     }
   },
 
@@ -59,18 +66,37 @@ const useScanStore = create((set, get) => ({
       set({ scanResult: data, isScanning: false });
       return { success: true, data };
     } catch (err) {
-      set({ isScanning: false, scanError: err.message });
-      return { success: false, error: err.message };
+      set({ isScanning: false, scanError: messageOf(err) });
+      return { success: false, error: messageOf(err) };
     }
   },
 
   search: async (query) => {
     if (!query || query.length < 2) { set({ searchResults: [], searchQuery: query }); return; }
-    set({ isSearching: true, searchQuery: query });
+    set({ isSearching: true, searchQuery: query, lookupError: null });
     try {
       const results = await scanApi.search({ q: query });
       set({ searchResults: Array.isArray(results) ? results : [], isSearching: false });
     } catch { set({ isSearching: false, searchResults: [] }); }
+  },
+
+  clearScanError: () => set({ scanError: null }),
+
+  // Search the web for bottles the catalogue doesn't have. What's found is saved to the
+  // catalogue and shown as the search's results.
+  lookup: async (query) => {
+    set({ isLookingUp: true, lookupError: null });
+    try {
+      const results = await scanApi.lookup(query);
+      const found = Array.isArray(results) ? results : [];
+      // The player may have typed on while the web was searched: only show results for what's in the box
+      if (get().searchQuery === query) set({ searchResults: found });
+      set({ isLookingUp: false, lookupError: found.length ? null : `Couldn't find "${query}" online either` });
+      return { success: true, data: found };
+    } catch (err) {
+      set({ isLookingUp: false, lookupError: messageOf(err) });
+      return { success: false, error: messageOf(err) };
+    }
   },
 
   confirmBottle: async (bottleId) => {
@@ -112,7 +138,7 @@ const useScanStore = create((set, get) => ({
 
   reset: () => set({
     scanResult: null, confirmedBottle: null, searchResults: [], searchQuery: '',
-    isScanning: false, isSearching: false, isSourcing: false, scanError: null,
+    isScanning: false, isSearching: false, isLookingUp: false, lookupError: null, isSourcing: false, scanError: null,
   }),
 }));
 

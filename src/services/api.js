@@ -203,10 +203,16 @@ export const auth = {
   resendVerification: () => api.post('/auth/verify-email/resend'),
 };
 
+// A bottle the catalogue doesn't have yet is looked up on the web, which takes longer than
+// other calls: the server allows the lookup 40s, after reading the label
+export const SCAN_LOOKUP_TIMEOUT_MS = 70000;
+
 export const scan = {
-  label: (data) => api.post('/scan/label', data),
+  label: (data) => api.post('/scan/label', data, { timeout: SCAN_LOOKUP_TIMEOUT_MS }),
   barcode: (data) => api.post('/scan/barcode', data),
   search: (params) => api.get('/scan/search', { params }),
+  /** Search the web for bottles the catalogue doesn't have; what's found is saved to it */
+  lookup: (q) => api.post('/scan/lookup', { q }, { timeout: SCAN_LOOKUP_TIMEOUT_MS }),
   confirm: (scanId) => api.post(`/scan/confirm/${scanId}`),
   sourceNotes: (bottleId) => api.post(`/scan/source-notes/${bottleId}`),
   taxonomyTree: (params) => api.get('/scan/taxonomy', { params }),

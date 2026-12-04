@@ -18,7 +18,7 @@ All paths are relative to your project root (`cincin-frontend/`).
 | `generate-og-image.js` | `scripts/generate-og-image.js` | Generates `public/og-image.png` (1200×630) |
 | `robots.txt` | `public/robots.txt` | Search engine crawl rules |
 | `sitemap.xml` | `public/sitemap.xml` | Sitemap for Google/Bing indexing |
-| `vercel.json` | `vercel.json` *(project root)* | Vercel hosting config (skip if using AWS) |
+| `_redirects`, `_headers` | `public/_redirects`, `public/_headers` | Sevalla static-site config: SPA fallback and cache headers (already in the repo) |
 
 ### Directory structure after integration:
 
@@ -29,6 +29,8 @@ cincin-frontend/
 │   ├── sitemap.xml          ← NEW
 │   ├── og-image.png         ← NEW (generated or designed manually)
 │   ├── favicon.svg          (existing)
+│   ├── _redirects           (existing: SPA fallback on Sevalla)
+│   ├── _headers             (existing: cache headers on Sevalla)
 │   └── ...
 ├── scripts/
 │   └── generate-og-image.js ← NEW
@@ -43,7 +45,6 @@ cincin-frontend/
 │   │   └── ...
 │   ├── AppRouter.jsx        ← MODIFIED (add landing route)
 │   └── main.jsx             ← MODIFIED (add HelmetProvider)
-├── vercel.json              ← NEW (if deploying to Vercel)
 └── package.json             ← MODIFIED (add react-helmet-async)
 ```
 
@@ -160,9 +161,11 @@ cp robots.txt public/robots.txt
 cp sitemap.xml public/sitemap.xml
 ```
 
-### Step 9: Deploy config (Vercel only)
+### Step 9: Deploy config (Sevalla)
 
-If deploying to Vercel, copy `vercel.json` to the project root. If using AWS (per the existing deployment guide), the SPA redirect in CloudFront already handles this — no additional config needed.
+The app is hosted as a Sevalla static site, which serves `/welcome` and every other client-side route through the SPA fallback in `public/_redirects` (`/*  /index.html  200`). Cache headers live in `public/_headers`. Nothing needs copying. Setup and DNS: `cincin_backend/documentation/DEPLOYMENT-SEVALLA.md`, step 3.
+
+The old `vercel.json` stays in the repo only until the Vercel project is deleted (that runbook's step 10). Sevalla ignores it, so don't add rules there.
 
 ---
 

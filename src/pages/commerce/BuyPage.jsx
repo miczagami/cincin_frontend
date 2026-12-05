@@ -18,6 +18,7 @@ import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useCommerceStore from '../../context/commerceStore';
 import { ScreenHeader, Button, Card, Spinner, EmptyState } from '../../components/ui';
+import BottlePhoto from '../../components/ui/BottlePhoto';
 
 const DRINK_EMOJI = {
   WINE: '🍷',
@@ -81,11 +82,18 @@ export default function BuyPage() {
         ) : (
           <div className="space-y-2">
             {bottles.map((bottle) => (
-              <Card key={bottle.id} className="flex items-center gap-3 p-3">
-                {/* Bottle icon */}
-                <div className="w-12 h-16 rounded-md bg-cin-surface flex items-center justify-center text-2xl flex-shrink-0">
-                  {getDrinkEmoji(bottle.category)}
-                </div>
+              <Card key={bottle.bottleId ?? bottle.id} className="flex items-center gap-3 p-3">
+                {/* The player's own photo of the label, else the bottle's picture, else an icon */}
+                <BottlePhoto
+                  sources={[bottle.labelPhotoUrl, bottle.imageUrl]}
+                  alt={(src) => (src === bottle.labelPhotoUrl ? `Your photo of ${bottle.name}` : bottle.name)}
+                  className="w-12 h-16 rounded-md object-cover bg-cin-surface flex-shrink-0"
+                  fallback={(
+                    <div className="w-12 h-16 rounded-md bg-cin-surface flex items-center justify-center text-2xl flex-shrink-0">
+                      {getDrinkEmoji(bottle.category)}
+                    </div>
+                  )}
+                />
 
                 {/* Bottle details */}
                 <div className="flex-1 min-w-0">

@@ -7,6 +7,7 @@ import FocusTrap from '../../components/ui/FocusTrap';
 import useAuthStore from '../../context/authStore';
 import Logo from '../../components/brand/Logo';
 import { commerce, games } from '../../services/api';
+import clubApi from '../../services/clubApi';
 import useToast from '../../hooks/useToast';
 import { dismissRefusedGame, getRefusedGames, onOfflineGameRefused } from '../../utils/offlineGame';
 import OfflineGameInProgress from '../game/OfflineGameInProgress';
@@ -14,6 +15,7 @@ import GameHistoryCard from '../game/GameHistoryCard';
 import { inRecentGames } from '../../utils/gameStatus';
 import { useAppSettings } from '../../context/appConfigStore';
 import { freeScansLeft } from '../../utils/appSettings';
+import { daysRemaining, homeClub, ordinal } from '../../utils/homeClub';
 
 /** How many discovery-feed items Home previews; the rest are on /discover. */
 const DISCOVER_PREVIEW = 2;
@@ -43,6 +45,19 @@ export default function HomePage() {
         if (live) setDiscoverItems(preview.slice(0, DISCOVER_PREVIEW));
       })
       .catch(() => { if (live) setDiscoverItems([]); });
+    return () => { live = false; };
+  }, []);
+
+  // The player's own Cellar Club: undefined while loading, null when they're in none. Hidden
+  // if the list can't be read, rather than showing a club they may not be in.
+  const [club, setClub] = useState(undefined);
+  const [clubFailed, setClubFailed] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    clubApi.listMyClubs()
+      .then((clubs) => { if (live) setClub(homeClub(clubs)); })
+      .catch(() => { if (live) setClubFailed(true); });
     return () => { live = false; };
   }, []);
 
@@ -208,20 +223,24 @@ export default function HomePage() {
         </FocusTrap>
       )}
 
-      <div className="px-5 mt-6">
-        <h2 className="text-base font-display font-bold text-cin-cream mb-3">{t('home.myCellarClub')}</h2>
-        <Card interactive className="border-l-[3px] border-l-cin-gold" onClick={() => navigate('/clubs')}>
-          <div className="flex justify-between items-center">
-            <div><div className="text-sm font-bold text-cin-cream font-body">Friday Night Vino</div><div className="text-xs text-cin-muted font-body mt-0.5">Season 2 · 18 days left</div></div>
-            <div className="text-right"><div className="text-base font-display font-extrabold text-cin-gold">2nd</div><div className="text-[11px] text-cin-muted font-body">of 6</div></div>
-          </div>
-        </Card>
-      </div>
+      {!clubFailed && club !== undefined && (
+        <section aria-labelledby="home-my-club" className="px-5 mt-6">
+          <h2 id="home-my-club" className="text-base font-display font-bold text-cin-cream mb-3">{t('home.myCellarClub')}</h2>
+          {club ? <MyClubCard club={club} /> : (
+            <Link to="/clubs" className="block">
+              <Card interactive className="border-l-[3px] border-l-cin-gold">
+                <div className="text-sm font-bold text-cin-cream font-body">{t('home.noClubTitle')}</div>
+                <div className="text-xs text-cin-muted font-body mt-0.5">{t('home.noClubBody')}</div>
+              </Card>
+            </Link>
+          )}
+        </section>
+      )}
 
       <section aria-labelledby="home-discover" className="px-5 mt-6 mb-4">
         <div className="flex justify-between items-center mb-3">
           <h2 id="home-discover" className="text-base font-display font-bold text-cin-cream">{t('home.discover')}</h2>
-          <button className="text-xs text-cin-gold font-body flex items-center gap-0.5">{t('home.browse')} <ChevronRight className="w-3 h-3" /></button>
+          <Link to="/discover" className="text-xs text-cin-gold font-body flex items-center gap-0.5">{t('home.browse')} <ChevronRight className="w-3 h-3" /></Link>
         </div>
         {discoverItems?.length === 0 && (
           <p className="text-sm text-cin-muted font-body">{t('home.discoverEmpty')}</p>
@@ -237,5 +256,35 @@ export default function HomePage() {
         ))}
       </section>
     </div>
+  );
+}
+
+/** The player's club, its season and, once they have an approved game in it, where they stand. */
+function MyClubCard({ club }) {
+  const { t } = useTranslation();
+  const season = club.currentSeason;
+  const daysLeft = daysRemaining(season?.endDate);
+  const details = [
+    season?.name,
+    daysLeft === null ? null : (daysLeft === 0 ? t('home.clubEndingToday') : t('home.clubDaysLeft', { count: daysLeft })),
+  ].filter(Boolean);
+  if (!season) details.push(t('home.clubMembers', { count: club.memberCount }));
+  return (
+    <Link to={`/clubs/${club.id}`} className="block">
+      <Card interactive className="border-l-[3px] border-l-cin-gold">
+        <div className="flex justify-between items-center gap-3">
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-cin-cream font-body truncate">{club.name}</div>
+            {details.length > 0 && <div className="text-xs text-cin-muted font-body mt-0.5">{details.join(' · ')}</div>}
+          </div>
+          {season && club.myRank > 0 && (
+            <div className="text-right shrink-0">
+              <div className="text-base font-display font-extrabold text-cin-gold">{ordinal(club.myRank)}</div>
+              {club.rankedPlayers > 0 && <div className="text-[11px] text-cin-muted font-body">{t('home.clubRankOf', { count: club.rankedPlayers })}</div>}
+            </div>
+          )}
+        </div>
+      </Card>
+    </Link>
   );
 }

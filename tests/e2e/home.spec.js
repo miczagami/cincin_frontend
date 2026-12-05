@@ -287,3 +287,73 @@ test('a Free player with extra scans sees them beside the month\'s free scans', 
 
   await expect(page.getByText(/free scans remaining \+ 4 extra/)).toBeVisible();
 });
+
+const myClub = (page) => page.getByRole('region', { name: 'My Cellar Club' });
+
+/** One club as GET /api/clubs lists it (cincin_backend cellarClubService.listUserClubs). */
+const listedClub = (name, fields = {}) => ({
+  id: 'club-1', clubId: 'club-1', name, inviteCode: 'ABC123', role: 'MEMBER', adminName: 'Host',
+  memberCount: 2, hasActiveSeason: true, myRank: null, rankedPlayers: 0, joinedAt: '2026-11-01T00:00:00.000Z', archivedAt: null,
+  currentSeason: { id: `season-${name}`, name: 'Season 1', endDate: new Date(Date.now() + 25.5 * 86400000).toISOString() },
+  ...fields,
+});
+
+test("My Cellar Club shows the player's own club and its season, and opens it", async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com');
+  await page.route('**/api/clubs', (route) => route.fulfill({ json: [listedClub('Ashbury Drink champs')] }));
+  await page.goto('/');
+
+  await expect(myClub(page).getByText('Ashbury Drink champs')).toBeVisible();
+  await expect(myClub(page).getByText('Season 1 · 26 days left')).toBeVisible();
+  await expect(page.getByText('Friday Night Vino')).toHaveCount(0);
+  // Not ranked until they have an approved game in the season
+  await expect(myClub(page).getByText(/^\d+(st|nd|rd|th)$/)).toHaveCount(0);
+
+  await myClub(page).getByRole('link', { name: /Ashbury Drink champs/ }).click();
+  await expect(page).toHaveURL(/\/clubs\/club-1$/);
+});
+
+test('My Cellar Club shows where the player stands among the players ranked this season', async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com');
+  await page.route('**/api/clubs', (route) => route.fulfill({ json: [listedClub('Ashbury Drink champs', { memberCount: 8, myRank: 2, rankedPlayers: 6 })] }));
+  await page.goto('/');
+
+  await expect(myClub(page).getByText('2nd', { exact: true })).toBeVisible();
+  await expect(myClub(page).getByText('of 6', { exact: true })).toBeVisible();
+});
+
+test('a club with no season under way shows its members, and no days left', async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com');
+  await page.route('**/api/clubs', (route) => route.fulfill({ json: [listedClub('Quiet Club', { currentSeason: null, hasActiveSeason: false, memberCount: 3 })] }));
+  await page.goto('/');
+
+  await expect(myClub(page).getByText('Quiet Club')).toBeVisible();
+  await expect(myClub(page).getByText('3 members')).toBeVisible();
+  await expect(myClub(page).getByText(/days? left/)).toHaveCount(0);
+});
+
+test('a player in no Cellar Club is invited to start or join one', async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com');
+  await page.route('**/api/clubs', (route) => route.fulfill({ json: [] }));
+  await page.goto('/');
+
+  await myClub(page).getByRole('link', { name: /Start a Cellar Club/ }).click();
+  await expect(page).toHaveURL(/\/clubs$/);
+});
+
+test("when the player's clubs can't be read, Home shows no club rather than a made-up one", async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com');
+  await page.route('**/api/clubs', (route) => route.fulfill({ status: 500, json: { error: 'boom' } }));
+  await page.goto('/');
+
+  await expect(discover(page)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'My Cellar Club' })).toHaveCount(0);
+});
+
+test("Discover's Browse opens the discovery feed", async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com');
+  await page.goto('/');
+
+  await discover(page).getByRole('link', { name: /Browse/ }).click();
+  await expect(page).toHaveURL(/\/discover$/);
+});

@@ -131,6 +131,8 @@ export default function HomePage() {
           {user && !isPro && (
             <Pill color="gold" className="mt-3">
               {t('home.scansRemaining', { count: freeScansLeft(user, freeMonthlyScans), total: freeMonthlyScans })}
+              {/* Extra scans staff granted: used once the month's free scans run out, and kept until used */}
+              {user.bonusScans > 0 && ` ${t('home.extraScans', { count: user.bonusScans })}`}
             </Pill>
           )}
         </Card>

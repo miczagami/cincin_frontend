@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { test, expect } from '@playwright/test';
-import { signIn, signUp, fillLogin, api } from './helpers';
+import { signIn, signUp, declareAge, fillLogin, api } from './helpers';
 
 function backendDir() {
   const candidates = [process.env.BACKEND_DIR, 'backend', '../cincin_backend'].filter(Boolean);
@@ -285,7 +285,7 @@ test.describe('a signed-out player who opens a join link', () => {
     // before Next. The clock keeps moving until paused (pausing in the past throws), so pause at a
     // point safely ahead of it: sign-up takes well under 20s.
     await page.clock.pauseAt(clockStart + 20_000);
-    await page.getByText('[Dev] Skip verification').click();
+    await declareAge(page);
     await expect(page).toHaveURL(/\/auth\/notifications/);
     // Straight away, as a quick player would: age verification must not bring them back here
     await page.getByRole('button', { name: 'Next' }).click();
@@ -298,7 +298,7 @@ test.describe('a signed-out player who opens a join link', () => {
   test('going Back from the notifications step of sign-up does not reopen age verification', async ({ page }) => {
     await page.goto(appPaths.gameJoin({ gameCode: 'ABC123' }));
     await signUp(page, { name: 'Back User', email: `back${Date.now()}@test.com` });
-    await page.getByText('[Dev] Skip verification').click();
+    await declareAge(page);
     await expect(page).toHaveURL(/\/auth\/notifications/);
 
     await page.goBack();

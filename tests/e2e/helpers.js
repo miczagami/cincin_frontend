@@ -91,6 +91,18 @@ export async function currentUserId(page) {
   });
 }
 
+/**
+ * Declare a date of birth on the age step of sign-up (backend ADR 0001): day, month and year, then
+ * confirm it. `month` is its name as the month list shows it.
+ */
+export async function declareAge(page, { day = '15', month = 'January', year = '1990' } = {}) {
+  await page.getByLabel('Day').fill(day);
+  await page.getByLabel('Month').selectOption({ label: month });
+  await page.getByLabel('Year').fill(year);
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: "Yes, that's right" }).click();
+}
+
 export async function signUp(page, { name, email }) {
   await page.goto('/auth/signup');
   await page.getByPlaceholder('Your name').fill(name);

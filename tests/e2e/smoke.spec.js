@@ -4,7 +4,7 @@
  * against a freshly seeded database — see tests/e2e/README.md.
  */
 import { test, expect } from '@playwright/test';
-import { signIn, signUp, pickBottle, emailedLink, currentUserId, PASSWORD, api } from './helpers';
+import { signIn, signUp, declareAge, pickBottle, emailedLink, currentUserId, PASSWORD, api } from './helpers';
 import { roundOptions, guessTimerOptions } from '../../src/utils/gameLimits.js';
 import { readAppSettings } from '../../src/utils/appSettings.js';
 
@@ -35,13 +35,36 @@ test('concurrent requests after the access token expires share one refresh', asy
   await expect(page).not.toHaveURL(/\/auth/);
 });
 
-test('signup → age verification (dev) → onboarding', async ({ page }) => {
+test('signup → declared date of birth → onboarding', async ({ page }) => {
   await signUp(page, { name: 'E2E User', email: `e2e${Date.now()}@test.com` });
-  await page.getByText('[Dev] Skip verification').click();
+  await declareAge(page);
   await expect(page).toHaveURL(/\/auth\/notifications/);
   await page.reload();
   const me = await api(page, 'GET', '/users/me');
   expect(me.ageVerified).toBe(true);
+});
+
+test('a date of birth under age asks for proof, also after a reload, and lets the player go no further', async ({ page }) => {
+  await signUp(page, { name: 'Young User', email: `young${Date.now()}@test.com` });
+  await declareAge(page, { day: '1', month: 'January', year: String(new Date().getFullYear() - 10) });
+
+  await expect(page.getByText('We need proof of your age')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('We need proof of your age')).toBeVisible();
+  await expect(page.getByLabel('Day')).toHaveCount(0);
+  const status = await api(page, 'GET', '/auth/age-verify/status');
+  expect(status).toMatchObject({ verified: false, proofRequired: true });
+});
+
+test('a date that does not exist is caught before it is confirmed', async ({ page }) => {
+  await signUp(page, { name: 'Typo User', email: `typo${Date.now()}@test.com` });
+  await page.getByLabel('Day').fill('31');
+  await page.getByLabel('Month').selectOption({ label: 'February' });
+  await page.getByLabel('Year').fill('1990');
+  await page.getByRole('button', { name: 'Next' }).click();
+
+  await expect(page.getByRole('alert')).toHaveText('Enter a real date of birth.');
+  await expect(page.getByRole('button', { name: "Yes, that's right" })).toHaveCount(0);
 });
 
 test.describe('emailed links', () => {
@@ -50,7 +73,7 @@ test.describe('emailed links', () => {
   test('verify email, then reset password from the link', async ({ page }) => {
     const email = `verify${Date.now()}@test.com`;
     await signUp(page, { name: 'Verify Me', email });
-    await page.getByText('[Dev] Skip verification').click();
+    await declareAge(page);
     await expect(page).toHaveURL(/\/auth\/notifications/);
     const userId = await currentUserId(page);
 

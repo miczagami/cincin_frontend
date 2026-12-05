@@ -15,7 +15,9 @@ import { signIn, api, BOTTLE_ID } from './helpers';
 /**
  * Pass the page's game socket through to the backend, and let the test send the page server
  * events of its own. `joined` settles once the page has asked to join the game's room, by when the
- * game screen is listening. `tellOnJoin(event, payload)` has every later join, on a page reloaded
+ * game screen is listening; `answered` once the server has answered that first join, by when the
+ * events the server sends a joining player (game:player-reconnected among them) have arrived.
+ * `tellOnJoin(event, payload)` has every later join, on a page reloaded
  * too, told that event first, as the server tells a player coming back to a game whose end failed.
  * `settledAfterJoin()`, called before a reload, settles once the page has loaded the game's state
  * after the server answered its join: what the page shows then is what it keeps.
@@ -26,6 +28,8 @@ async function socketWithServerEvents(page) {
   let toldOnJoin = null;
   let joinAnswered = false;
   const joined = new Promise((resolve) => { markJoined = resolve; });
+  let markAnswered;
+  const answered = new Promise((resolve) => { markAnswered = resolve; });
   // A Socket.IO event, framed as Engine.IO message (4) of packet type EVENT (2)
   const frame = (event, payload) => `42${JSON.stringify([event, payload])}`;
   await page.routeWebSocket(/\/socket\.io\//, (ws) => {
@@ -40,14 +44,14 @@ async function socketWithServerEvents(page) {
     });
     server.onMessage((message) => {
       // An ack (packet type 3): the only one asked for while a page opens is its join's
-      if (String(message).startsWith('43')) joinAnswered = true;
+      if (String(message).startsWith('43')) { joinAnswered = true; markAnswered(); }
       ws.send(message);
     });
   });
   const emit = (event, payload) => client.send(frame(event, payload));
   const tellOnJoin = (event, payload) => { toldOnJoin = frame(event, payload); };
   const settledAfterJoin = () => page.waitForResponse((res) => joinAnswered && /\/api\/games\/[^/]+\/state$/.test(res.url()));
-  return { joined, emit, tellOnJoin, settledAfterJoin };
+  return { joined, answered, emit, tellOnJoin, settledAfterJoin };
 }
 
 /** A multi-device game the host and player 2 are both playing, each on its game screen. */
@@ -63,6 +67,9 @@ async function multiDeviceGame(browser) {
     await page.goto(`/game/play/${game.id}`);
     await sockets[name].joined;
   }
+  // The server's answer to a join tells the room game:player-reconnected, which unpauses a game:
+  // the events a test sends come after it, as a server's would
+  await Promise.all(Object.values(sockets).map((s) => s.answered));
   return { game, host, player, sockets };
 }
 

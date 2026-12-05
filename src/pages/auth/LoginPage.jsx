@@ -21,7 +21,7 @@ import Logo from '../../components/brand/Logo';
 export default function LoginPage() {
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const { login, socialLogin, isLoading } = useAuthStore();
+  const { login, socialLogin, isSubmitting } = useAuthStore();
   const toast = useToast();
 
   const [email, setEmail] = useState('');
@@ -95,7 +95,7 @@ export default function LoginPage() {
         {/* Inline field errors only — network errors go to toast */}
         {fieldError && <p className="text-xs text-cin-red text-center">{fieldError}</p>}
         <div className="pt-2">
-          <Button loading={isLoading} onClick={handleSubmit}>{t('auth.signIn')}</Button>
+          <Button loading={isSubmitting} onClick={handleSubmit}>{t('auth.signIn')}</Button>
         </div>
         <button onClick={() => navigate('/auth/forgot-password')} className="cin-btn-ghost w-full text-cin-gold">
           {t('auth.forgotPassword')}

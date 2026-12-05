@@ -19,7 +19,7 @@ import Logo from '../../components/brand/Logo';
 export default function SignUpPage() {
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const { register, socialLogin, isLoading } = useAuthStore();
+  const { register, socialLogin, isSubmitting } = useAuthStore();
   const toast = useToast();
 
   const [form, setForm] = useState({ displayName: '', email: '', password: '' });
@@ -105,7 +105,7 @@ export default function SignUpPage() {
         />
         {errors.general && <p className="text-xs text-cin-red text-center">{errors.general}</p>}
         <div className="pt-2">
-          <Button loading={isLoading} onClick={handleSubmit}>{t('auth.createAccount')}</Button>
+          <Button loading={isSubmitting} onClick={handleSubmit}>{t('auth.createAccount')}</Button>
         </div>
         <p className="text-[11px] text-cin-muted text-center leading-relaxed mt-2">{t('auth.termsNotice')}</p>
         <button onClick={() => navigate('/auth/login')} className="cin-btn-ghost w-full mt-2">

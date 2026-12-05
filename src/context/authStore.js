@@ -17,7 +17,11 @@ async function signingIn() {
 const useAuthStore = create((set, get) => ({
   user: null,
   token: null,
+  // Reading the session as the app starts: the route guards wait for it (AuthGuard)
   isLoading: true,
+  // A sign-up or sign-in is waiting for the server. Not isLoading: the guards would swap the screen
+  // for a spinner, and the form that comes back would be a new, empty one, without the server's answer
+  isSubmitting: false,
   isAuthenticated: false,
   ageVerified: false,
   ageVerifyStatus: null,
@@ -51,44 +55,45 @@ const useAuthStore = create((set, get) => ({
   },
 
   register: async ({ displayName, email, password }) => {
-    set({ isLoading: true });
+    set({ isSubmitting: true });
     try {
       const result = await authApi.register({ displayName, email, password });
       await signingIn();
       setAuth({ accessToken: result.accessToken, refreshToken: result.refreshToken });
-      set({ user: result.user, token: result.accessToken, isAuthenticated: true, ageVerified: result.user.ageVerified || false, isLoading: false });
+      set({ user: result.user, token: result.accessToken, isAuthenticated: true, ageVerified: result.user.ageVerified || false, isSubmitting: false });
       return { success: true };
     } catch (err) {
-      set({ isLoading: false });
+      set({ isSubmitting: false });
       return { success: false, error: err.response?.data?.error || err.message };
     }
   },
 
   login: async (email, password) => {
-    set({ isLoading: true });
+    set({ isSubmitting: true });
     try {
       const result = await authApi.login({ email, password });
       await signingIn();
       setAuth({ accessToken: result.accessToken, refreshToken: result.refreshToken });
-      set({ user: result.user, token: result.accessToken, isAuthenticated: true, ageVerified: result.user.ageVerified || false, isLoading: false });
+      set({ user: result.user, token: result.accessToken, isAuthenticated: true, ageVerified: result.user.ageVerified || false, isSubmitting: false });
       return { success: true };
     } catch (err) {
-      set({ isLoading: false });
+      set({ isSubmitting: false });
       return { success: false, error: err.response?.data?.error || err.message };
     }
   },
 
   socialLogin: async (provider, providerToken) => {
-    set({ isLoading: true });
+    set({ isSubmitting: true });
     try {
       const result = await authApi.socialLogin({ provider: provider.toUpperCase(), token: providerToken });
       await signingIn();
       setAuth({ accessToken: result.accessToken, refreshToken: result.refreshToken });
-      set({ user: result.user, token: result.accessToken, isAuthenticated: true, ageVerified: result.user.ageVerified || false, isLoading: false });
+      set({ user: result.user, token: result.accessToken, isAuthenticated: true, ageVerified: result.user.ageVerified || false, isSubmitting: false });
       return { success: true };
     } catch (err) {
-      set({ isLoading: false });
-      return { success: false, error: err.response?.data?.error || err.message };    }
+      set({ isSubmitting: false });
+      return { success: false, error: err.response?.data?.error || err.message };
+    }
   },
 
   /**

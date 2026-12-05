@@ -134,3 +134,43 @@ test('a bottle found online shows its note range at game setup once its notes ar
   await expect(page).toHaveURL(/\/game\/setup/);
   await expect(page.getByText('4–8 tasting notes to find')).toBeVisible();
 });
+
+test('the confirm screen shows the photo of the label that was scanned, to check against the bottle found', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 640, height: 480 });
+      const context = canvas.getContext('2d');
+      const paint = () => { context.fillStyle = 'rgb(110, 30, 40)'; context.fillRect(0, 0, 640, 480); };
+      paint();
+      setInterval(paint, 100);
+      return canvas.captureStream(10);
+    };
+  });
+  await page.route('**/api/scan/label', (route) => route.fulfill({ json: { scanId: 's1', confidence: 0.9, bottle: LARK, alternatives: [] } }));
+
+  await page.goto('/scan');
+  await expect.poll(() => page.locator('video').evaluate((v) => v.videoWidth)).toBe(640);
+  await page.locator('button:has(> div.rounded-full.bg-white)').click();
+
+  await expect(page).toHaveURL(/\/scan\/confirm/);
+  const photo = page.getByRole('img', { name: 'The label you scanned' });
+  await expect(photo).toBeVisible();
+  expect(await photo.getAttribute('src')).toMatch(/^blob:/);
+  await expect.poll(() => photo.evaluate((img) => img.naturalWidth)).toBe(640);
+});
+
+test('a bottle picked from search shows its catalogue picture, not an earlier scan', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const picture = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="80"/>');
+  await page.route('**/api/scan/lookup', (route) => route.fulfill({ json: [{ ...LARK, imageUrl: picture }] }));
+
+  await page.goto('/scan/search');
+  await page.locator('input').first().fill(UNKNOWN);
+  await page.getByRole('button', { name: `Search online for "${UNKNOWN}"` }).click();
+  await page.getByText(LARK.name).click();
+
+  await expect(page).toHaveURL(/\/scan\/confirm/);
+  await expect(page.getByRole('img', { name: `${LARK.name} label` })).toHaveAttribute('src', picture);
+  await expect(page.getByRole('img', { name: 'The label you scanned' })).toHaveCount(0);
+});

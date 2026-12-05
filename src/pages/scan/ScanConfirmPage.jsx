@@ -29,6 +29,9 @@ export default function ScanConfirmPage() {
   const bottle = confirmedBottle || scanResult?.topCandidate || scanResult?.candidates?.[0];
   if (!bottle) return null;
 
+  // The player's own photo when they scanned the label, so they can check it against the bottle
+  // found; else the catalogue's picture of the bottle, if it has one
+  const photo = scanResult?.labelPhoto || bottle.imageUrl || null;
   const pct = Math.round((bottle.confidence || bottle.score || 0.9) * 100);
   const color = pct >= 80 ? 'green' : pct >= 50 ? 'orange' : 'red';
   const tags = [bottle.category, bottle.varietal, bottle.subRegion, bottle.region, bottle.country].filter(Boolean);
@@ -62,12 +65,20 @@ export default function ScanConfirmPage() {
       />
       <div className="mt-4">
         <Card className="p-0 overflow-hidden">
-          <div className="h-44 cin-gradient-card flex items-center justify-center border-b border-cin-border">
-            <div className="text-center">
-              <span className="text-4xl">🍷</span>
-              <div className="text-[11px] text-cin-muted font-body mt-1">Label photo</div>
+          {photo ? (
+            <img
+              src={photo}
+              alt={scanResult?.labelPhoto ? 'The label you scanned' : `${bottle.name || 'Bottle'} label`}
+              className="h-44 w-full object-contain border-b border-cin-border bg-black"
+            />
+          ) : (
+            <div className="h-44 cin-gradient-card flex items-center justify-center border-b border-cin-border">
+              <div className="text-center">
+                <span className="text-4xl">🍷</span>
+                <div className="text-[11px] text-cin-muted font-body mt-1">Label photo</div>
+              </div>
             </div>
-          </div>
+          )}
           <div className="p-4">
             <div className="flex justify-between items-start">
               <div>

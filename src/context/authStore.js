@@ -91,34 +91,31 @@ const useAuthStore = create((set, get) => ({
       return { success: false, error: err.response?.data?.error || err.message };    }
   },
 
-  initiateAgeVerify: async (region) => {
-    set({ ageVerifyStatus: 'pending' });
+  /**
+   * The player declares their date of birth (YYYY-MM-DD) for a region. `status` is 'verified',
+   * 'already_verified' or 'proof_required' (under age for the region, or they must prove it).
+   */
+  declareAge: async (dateOfBirth, region) => {
     try {
-      const result = await ageApi.initiate({ region });
-      return { success: true, data: result };
+      const { status } = await ageApi.declare({ dateOfBirth, region });
+      const verified = status !== 'proof_required';
+      set({ ageVerified: verified, ageVerifyStatus: verified ? 'verified' : 'proof_required',
+        user: get().user ? { ...get().user, ageVerified: verified } : null });
+      return { success: true, status };
     } catch (err) {
-      set({ ageVerifyStatus: 'failed' });
       return { success: false, error: err.response?.data?.error || err.message };
     }
   },
 
+  /** The player's age check: { verified, method, proofRequired }, or null when it can't be read. */
   checkAgeVerifyStatus: async () => {
     try {
       const result = await ageApi.status();
       const verified = result.verified === true;
-      const status = verified ? 'verified' : 'pending';
+      const status = verified ? 'verified' : result.proofRequired ? 'proof_required' : 'pending';
       set({ ageVerified: verified, ageVerifyStatus: status, user: get().user ? { ...get().user, ageVerified: verified } : null });
-      return status;
+      return result;
     } catch { return null; }
-  },
-
-  devVerify: async (dateOfBirth) => {
-    try {
-      const result = await ageApi.devVerify({ dateOfBirth, passed: true });
-      if (!result.passed) return { success: false, error: result.reason || 'Verification failed' };
-      set({ ageVerified: true, ageVerifyStatus: 'verified', user: get().user ? { ...get().user, ageVerified: true } : null });
-      return { success: true };
-    } catch (err) { return { success: false, error: err.message }; }
   },
 
   logout: async () => {

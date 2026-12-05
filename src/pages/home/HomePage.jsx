@@ -259,7 +259,7 @@ export default function HomePage() {
   );
 }
 
-/** The player's club, its season and, when the API sends it, where they stand in it. */
+/** The player's club, its season and, once they have an approved game in it, where they stand. */
 function MyClubCard({ club }) {
   const { t } = useTranslation();
   const season = club.currentSeason;
@@ -280,7 +280,7 @@ function MyClubCard({ club }) {
           {season && club.myRank > 0 && (
             <div className="text-right shrink-0">
               <div className="text-base font-display font-extrabold text-cin-gold">{ordinal(club.myRank)}</div>
-              {club.memberCount > 0 && <div className="text-[11px] text-cin-muted font-body">{t('home.clubRankOf', { count: club.memberCount })}</div>}
+              {club.rankedPlayers > 0 && <div className="text-[11px] text-cin-muted font-body">{t('home.clubRankOf', { count: club.rankedPlayers })}</div>}
             </div>
           )}
         </div>

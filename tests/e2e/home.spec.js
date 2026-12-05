@@ -293,7 +293,7 @@ const myClub = (page) => page.getByRole('region', { name: 'My Cellar Club' });
 /** One club as GET /api/clubs lists it (cincin_backend cellarClubService.listUserClubs). */
 const listedClub = (name, fields = {}) => ({
   id: 'club-1', clubId: 'club-1', name, inviteCode: 'ABC123', role: 'MEMBER', adminName: 'Host',
-  memberCount: 2, hasActiveSeason: true, joinedAt: '2026-11-01T00:00:00.000Z', archivedAt: null,
+  memberCount: 2, hasActiveSeason: true, myRank: null, rankedPlayers: 0, joinedAt: '2026-11-01T00:00:00.000Z', archivedAt: null,
   currentSeason: { id: `season-${name}`, name: 'Season 1', endDate: new Date(Date.now() + 25.5 * 86400000).toISOString() },
   ...fields,
 });
@@ -305,12 +305,21 @@ test("My Cellar Club shows the player's own club and its season, and opens it", 
 
   await expect(myClub(page).getByText('Ashbury Drink champs')).toBeVisible();
   await expect(myClub(page).getByText('Season 1 · 26 days left')).toBeVisible();
-  // No placeholder club or standing: the list doesn't say where the player stands
   await expect(page.getByText('Friday Night Vino')).toHaveCount(0);
+  // Not ranked until they have an approved game in the season
   await expect(myClub(page).getByText(/^\d+(st|nd|rd|th)$/)).toHaveCount(0);
 
   await myClub(page).getByRole('link', { name: /Ashbury Drink champs/ }).click();
   await expect(page).toHaveURL(/\/clubs\/club-1$/);
+});
+
+test('My Cellar Club shows where the player stands among the players ranked this season', async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com');
+  await page.route('**/api/clubs', (route) => route.fulfill({ json: [listedClub('Ashbury Drink champs', { memberCount: 8, myRank: 2, rankedPlayers: 6 })] }));
+  await page.goto('/');
+
+  await expect(myClub(page).getByText('2nd', { exact: true })).toBeVisible();
+  await expect(myClub(page).getByText('of 6', { exact: true })).toBeVisible();
 });
 
 test('a club with no season under way shows its members, and no days left', async ({ browser }) => {

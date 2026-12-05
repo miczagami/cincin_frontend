@@ -273,3 +273,17 @@ test('with only sponsored tastings in the feed, Discover still previews just one
   await expect(discover(page).getByText('Ad A', { exact: true })).toBeVisible();
   await expect(discover(page).getByText('Ad B', { exact: true })).toHaveCount(0);
 });
+
+test('a Free player with extra scans sees them beside the month\'s free scans', async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com');
+  // Extra scans an admin granted (cincin_backend users.bonusScans), added to the real profile
+  await page.route('**/api/users/me', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch();
+    const profile = await response.json();
+    await route.fulfill({ response, json: { ...profile, subscriptionTier: 'FREE', bonusScans: 4 } });
+  });
+  await page.goto('/');
+
+  await expect(page.getByText(/free scans remaining \+ 4 extra/)).toBeVisible();
+});

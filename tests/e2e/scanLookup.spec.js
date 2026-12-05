@@ -116,3 +116,21 @@ test('a scan the server turns away shows its reason', async ({ browser }) => {
 
   await expect(page.getByText(limit)).toBeVisible();
 });
+
+test('a bottle found online shows its note range at game setup once its notes are written', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await page.route('**/api/scan/lookup', (route) => route.fulfill({ json: [LARK] }));
+  // Just found: no notes yet, so no range when it's confirmed
+  await page.route(`**/api/scan/confirm/${LARK.id}`, (route) => route.fulfill({ json: { bottle: LARK, noteRange: null } }));
+  await page.route(`**/api/scan/source-notes/${LARK.id}`, (route) =>
+    route.fulfill({ json: { bottleId: LARK.id, totalNotes: 6, noteRange: { low: 4, high: 8 } } }));
+
+  await page.goto('/scan/search');
+  await page.locator('input').first().fill(UNKNOWN);
+  await page.getByRole('button', { name: `Search online for "${UNKNOWN}"` }).click();
+  await page.getByText(LARK.name).click();
+  await page.getByRole('button', { name: /confirm|play|start/i }).first().click();
+
+  await expect(page).toHaveURL(/\/game\/setup/);
+  await expect(page.getByText('4–8 tasting notes to find')).toBeVisible();
+});

@@ -529,7 +529,8 @@ async function reopenApp(page, email) {
   const reopened = await context.newPage();
   await reopened.goto('/auth/login');
   await fillLogin(reopened, email);
-  await expect(reopened.getByText('Welcome back')).toBeVisible();
+  // Home's greeting: the login form, which stays up while the server answers, says 'Welcome back.'
+  await expect(reopened.getByText('Welcome back,')).toBeVisible();
   return reopened;
 }
 
@@ -696,7 +697,7 @@ test('while a tab of an older version of the app holds the device\'s storage, of
   const page = await context.newPage();
   await page.goto('/auth/login');
   await fillLogin(page, 'host@test.com');
-  await expect(page.getByText('Welcome back')).toBeVisible();
+  await expect(page.getByText('Welcome back,')).toBeVisible(); // Home's greeting, not the login form's
   // The older tab saved the bottle for offline play
   const answer = await api(page, 'GET', `/bottles/${BOTTLE_ID}/cache`);
   await older.evaluate((bottle) => new Promise((resolve, reject) => {

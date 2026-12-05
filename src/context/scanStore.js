@@ -14,6 +14,20 @@ function messageOf(err) {
   return err?.response?.data?.error || err.message;
 }
 
+// The photo of the label the player just scanned, shown on the confirm screen so they can check
+// the bottle found is the one they photographed. It lives only in this browser tab, as an object
+// URL, and is let go when another scan starts or the scan is reset.
+let labelPhotoUrl = null;
+function keepLabelPhoto(image) {
+  dropLabelPhoto();
+  labelPhotoUrl = URL.createObjectURL(image);
+  return labelPhotoUrl;
+}
+function dropLabelPhoto() {
+  if (labelPhotoUrl) URL.revokeObjectURL(labelPhotoUrl);
+  labelPhotoUrl = null;
+}
+
 async function fileToBase64(file) {
   const dataUrl = await new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -38,6 +52,7 @@ const useScanStore = create((set, get) => ({
   taxonomyTree: null,
 
   scanLabel: async (imageFile) => {
+    dropLabelPhoto();
     set({ isScanning: true, scanError: null, scanResult: null });
     try {
       const image = await prepareScanImage(imageFile);
@@ -47,6 +62,8 @@ const useScanStore = create((set, get) => ({
         set({ isScanning: false, scanError: 'No matching bottle found' });
         return { success: false, error: 'No matching bottle found' };
       }
+      // The photo sent is the one Claude read: show the player that one
+      data.labelPhoto = keepLabelPhoto(image);
       set({ scanResult: data, isScanning: false });
       return { success: true, data };
     } catch (err) {
@@ -56,6 +73,7 @@ const useScanStore = create((set, get) => ({
   },
 
   scanBarcode: async (barcodeData) => {
+    dropLabelPhoto();
     set({ isScanning: true, scanError: null, scanResult: null });
     try {
       const data = toScanResult(await scanApi.barcode({ barcode: barcodeData }));
@@ -139,10 +157,13 @@ const useScanStore = create((set, get) => ({
     try { const results = await scanApi.taxonomySearch({ q: query }); return Array.isArray(results) ? results : []; } catch { return []; }
   },
 
-  reset: () => set({
+  reset: () => {
+    dropLabelPhoto();
+    set({
     scanResult: null, confirmedBottle: null, searchResults: [], searchQuery: '',
     isScanning: false, isSearching: false, isLookingUp: false, lookupError: null, isSourcing: false, scanError: null,
-  }),
+    });
+  },
 }));
 
 export default useScanStore;

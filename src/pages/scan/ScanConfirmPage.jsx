@@ -13,6 +13,9 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink } from 'lucide-react';
 import { Button, Card, Pill, ScreenHeader, Spinner } from '../../components/ui';
+// The player's own photo when they scanned the label, so they can check it against the bottle
+// found; else the catalogue's picture of the bottle, if it has one
+import BottlePhoto from '../../components/ui/BottlePhoto';
 import useScanStore from '../../context/scanStore';
 import useToast from '../../hooks/useToast';
 
@@ -62,12 +65,19 @@ export default function ScanConfirmPage() {
       />
       <div className="mt-4">
         <Card className="p-0 overflow-hidden">
-          <div className="h-44 cin-gradient-card flex items-center justify-center border-b border-cin-border">
-            <div className="text-center">
-              <span className="text-4xl">🍷</span>
-              <div className="text-[11px] text-cin-muted font-body mt-1">Label photo</div>
-            </div>
-          </div>
+          <BottlePhoto
+            sources={[scanResult?.labelPhoto, bottle.imageUrl]}
+            alt={(src) => (src === scanResult?.labelPhoto ? 'The label you scanned' : `${bottle.name || 'Bottle'} label`)}
+            className="h-44 w-full object-contain border-b border-cin-border bg-black"
+            fallback={(
+              <div className="h-44 cin-gradient-card flex items-center justify-center border-b border-cin-border">
+                <div className="text-center">
+                  <span className="text-4xl">🍷</span>
+                  <div className="text-[11px] text-cin-muted font-body mt-1">Label photo</div>
+                </div>
+              </div>
+            )}
+          />
           <div className="p-4">
             <div className="flex justify-between items-start">
               <div>

@@ -27,6 +27,7 @@ import { offlineBottle, startOfflineGame, resumeOfflineGame } from '../../utils/
 import OfflineGamePlay from './OfflineGamePlay';
 import OfflineGameInProgress from './OfflineGameInProgress';
 import FocusTrap from '../../components/ui/FocusTrap';
+import BottlePhoto from '../../components/ui/BottlePhoto';
 import {
   ScreenHeader, Button, Card, Input, Toggle, Pill,
 } from '../../components/ui';
@@ -218,9 +219,7 @@ export default function GameSetupPage() {
       {bottle && (
         <Card className="mt-4 mb-6">
           <div className="flex items-center gap-3">
-            {bottle.imageUrl && (
-              <img src={bottle.imageUrl} alt={bottle.name} className="w-12 h-16 rounded object-cover" />
-            )}
+            <BottlePhoto sources={[bottle.imageUrl]} alt={bottle.name} className="w-12 h-16 rounded object-cover" />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-bold text-cin-cream truncate">{bottle.name}</p>
               <p className="text-xs text-cin-muted">{bottle.producer} · {bottle.region}</p>

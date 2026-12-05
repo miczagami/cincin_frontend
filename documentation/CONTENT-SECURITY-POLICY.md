@@ -51,16 +51,19 @@ Both should print the policy.
 
 | Directive | Sources | For |
 | --- | --- | --- |
-| `default-src` | `'self'` | Everything not listed below: the app's own scripts, its service worker, the manifest. |
+| `default-src` | `'self'` | Everything not listed below: its service worker, the manifest. |
+| `script-src` | `'self'`, `https://sdk.onfido.com`, `https://assets.onfido.com` | The app's own scripts, and Onfido's Web SDK for the ID check (`src/services/idCheck.js`). The `onfido-sdk-ui` package is only a loader: it imports the SDK from `sdk.onfido.com` at run time, pinned to the package's version, and the SDK runs in the page. A unit test reads that host from the installed loader. |
 | `connect-src` | `'self'`, the API's origin from `VITE_API_URL`, and the socket's `https`/`wss` origins from `VITE_WS_URL` | API calls and Socket.io (polling, then the WebSocket upgrade). |
 | | The ingest host of `VITE_SENTRY_DSN` (`https://o<org id>.ingest.de.sentry.io`), when it is set | Error reports to Sentry (`src/services/errorMonitoring.js`). Only this organisation's host, not `*.ingest.de.sentry.io`, so the policy flags data sent to any other Sentry organisation. |
 | | `https://firebaseinstallations.googleapis.com`, `https://fcmregistrations.googleapis.com` | Registering for push with Firebase Cloud Messaging. A unit test reads these from the installed Firebase SDK, so an upgrade that moves them fails it. |
-| `style-src` | `'self'`, `https://fonts.googleapis.com`, and the hash of each `<style>` block in `index.html` | The app's CSS, the Google Fonts stylesheet, and the critical CSS inlined for the first paint. Editing that CSS changes the hash, and the build follows it. |
-| `font-src` | `'self'`, `https://fonts.gstatic.com` | The Poppins font files. |
+| | `https://api.onfido.com`, `https://api.eu.onfido.com`, `https://api.us.onfido.com`, `https://api.ca.onfido.com`, `wss://*.onfido.com` | The ID check's calls to Onfido. All four regions, as Onfido's guide lists them: the region is the backend's (`AGE_VERIFY_API_BASE`), which the app doesn't know. |
+| `style-src` | `'self'`, `https://fonts.googleapis.com`, `https://sdk.onfido.com`, and the hash of each `<style>` block in `index.html` | The app's CSS, the Google Fonts stylesheet, Onfido's SDK styles, and the critical CSS inlined for the first paint. Editing that CSS changes the hash, and the build follows it. |
+| `font-src` | `'self'`, `https://fonts.gstatic.com`, `https://sdk.onfido.com` | The Poppins font files, and Onfido's. |
+| `frame-src` | `'self'`, `https://sdk.onfido.com` | Onfido's capture screens, which the SDK frames from its CDN. |
 | `img-src` | `'self'`, `https:`, `data:`, `blob:` | Bottle and avatar images are URLs from the API, on hosts nothing fixes. Scan previews and share cards are the app's own `blob:` and `data:` URLs. |
 
-`tests/pwa/csp.spec.js` checks that signing up, scanning and playing, Settings and the installed
-app raise no reports in the page under this policy (push registration included: the test stands in
+`tests/pwa/csp.spec.js` checks that signing up, proving age with an ID check (with a stand-in
+Onfido SDK), scanning and playing, Settings and the installed app raise no reports in the page under this policy (push registration included: the test stands in
 for the browser's push service so Firebase's calls run under the policy), and that pages the worker
 serves carry it. It
 doesn't see the worker's own console: the worker's fetches (the API, through Workbox) were checked
@@ -83,12 +86,12 @@ to see real players' reports: at least a few weeks after launch.
 
 1. Reports have reached Sentry for at least a few weeks, and each one is either fixed or allowed in
    `build/contentSecurityPolicy.js`.
-2. **Add Onfido's origins first.** The Onfido age-verification SDK is deferred for now. When it
-   ships, add the origins its documentation lists for a Content-Security-Policy: its scripts, its
-   API (`connect-src`, for the region set by the backend's `AGE_VERIFY_API_BASE`), its frames and
-   any `blob:`/`data:` media its camera capture uses. Then run the age-verification flow under the
-   report-only policy until it raises no reports. An enforcing policy without them would break age
-   verification, and with it sign-up.
+2. **Check the ID check with Onfido's real SDK.** The policy allows the sources Onfido's
+   [CSP guide](https://documentation.identity.entrust.com/sdk/sdk-csp-guide) lists, and
+   `tests/pwa/csp.spec.js` loads a stand-in SDK from `sdk.onfido.com` under it. But the real SDK
+   only runs with a real SDK token, on the app's own deployed pages: run an ID check there (a
+   sandbox token will do) and fix any report it raises. An enforcing policy that blocks it would
+   leave a player asked to prove their age no way to do it in the app.
 3. Add the directives that only matter when enforcing:
    - `object-src 'none'`
    - `base-uri 'self'`

@@ -4,14 +4,14 @@
  * so checkout is its mock checkout, which makes the player Pro at once.
  */
 import { test, expect } from '@playwright/test';
-import { signIn, signUp, api, toast, emailedLink, currentUserId } from './helpers';
+import { signIn, signUp, declareAge, api, toast, emailedLink, currentUserId } from './helpers';
 
 test.skip(!process.env.BACKEND_LOG, 'set BACKEND_LOG to the backend output file: these players verify their email from its link');
 
 /** A newly signed-up player who has verified their email, as subscribing needs. */
 async function newVerifiedPlayer(page, name) {
   await signUp(page, { name, email: `${name.replace(/\W/g, '').toLowerCase()}${Date.now()}@test.com` });
-  await page.getByText('[Dev] Skip verification').click();
+  await declareAge(page);
   await expect(page).toHaveURL(/\/auth\/notifications/);
   await page.goto(await emailedLink(await currentUserId(page), '/auth/verify-email'));
   await expect(page.getByText('Email verified')).toBeVisible();
@@ -165,7 +165,7 @@ test('back from a checkout the player cancelled, the screen says they can upgrad
 // The Subscription screen sits outside the bottom-nav shell, where toasts were once the only ones shown
 test('a player who has not verified their email is told to before subscribing, once', async ({ page }) => {
   await signUp(page, { name: 'Unverified Player', email: `unverified${Date.now()}@test.com` });
-  await page.getByText('[Dev] Skip verification').click();
+  await declareAge(page);
   await expect(page).toHaveURL(/\/auth\/notifications/);
   await page.goto('/subscription');
 

@@ -5,12 +5,11 @@ import { ShieldCheck, Loader2 } from 'lucide-react';
 import { Button, Card, ScreenHeader } from '../../components/ui';
 import useAuthStore from '../../context/authStore';
 import { dateOfBirthFrom } from '../../utils/dateOfBirth';
+import ProveAge from './ProveAge';
 
 // The player declares their date of birth (backend docs/adr/0001-self-declared-age-gate.md). The
 // screen never shows the age a region requires, so it doesn't tell a player which date would pass,
-// and a date under it can't be entered again: the player must then prove their age.
-
-const SUPPORT_EMAIL = 'hello@playcincin.com';
+// and a date under it can't be entered again: the player must then prove their age (ProveAge).
 
 function detectRegion() {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
@@ -80,12 +79,14 @@ export default function AgeVerifyPage() {
 
   const field = 'cin-input text-center';
 
+  if (step === 'proof') return <ProveAge region={region} />;
+
   return (
     <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-10 flex flex-col animate-fade-in">
-      <ScreenHeader title={t('ageVerify.title')} subtitle={step === 'proof' ? null : t('ageVerify.subtitle')} />
+      <ScreenHeader title={t('ageVerify.title')} subtitle={t('ageVerify.subtitle')} />
       <div className="flex-1 flex flex-col items-center justify-center gap-6 mt-6">
         <div className={`w-28 h-28 rounded-full flex items-center justify-center transition-all duration-500 ${
-          step === 'success' ? 'bg-cin-green/15' : step === 'proof' ? 'bg-cin-red/15' : 'bg-cin-gold-dim'
+          step === 'success' ? 'bg-cin-green/15' : 'bg-cin-gold-dim'
         }`}>
           {step === 'loading' || step === 'submitting' ? <Loader2 className="w-12 h-12 text-cin-gold animate-spin" />
             : step === 'success' ? <ShieldCheck className="w-12 h-12 text-cin-green" />
@@ -121,22 +122,10 @@ export default function AgeVerifyPage() {
 
         {step === 'success' && <p className="text-sm text-cin-green font-display font-bold">{t('ageVerify.verified')}</p>}
 
-        {step === 'proof' && (
-          <div className="text-center">
-            <p className="text-sm text-cin-cream font-display font-bold">{t('ageVerify.proofTitle')}</p>
-            <p className="text-sm text-cin-text font-body mt-2 leading-relaxed">{t('ageVerify.proofBody')}</p>
-            <a className="text-sm text-cin-gold underline mt-3 inline-block" href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Proving my age')}`}>
-              {SUPPORT_EMAIL}
-            </a>
-          </div>
-        )}
-
-        {step !== 'proof' && (
-          <Card className="w-full flex justify-between items-center">
-            <span className="text-sm text-cin-text">{t('ageVerify.yourRegion')}</span>
-            <span className="text-sm text-cin-cream font-display font-bold">{region.name}</span>
-          </Card>
-        )}
+        <Card className="w-full flex justify-between items-center">
+          <span className="text-sm text-cin-text">{t('ageVerify.yourRegion')}</span>
+          <span className="text-sm text-cin-cream font-display font-bold">{region.name}</span>
+        </Card>
       </div>
       <div className="mt-6 space-y-2">
         {step === 'declare' && <Button onClick={handleNext} disabled={!day || !month || year.length !== 4}>{t('common.next')}</Button>}

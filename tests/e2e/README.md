@@ -21,6 +21,10 @@ npx playwright install chromium   # first time only
 BACKEND_LOG=/tmp/cincin-backend.log npm run test:e2e
 ```
 
+The ID check (`ageProof.spec.js`) never loads Onfido's SDK: its token only works on the
+backend's `APP_URL` pages. `idCheck.js` answers `https://sdk.onfido.com` with a stand-in SDK, and
+sends the check's result to the mock provider's webhook as `{ ref, dateOfBirth, passed }`.
+
 `tests/e2e/links.spec.js` reads the backend's list of app links from its checkout: set
 `BACKEND_DIR`, or keep `cincin_backend` beside this repo.
 

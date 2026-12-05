@@ -19,7 +19,9 @@ test("the app may call its API and open its socket on the API's own origin", () 
 });
 
 test("a build that calls the app's own /api (no VITE_API_URL) allows only the app's own origin to connect", () => {
-  assert.deepEqual(sources(contentSecurityPolicy({}), 'connect-src')?.filter((source) => !source.includes('googleapis')), ["'self'"]);
+  // Besides Firebase's and Onfido's, which every build allows
+  const others = (source) => !source.includes('googleapis') && !source.includes('onfido.com');
+  assert.deepEqual(sources(contentSecurityPolicy({}), 'connect-src')?.filter(others), ["'self'"]);
 });
 
 test('a socket on its own host is allowed there, over ws:// when the API is plain http', () => {
@@ -102,4 +104,30 @@ test("a build that reports errors may send them to its Sentry DSN's ingest host"
 test('a VITE_SENTRY_DSN that is not a URL stops the build with an error that names it', () => {
   assert.throws(() => policyForBuild({ VITE_SENTRY_DSN: 'o123.ingest.de.sentry.io/4567' }, '<html></html>'),
     (error) => error.message.includes('VITE_SENTRY_DSN'));
+});
+
+test("the ID check can load Onfido's SDK and run it: every source Onfido's CSP guide lists is allowed", () => {
+  const policy = contentSecurityPolicy({});
+  // Read from the installed loader, so an upgrade that loads the SDK from elsewhere shows up here
+  const loader = fs.readFileSync('node_modules/onfido-sdk-ui/Onfido.js', 'utf8');
+  const [sdkOrigin] = loader.match(/https:\/\/sdk\.onfido\.com/) ?? [];
+  assert.ok(sdkOrigin, 'found no SDK URL in the loader');
+  assert.ok(sources(policy, 'script-src')?.includes(sdkOrigin), `script-src: ${sources(policy, 'script-src')}`);
+  const guide = {
+    'script-src': ['https://sdk.onfido.com', 'https://assets.onfido.com'],
+    'style-src': ['https://sdk.onfido.com'],
+    'font-src': ['https://sdk.onfido.com'],
+    'frame-src': ['https://sdk.onfido.com'],
+    'connect-src': ['https://api.onfido.com', 'https://api.eu.onfido.com', 'https://api.us.onfido.com', 'https://api.ca.onfido.com', 'wss://*.onfido.com'],
+  };
+  for (const [directive, needed] of Object.entries(guide)) {
+    assert.deepEqual(needed.filter((source) => !sources(policy, directive)?.includes(source)), [], directive);
+  }
+});
+
+test("listing script-src keeps the app's own scripts and frames allowed, as default-src did", () => {
+  const policy = contentSecurityPolicy({});
+  assert.ok(sources(policy, 'script-src')?.includes("'self'"));
+  assert.ok(sources(policy, 'frame-src')?.includes("'self'"));
+  assert.ok(!sources(policy, 'script-src').includes("'unsafe-inline'"));
 });

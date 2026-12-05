@@ -6,7 +6,8 @@
  * Content-Security-Policy-Report-Only header as the built _headers file (vite.config.js).
  */
 import { test, expect } from '@playwright/test';
-import { signIn, signUp, pickBottle } from '../e2e/helpers';
+import { signIn, signUp, declareAge, pickBottle } from '../e2e/helpers';
+import { standInForOnfido, startIdCheck, sendCheckResult } from '../e2e/idCheck';
 
 /** The script URL of the worker controlling the page, once one does. */
 async function controllingWorker(page) {
@@ -37,13 +38,26 @@ test('a deep link is served under the report-only policy (so the checks below ru
   expect(response.headers()['content-security-policy-report-only']).toContain("default-src 'self'");
 });
 
-test('signing up and starting age verification raise no CSP reports', async ({ page }) => {
+test('signing up and declaring a date of birth raise no CSP reports', async ({ page }) => {
   const reports = cspReports(page);
   await signUp(page, { name: 'CSP Check', email: `csp${Date.now()}@test.com` });
-  // A production build has no dev skip: start the check and let it poll its status once
-  const polled = page.waitForResponse('**/api/auth/age-verify/status*');
-  await page.getByRole('button', { name: 'Begin Verification' }).click();
-  await polled;
+  await declareAge(page);
+  await expect(page).toHaveURL(/\/auth\/notifications/);
+
+  expect(reports).toEqual([]);
+});
+
+test("proving age with an ID check raises no CSP reports: Onfido's SDK loads from its CDN under the policy", async ({ page }) => {
+  // The stand-in SDK answers https://sdk.onfido.com, which the policy checks before it's answered
+  await standInForOnfido(page.context());
+  const reports = cspReports(page);
+  await signUp(page, { name: 'CSP Proof', email: `cspproof${Date.now()}@test.com` });
+  await declareAge(page, { day: '1', month: 'January', year: String(new Date().getFullYear() - 10) });
+  const ref = await startIdCheck(page);
+  await page.getByRole('button', { name: 'Upload my ID (stand-in)' }).click();
+  await expect(page.getByRole('status')).toContainText('Checking your ID');
+  await sendCheckResult(page, { ref, dateOfBirth: '1990-01-15' });
+  await expect(page).toHaveURL(/\/auth\/notifications/);
 
   expect(reports).toEqual([]);
 });

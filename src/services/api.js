@@ -229,6 +229,13 @@ export const ageVerify = {
   submit: () => api.post('/auth/age-verify/submit'),
 };
 
+export const consents = {
+  /** The current version of each document and wording: { versions: { terms, …, biometric_id_check } } */
+  current: () => api.get('/consents/current'),
+  /** Give or withdraw consents: [{ type, version, granted, wording?, region? }], from `source` (age_check) */
+  give: (list, source) => api.post('/consents', { consents: list, source }),
+};
+
 export const users = {
   profile: () => api.get('/users/me'),
   updateProfile: (data) => api.patch('/users/me', data),

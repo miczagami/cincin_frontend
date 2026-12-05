@@ -5,6 +5,16 @@
  */
 import { createHash } from 'node:crypto';
 
+// Onfido's Web SDK (the ID check for a player who must prove their age, src/services/idCheck.js):
+// the hosts Onfido's CSP guide lists (documentation.identity.entrust.com/sdk/sdk-csp-guide). The
+// SDK loads from sdk.onfido.com and runs in this page, frames its capture screens from there, and
+// calls the Onfido API of the region the backend's account is in, which the app doesn't know: all four.
+export const ONFIDO = {
+  scripts: ['https://sdk.onfido.com', 'https://assets.onfido.com'],
+  sdk: 'https://sdk.onfido.com',
+  api: ['https://api.onfido.com', 'https://api.eu.onfido.com', 'https://api.us.onfido.com', 'https://api.ca.onfido.com', 'wss://*.onfido.com'],
+};
+
 /** `url` parsed, or an error that says which build variable is wrong and what it should be. */
 function parseUrl(name, url) {
   let parsed;
@@ -30,7 +40,7 @@ function parseUrl(name, url) {
  */
 export function contentSecurityPolicy({ apiUrl, wsUrl, sentryDsn, inlineStyles = [] } = {}) {
   // Firebase Cloud Messaging: registering for push (installations, then the token)
-  const connect = ["'self'", 'https://firebaseinstallations.googleapis.com', 'https://fcmregistrations.googleapis.com'];
+  const connect = ["'self'", 'https://firebaseinstallations.googleapis.com', 'https://fcmregistrations.googleapis.com', ...ONFIDO.api];
   // Unset, the app calls its own origin ('self'): VITE_API_URL's /api, or the page's own
   for (const [name, url] of [['VITE_API_URL', apiUrl], ['VITE_WS_URL', wsUrl]]) {
     if (!url) continue;
@@ -48,10 +58,12 @@ export function contentSecurityPolicy({ apiUrl, wsUrl, sentryDsn, inlineStyles =
   const styleHashes = inlineStyles.map((css) => `'sha256-${createHash('sha256').update(css).digest('base64')}'`);
   return [
     "default-src 'self'",
+    ['script-src', "'self'", ...ONFIDO.scripts].join(' '),
     `connect-src ${[...new Set(connect)].join(' ')}`,
-    // Google Fonts: the stylesheet in index.html, and the font files it loads
-    ['style-src', "'self'", 'https://fonts.googleapis.com', ...styleHashes].join(' '),
-    "font-src 'self' https://fonts.gstatic.com",
+    // Google Fonts: the stylesheet in index.html, and the font files it loads; Onfido's SDK styles
+    ['style-src', "'self'", 'https://fonts.googleapis.com', ONFIDO.sdk, ...styleHashes].join(' '),
+    `font-src 'self' https://fonts.gstatic.com ${ONFIDO.sdk}`,
+    `frame-src 'self' ${ONFIDO.sdk}`,
     // Bottle and avatar images are URLs from the API, on hosts it doesn't fix; scan previews and
     // share cards are the app's own data: and blob: URLs
     "img-src 'self' https: data: blob:",

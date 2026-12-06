@@ -7,6 +7,9 @@
  * - handleCopyLink: toast on clipboard copy ('Link copied!')
  * - Club tag success/error toasts
  * - Removed silent fail on share errors
+ *
+ * A solo game (#97) leads with how many of the bottle's notes the player found, and the notes they
+ * missed. It has no leaderboard, and it can't be tagged to a club.
  */
 
 import { useState, useEffect, useCallback } from 'react';
@@ -16,8 +19,11 @@ import useClubStore from '../../context/clubStore';
 import useToast from '../../hooks/useToast';
 import { ScreenHeader, Button, Card, Pill } from '../../components/ui';
 import { resultsOffer } from '../../utils/gameStatus';
+import { isSoloGame, soloSummary } from '../../utils/soloGame';
 
 const TABS = ['Leaderboard', 'Tasting Notes', 'Breakdown'];
+// A solo game has no one to rank
+const SOLO_TABS = TABS.filter((tab) => tab !== 'Leaderboard');
 
 export default function GameResultsPage() {
   const navigate = useNavigate();
@@ -39,11 +45,16 @@ export default function GameResultsPage() {
     fetchMyClubs();
   }, [gameId]);
 
+  const solo = isSoloGame(results?.game?.multiplayerType, results?.leaderboard?.length);
+  const summary = solo ? soloSummary(results.noteReveal) : null;
+
   const handleShare = useCallback(async () => {
     const w = results?.leaderboard?.[0];
     const shareData = {
       title: 'CinCin Results',
-      text: `${w?.displayName} won with ${w?.score} points! 🏆`,
+      text: summary
+        ? `I found ${summary.found} of ${summary.total} tasting notes! 🍷`
+        : `${w?.displayName} won with ${w?.score} points! 🏆`,
       url: results?.shareUrl || window.location.href,
     };
     if (navigator.share) {
@@ -59,7 +70,7 @@ export default function GameResultsPage() {
       // Fallback: copy URL
       handleCopyLink();
     }
-  }, [results, toast]);
+  }, [results, summary, toast]);
 
   const handleCopyLink = useCallback(async () => {
     const url = results?.shareUrl || window.location.href;
@@ -100,7 +111,9 @@ export default function GameResultsPage() {
   }
 
   const offer = resultsOffer(results.game?.status);
-  const winner = offer.showResults ? results.leaderboard?.[0] : null;
+  const winner = offer.showResults && !solo ? results.leaderboard?.[0] : null;
+  const tabs = solo ? SOLO_TABS : TABS;
+  const tab = tabs[activeTab] || tabs[0];
 
   return (
     <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
@@ -116,6 +129,27 @@ export default function GameResultsPage() {
         </Card>
       )}
 
+      {/* Solo: how many notes the player found, and the ones they missed */}
+      {offer.showResults && summary && (
+        <Card className="mt-4 text-center bg-cin-gold/10 border-cin-gold/30">
+          <h2 className="text-xl font-display font-extrabold text-cin-cream">
+            You found {summary.found} of {summary.total} notes
+          </h2>
+          <p className="text-cin-gold font-semibold">{results.leaderboard[0].score} points</p>
+          {bottle && <p className="text-xs text-cin-muted mt-1">{bottle.name}</p>}
+          {summary.missed.length > 0 ? (
+            <div className="mt-4 text-left">
+              <p className="text-xs text-cin-muted uppercase tracking-wider mb-2">Notes you missed</p>
+              <ul className="flex flex-wrap gap-2" aria-label="Notes you missed">
+                {summary.missed.map((n) => <li key={n.id}><Pill color="muted">{n.note}</Pill></li>)}
+              </ul>
+            </div>
+          ) : (
+            <p className="text-sm text-cin-cream mt-3">You found every note.</p>
+          )}
+        </Card>
+      )}
+
       {offer.notice && (
         <Card className="mt-4 text-center" role="status">
           <p className="text-sm text-cin-cream font-body">{offer.notice}</p>
@@ -125,21 +159,21 @@ export default function GameResultsPage() {
       {offer.showResults && (<>
         {/* Tabs */}
         <div className="flex gap-0 mt-5 border-b border-cin-border">
-          {TABS.map((tab, i) => (
+          {tabs.map((name, i) => (
             <button
-              key={tab}
+              key={name}
               onClick={() => setActiveTab(i)}
               className={`flex-1 py-2.5 text-xs font-semibold font-display uppercase tracking-wider transition-colors
-                ${activeTab === i ? 'text-cin-gold border-b-2 border-cin-gold' : 'text-cin-muted'}`}
+                ${tab === name ? 'text-cin-gold border-b-2 border-cin-gold' : 'text-cin-muted'}`}
             >
-              {tab}
+              {name}
             </button>
           ))}
         </div>
 
         <div className="mt-4">
           {/* Leaderboard tab */}
-          {activeTab === 0 && (
+          {tab === 'Leaderboard' && (
             <div className="space-y-2">
               {results.leaderboard?.map((player, i) => (
                 <div key={player.userId || i} className="flex items-center gap-3 px-3 py-2.5 bg-cin-card rounded-lg border border-cin-border">
@@ -154,7 +188,7 @@ export default function GameResultsPage() {
           )}
 
           {/* Tasting Notes tab */}
-          {activeTab === 1 && (
+          {tab === 'Tasting Notes' && (
             <div className="space-y-2">
               {results.tastingNotes?.map((note, i) => (
                 <div key={i} className="flex items-start gap-3 px-3 py-2.5 bg-cin-card rounded-lg border border-cin-border">
@@ -171,7 +205,7 @@ export default function GameResultsPage() {
           )}
 
           {/* Breakdown tab */}
-          {activeTab === 2 && (
+          {tab === 'Breakdown' && (
             <div className="space-y-3">
               {results.playerBreakdowns?.map((player) => (
                 <Card key={player.userId}>
@@ -192,7 +226,7 @@ export default function GameResultsPage() {
       </>)}
 
       {/* Club tag (if not already tagged) */}
-      {offer.canTagToClub && clubs.length > 0 && !results.clubId && (
+      {offer.canTagToClub && !solo && clubs.length > 0 && !results.clubId && (
         <Card className="mt-5">
           <p className="text-xs text-cin-muted mb-2">Tag this game to a club</p>
           <div className="space-y-1.5">

@@ -124,6 +124,45 @@ test("a pass-the-phone game played offline, with guests and an opt-out, syncs on
   await expect(page).toHaveURL(/\/$/);
 });
 
+// A solo game (#97) is replayed by the server in COMPETITIVE mode: played so on the device, a note
+// found is off the table, so guessed again it is a wrong guess (-1), and the game syncs with the
+// score the player saw
+test('a solo game played offline skips the pass of the phone, and syncs with the score the player saw', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await pickBottle(page);
+  await savedForOffline(page, BOTTLE_ID);
+  await page.getByRole('button', { name: /^Solo/ }).click();
+  await page.context().setOffline(true);
+  await page.getByRole('button', { name: /create game/i }).click();
+
+  const soloGuess = async (note, outcome, score) => {
+    await expect(page.getByText('Pass the phone to')).toHaveCount(0);
+    await page.getByPlaceholder('Type a tasting note...').fill(note);
+    await page.getByRole('button', { name: /submit guess/i }).click();
+    await expect(page.getByText(outcome, { exact: true })).toBeVisible();
+    await expect(page.getByText(`Your score: ${score}`)).toBeVisible();
+    await expect(page.getByText('Scoreboard')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Next Round' }).click();
+  };
+  await soloGuess('Rainier cherry', 'Correct!', 3);
+  await expect(page.getByText('Found (1)')).toBeVisible();
+  await expect(page.getByText('Round 2 · Offline')).toBeVisible();
+  await soloGuess('Rainier cherry', 'Wrong', 2);
+  await expect(page.getByRole('button', { name: /opt out/i })).toHaveCount(0);
+  await page.getByRole('button', { name: /^end game$/i }).click();
+  await page.getByRole('dialog', { name: 'End Game?' }).getByRole('button', { name: /^end game$/i }).click();
+
+  await expect(page.getByText(/saved on this device/i)).toBeVisible();
+  await expect(page.getByText('You found 1 of 8 notes')).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveText([/Test Host\s*2/]);
+
+  await page.context().setOffline(false);
+
+  await expect(toast(page, 'now in your history')).toHaveCount(1);
+  const [synced] = (await api(page, 'GET', '/games/history?limit=1'));
+  expect(synced).toMatchObject({ status: 'COMPLETED', bottle: { id: BOTTLE_ID }, yourScore: 2, totalPlayers: 1, mode: 'COMPETITIVE' });
+});
+
 test('an offline game keeps the scoreboard hidden when the host set it so', async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
   await pickBottle(page);

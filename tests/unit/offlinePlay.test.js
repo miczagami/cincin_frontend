@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   offlineBottle, startOfflineGame, offlineGameRecord, isNoConnection, gameInProgress, resumeOfflineGame,
+  isSoloOfflineGame, foundNotes,
 } from '../../src/utils/offlinePlay.js';
 
 // GET /api/bottles/:bottleId/cache, as the server answers it
@@ -209,4 +210,74 @@ test('a game in progress is kept, and resumes, on a browser with no structuredCl
   assert.equal(resumed.currentPlayer.name, 'Sam');
   assert.equal(resumed.players[0].score, 3);
   assert.equal(resumed.submitGuess('vanilla').points, 2);
+});
+
+// A solo game (#97): the host alone, which the server replays in COMPETITIVE mode whatever mode it is
+// sent with, so the score the player saw on the device is the one it syncs with
+const startSolo = (config = SETUP) => startOfflineGame({
+  bottle: offlineBottle(CACHE_ANSWER),
+  hostName: 'Test Host',
+  guestPlayerNames: [],
+  config,
+});
+
+test('an offline game with no guests is solo, and one with guests is not', () => {
+  assert.equal(isSoloOfflineGame(startSolo()), true);
+  assert.equal(isSoloOfflineGame(startFrom(CACHE_ANSWER, ['Sam'])), false);
+});
+
+test("a solo offline game is played in competitive mode, whatever the setup's mode, and syncs so", () => {
+  const game = startSolo({ ...SETUP, gameMode: 'PARALLEL' });
+
+  assert.equal(game.config.mode, 'COMPETITIVE');
+  assert.equal(game.toSyncPayload().mode, 'COMPETITIVE');
+  assert.deepEqual(game.toSyncPayload().guestPlayerNames, []);
+});
+
+// As the server scores it: the note is off the table, so the guess is a wrong one
+test('in a solo offline game a note found in one round, guessed again in a later one, is a wrong guess (-1)', () => {
+  const game = startSolo();
+  assert.equal(game.submitGuess('Rainier cherry').points, 3);
+  game.advanceTurn();
+
+  const again = game.submitGuess('cherry');
+
+  assert.equal(again.isCorrect, false);
+  assert.equal(again.points, -1);
+  assert.equal(game.players[0].score, 2);
+  assert.deepEqual(foundNotes(game), ['Rainier cherry']);
+});
+
+test('each turn of a solo offline game is a round of its own', () => {
+  const game = startSolo();
+  game.submitGuess('plum');
+  game.advanceTurn();
+  game.submitGuess('vanilla');
+
+  assert.equal(game.round, 2);
+  assert.equal(game.currentPlayer.name, 'Test Host');
+  assert.deepEqual(game.toSyncPayload().rounds, [{ guesses: [{ guessText: 'plum' }] }, { guesses: [{ guessText: 'vanilla' }] }]);
+});
+
+test('a solo offline game ends once every note is found, before its rounds are up', () => {
+  const game = startSolo();
+  game.submitGuess('Rainier cherry');
+  assert.equal(game.advanceTurn(), true);
+  game.submitGuess('vanilla');
+
+  assert.equal(game.advanceTurn(), false);
+  assert.equal(game.status, 'ENDED');
+  assert.deepEqual(foundNotes(game), ['Rainier cherry', 'vanilla']);
+});
+
+test('a solo offline game resumed from the device is still played in competitive mode', () => {
+  const game = startSolo({ ...SETUP, gameMode: 'PARALLEL' });
+  game.submitGuess('vanilla');
+  game.advanceTurn();
+
+  const resumed = keptAndResumed(game);
+
+  assert.equal(isSoloOfflineGame(resumed), true);
+  assert.equal(resumed.submitGuess('vanilla').isCorrect, false);
+  assert.equal(resumed.toSyncPayload().mode, 'COMPETITIVE');
 });

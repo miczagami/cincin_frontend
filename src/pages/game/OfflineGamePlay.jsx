@@ -9,13 +9,18 @@
  *
  * Unlike a game on the server, it has no guess timer: a sync replays guesses and opt-outs only, so a
  * turn the timer skipped couldn't be sent.
+ *
+ * A solo game (#97) has no one to pass the phone to: each round goes from the guess to its result
+ * and on to the next round, with the notes found so far on screen, and no scoreboard rank.
  */
 
 import { useState, useReducer, useCallback, useEffect, useRef } from 'react';
-import { Button, Card, Input } from '../../components/ui';
+import { Button, Card, Input, Pill } from '../../components/ui';
 import FocusTrap from '../../components/ui/FocusTrap';
 import { saveOfflineGame, keepGameInProgress, discardGameInProgress } from '../../utils/offlineGame';
-import { offlineGameRecord, gameInProgress } from '../../utils/offlinePlay';
+import {
+  offlineGameRecord, gameInProgress, isSoloOfflineGame, foundNotes,
+} from '../../utils/offlinePlay';
 
 const PHASE = {
   INTERSTITIAL: 'interstitial',
@@ -31,7 +36,10 @@ const OFFLINE_NOTE = "You're offline: this game is played on this device, and ad
 const NOT_KEPT_NOTE = "This game couldn't be kept on this device as it stands: if the app closes, it can't be resumed.";
 
 export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
-  const [phase, setPhase] = useState(PHASE.INTERSTITIAL);
+  const solo = isSoloOfflineGame(game);
+  // Where a turn starts: the phone passed to its player, or for a solo game, the guess
+  const turnStart = solo ? PHASE.GUESSING : PHASE.INTERSTITIAL;
+  const [phase, setPhase] = useState(turnStart);
   const [guessText, setGuessText] = useState('');
   const [lastResult, setLastResult] = useState(null);
   const [confirmOptOut, setConfirmOptOut] = useState(false);
@@ -109,20 +117,21 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
   // From a guess's result, to the next player's turn or the end of the game
   const nextTurn = () => {
     engineMoved();
-    setPhase(game.status === 'ENDED' ? PHASE.ENDED : PHASE.INTERSTITIAL);
+    setPhase(game.status === 'ENDED' ? PHASE.ENDED : turnStart);
   };
 
   const handleOptOut = () => {
     game.optOut();
     setConfirmOptOut(false);
     engineMoved();
-    setPhase(turnOver() ? PHASE.INTERSTITIAL : PHASE.ENDED);
+    setPhase(turnOver() ? turnStart : PHASE.ENDED);
   };
 
   // Stable, so the dialog's focus trap isn't set up afresh on each render
   const closeEndGame = useCallback(() => setConfirmEndGame(false), []);
 
   const player = game.currentPlayer;
+  const found = foundNotes(game);
   const notKept = keepFailed && <p className="text-cin-red text-xs text-center my-3 max-w-sm mx-auto" role="status">{NOT_KEPT_NOTE}</p>;
 
   if (phase === PHASE.ENDED) {
@@ -135,6 +144,11 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
           {kept === 'nothing' && 'No one took a turn, so there is nothing to add to your history.'}
           {kept === 'failed' && "This game couldn't be saved on this device, so it won't be added to your history."}
         </p>
+        {solo && (
+          <p className="text-cin-cream text-lg font-bold text-center mb-4">
+            You found {found.length} of {game.bottle?.tastingNotes?.length || 0} notes
+          </p>
+        )}
         <Card className="mb-6">
           <ol className="space-y-1">
             {players.map((p) => (
@@ -180,7 +194,11 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
               </p>
             </Card>
           )}
-          {showScores && (
+          {/* Alone, the player has their score, with no rank */}
+          {solo && (
+            <p className="text-cin-muted text-sm mb-4">Your score: <span className="text-cin-cream font-bold">{player?.score ?? 0}</span></p>
+          )}
+          {showScores && !solo && (
             <Card className="mb-4">
               <p className="text-cin-muted text-xs uppercase tracking-wider mb-2">Scoreboard</p>
               {game.getResults().players.map((p, i) => (
@@ -192,7 +210,7 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
             </Card>
           )}
           {notKept}
-          <Button variant="primary" className="w-full" onClick={nextTurn}>Next Turn</Button>
+          <Button variant="primary" className="w-full" onClick={nextTurn}>{solo ? 'Next Round' : 'Next Turn'}</Button>
         </div>
       </div>
     );
@@ -203,9 +221,20 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
     <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
       <div className="mb-4">
         <p className="text-cin-muted text-xs">Round {game.round} · Offline</p>
-        <p className="text-cin-cream text-sm font-medium">{player?.name}'s turn</p>
+        {!solo && <p className="text-cin-cream text-sm font-medium">{player?.name}'s turn</p>}
       </div>
+      {/* With no pass of the phone, the note that the game is offline is here */}
+      {solo && <p className="text-cin-muted text-xs mb-4">{OFFLINE_NOTE}</p>}
       {notKept}
+
+      {solo && found.length > 0 && (
+        <div className="mb-4">
+          <p className="text-cin-muted text-xs mb-2">Found ({found.length})</p>
+          <div className="flex flex-wrap gap-1">
+            {found.map((note) => <Pill key={note} color="muted">{note}</Pill>)}
+          </div>
+        </div>
+      )}
 
       {game.bottle && (
         <p className="text-cin-muted text-xs mb-4">
@@ -222,7 +251,8 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
         </Button>
       </Card>
 
-      {!confirmOptOut ? (
+      {/* Opt-out: alone, the player ends the game instead */}
+      {solo ? null : !confirmOptOut ? (
         <button className="w-full text-cin-muted text-sm py-2" onClick={() => setConfirmOptOut(true)}>
           Opt Out (lock score)
         </button>

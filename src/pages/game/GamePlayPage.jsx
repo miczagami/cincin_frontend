@@ -9,6 +9,9 @@
  * - Disconnection handling (Section 4.9): banners, paused state
  * - Player submission progress indicator
  * - Game paused overlay when host disconnects
+ *
+ * A solo game (#97) has no one to pass the phone to: each round goes from the guess to its result
+ * and on to the next round, with the notes found so far on screen, and no scoreboard rank.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -20,6 +23,7 @@ import { Button, Card, Pill, Input } from '../../components/ui';
 import FocusTrap from '../../components/ui/FocusTrap';
 import useToast from '../../hooks/useToast';
 import { endFailedNotice } from '../../utils/gameEnd';
+import { isSoloGame } from '../../utils/soloGame';
 
 const PHASE = {
   INTERSTITIAL: 'interstitial', // Pass-the-phone only
@@ -44,7 +48,12 @@ export default function GamePlayPage() {
   // Phase 3: multi-device WebSocket orchestration
   const { isMultiDevice, connectionLost } = useMultiDeviceGame(gameId);
 
-  const [phase, setPhase] = useState(isMultiDevice ? PHASE.GUESSING : PHASE.INTERSTITIAL);
+  // A solo game is known by its one player: the players may arrive only once the state loads
+  const solo = isSoloGame(config.multiplayerType, players?.length);
+  // Where a pass-the-phone turn starts: the phone passed to its player, or for a solo game, the guess
+  const turnStart = solo ? PHASE.GUESSING : PHASE.INTERSTITIAL;
+
+  const [phase, setPhase] = useState(isMultiDevice || solo ? PHASE.GUESSING : PHASE.INTERSTITIAL);
   const [guessText, setGuessText] = useState('');
   const [confirmOptOut, setConfirmOptOut] = useState(false);
   const [confirmEndGame, setConfirmEndGame] = useState(false);
@@ -79,11 +88,18 @@ export default function GamePlayPage() {
       if (isMultiDevice) return;
       const result = await skipTurn();
       if (result.success && !result.data?.gameEnded) {
-        setPhase(PHASE.INTERSTITIAL);
+        setPhase(turnStart);
         resetCountdown();
       }
     }
   );
+
+  // A game found to be solo once its state loads (a reload mid-game) skips the pass of the phone
+  useEffect(() => {
+    if (!solo || phase !== PHASE.INTERSTITIAL) return;
+    setPhase(PHASE.GUESSING);
+    resetCountdown();
+  }, [solo, phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Multi-device: the server starts each round — go back to guessing when it does
   useEffect(() => {
@@ -164,7 +180,7 @@ export default function GamePlayPage() {
     } else {
       const result = await advanceToNextTurn();
       if (result.success && !result.data?.gameEnded) {
-        setPhase(PHASE.INTERSTITIAL);
+        setPhase(turnStart);
         resetCountdown();
       }
     }
@@ -233,7 +249,7 @@ export default function GamePlayPage() {
   }
 
   // ── Interstitial (pass-the-phone only) ──
-  if (phase === PHASE.INTERSTITIAL && !isMultiDevice) {
+  if (phase === PHASE.INTERSTITIAL && !isMultiDevice && !solo) {
     return (
       <div className="min-h-dvh bg-cin-espresso flex flex-col items-center justify-center px-5">
         <span className="text-5xl mb-6">📱</span>
@@ -315,7 +331,12 @@ export default function GamePlayPage() {
             </Card>
           )}
 
-          {config.scoreboardVisible && (
+          {/* Alone, the player has their score, with no rank */}
+          {solo && (
+            <p className="text-cin-muted text-sm mb-4">Your score: <span className="text-cin-cream font-bold">{Object.values(scores)[0] ?? 0}</span></p>
+          )}
+
+          {config.scoreboardVisible && !solo && (
             <Card className="mb-4">
               <p className="text-cin-muted text-xs uppercase tracking-wider mb-2">Scoreboard</p>
               {Object.entries(scores).sort(([, a], [, b]) => b - a).map(([name, score], i) => (
@@ -331,7 +352,7 @@ export default function GamePlayPage() {
           {endFailed ? EndFailedNotice : isMultiDevice ? (
             <p className="text-cin-muted text-sm">Next round starting soon…</p>
           ) : (
-            <Button variant="primary" className="w-full" onClick={handleNextTurn}>Next Turn</Button>
+            <Button variant="primary" className="w-full" onClick={handleNextTurn}>{solo ? 'Next Round' : 'Next Turn'}</Button>
           )}
         </div>
         {endGameDialog}
@@ -349,7 +370,7 @@ export default function GamePlayPage() {
       <div className="flex items-center justify-between mb-4">
         <div>
           <p className="text-cin-muted text-xs">Round {currentRound}</p>
-          {!isMultiDevice && currentPlayer && (
+          {!isMultiDevice && !solo && currentPlayer && (
             <p className="text-cin-cream text-sm font-medium">
               {currentPlayer.displayName || currentPlayer.name}'s turn
             </p>
@@ -369,7 +390,7 @@ export default function GamePlayPage() {
       {/* Claimed notes */}
       {claimedNotes.length > 0 && (
         <div className="mb-4">
-          <p className="text-cin-muted text-xs mb-2">Claimed ({claimedNotes.length})</p>
+          <p className="text-cin-muted text-xs mb-2">{solo ? 'Found' : 'Claimed'} ({claimedNotes.length})</p>
           <div className="flex flex-wrap gap-1">
             {claimedNotes.map((note, i) => <Pill key={i} variant="muted" size="sm">{note}</Pill>)}
           </div>
@@ -402,8 +423,8 @@ export default function GamePlayPage() {
           disabled={!guessText.trim() || isLoading}>Submit Guess</Button>
       </Card>
 
-      {/* Opt-out */}
-      {!confirmOptOut ? (
+      {/* Opt-out: alone, the player ends the game instead */}
+      {solo ? null : !confirmOptOut ? (
         <button className="w-full text-cin-muted text-sm py-2" onClick={() => setConfirmOptOut(true)}>
           Opt Out (lock score)
         </button>

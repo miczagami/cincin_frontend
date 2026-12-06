@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { expect } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 
 export const PASSWORD = 'TestPass1';
 export const BOTTLE = 'Penfolds Bin 389';
@@ -43,9 +43,27 @@ export async function fillLogin(page, email) {
   await page.getByRole('button', { name: /sign in/i }).click();
 }
 
+// The browser contexts signIn opened, each with the ID of the test that opened it. Playwright closes
+// only its own `context` fixture's context, so each test's sign-ins stayed open, an app page each,
+// until the worker's browser closed: across the suite they used up the CI runner's memory, and the
+// runner was lost mid-run (#98). A sign-in closes the contexts earlier tests left; a test's own stay
+// open while it runs, and the last test's close with the browser.
+const signInContexts = new Map();
+
+async function closeEarlierTestsContexts() {
+  const { testId } = test.info();
+  for (const [context, openedBy] of signInContexts) {
+    if (openedBy === testId) continue;
+    signInContexts.delete(context);
+    await context.close().catch(() => { /* closed already, by the test or its fixture */ });
+  }
+}
+
 /** Sign in through the login form in a fresh browser context. */
 export async function signIn(browser, email) {
+  await closeEarlierTestsContexts();
   const context = await browser.newContext();
+  signInContexts.set(context, test.info().testId);
   const page = await context.newPage();
   await page.goto('/auth/login');
   await fillLogin(page, email);

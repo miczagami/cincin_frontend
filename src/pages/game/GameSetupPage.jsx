@@ -10,6 +10,9 @@
  * connection, a pass-the-phone game of a saved bottle is played on the device (OfflineGamePlay)
  * instead of on the server, and syncs once the device is back online. A game the host left in
  * progress (the app reloaded or closed mid-game, #74) is offered here to resume.
+ *
+ * Solo (#97): the player plays the bottle on their own, as training. It is a pass-the-phone game with
+ * no guests and no club, so there is no one to wait for: it starts as it is created, with no lobby.
  */
 
 import { useState, useEffect, useCallback } from 'react';
@@ -26,6 +29,7 @@ import { cacheBottle, getCachedBottle, getGameInProgress } from '../../utils/off
 import { offlineBottle, startOfflineGame, resumeOfflineGame } from '../../utils/offlinePlay';
 import OfflineGamePlay from './OfflineGamePlay';
 import OfflineGameInProgress from './OfflineGameInProgress';
+import { SOLO } from '../../utils/soloGame';
 import FocusTrap from '../../components/ui/FocusTrap';
 import BottlePhoto from '../../components/ui/BottlePhoto';
 import {
@@ -37,6 +41,16 @@ const OPT_OUT_OPTIONS = [
   { value: 'START_OF_ROUND', label: 'Start of round' },
   { value: 'AFTER_RESULTS', label: 'After results' },
 ];
+
+const GAME_TYPES = [
+  { value: 'PASS_THE_PHONE', label: 'Pass the Phone', desc: 'Share one device' },
+  { value: 'MULTI_DEVICE', label: 'Multi-Device', desc: 'Same room, own devices' },
+  { value: 'REMOTE', label: 'Remote', desc: 'Different locations' },
+  { value: SOLO, label: 'Solo', desc: 'Just you' },
+];
+
+// Free players get pass-the-phone and solo games; the others are Pro
+const isProGameType = (type) => type === 'MULTI_DEVICE' || type === 'REMOTE';
 
 export default function GameSetupPage() {
   const navigate = useNavigate();
@@ -54,12 +68,14 @@ export default function GameSetupPage() {
   const {
     config, guestPlayerNames,
     updateConfig, addGuestPlayer, removeGuestPlayer,
-    setBottle, createGame, resetGame, isLoading, error,
+    setBottle, createGame, startGame, resetGame, isLoading, error,
   } = useGameStore();
 
   const { clubs, fetchMyClubs } = useClubStore();
   const [selectedClubId, setSelectedClubId] = useState(null);
   const [newPlayerName, setNewPlayerName] = useState('');
+  // Solo is played as pass-the-phone (config.multiplayerType), with only the host
+  const [solo, setSolo] = useState(false);
   // A pass-the-phone game played on this device, with no connection (an OfflineGameEngine), and
   // whether its scoreboard shows
   const [offlineGame, setOfflineGame] = useState(null);
@@ -99,12 +115,22 @@ export default function GameSetupPage() {
     setNewPlayerName('');
   };
 
+  const chooseGameType = (type) => {
+    setSolo(type === SOLO);
+    updateConfig({ multiplayerType: type === SOLO ? 'PASS_THE_PHONE' : type });
+  };
+
   const handleStart = async () => {
     if (!bottle?.id) return;
-    if (config.multiplayerType === 'PASS_THE_PHONE' && guestPlayerNames.length < 1) return;
+    if (!solo && config.multiplayerType === 'PASS_THE_PHONE' && guestPlayerNames.length < 1) return;
 
-    const result = await createGame(bottle.id, { clubId: selectedClubId });
-    if (result.success) {
+    const result = await createGame(bottle.id, { clubId: selectedClubId, solo });
+    if (result.success && solo) {
+      // No one to wait for: started at once, it skips the lobby
+      const started = await startGame();
+      if (started.success) navigate(`/game/play/${result.data.id}`);
+      else toast.error(useGameStore.getState().error || 'Failed to start the game. Please try again.');
+    } else if (result.success) {
       navigate(`/game/lobby/${result.data.id}`);
     } else if (config.multiplayerType === 'PASS_THE_PHONE' && result.noConnection) {
       // Pass-the-phone needs no other device, so with no connection it is played on this one
@@ -124,7 +150,7 @@ export default function GameSetupPage() {
       game: startOfflineGame({
         bottle: saved,
         hostName: user?.displayName || 'You',
-        guestPlayerNames,
+        guestPlayerNames: solo ? [] : guestPlayerNames,
         config,
       }),
       showScores: config.scoreboardVisible,
@@ -192,9 +218,10 @@ export default function GameSetupPage() {
     );
   }
 
-  const isPassThePhone = config.multiplayerType === 'PASS_THE_PHONE';
-  const totalPlayers = isPassThePhone ? guestPlayerNames.length + 1 : 1;
-  const canStart = (isPassThePhone ? totalPlayers >= 2 : true) && bottle?.id;
+  // Guests play pass-the-phone games, but never a solo one
+  const hasGuests = config.multiplayerType === 'PASS_THE_PHONE' && !solo;
+  const totalPlayers = hasGuests ? guestPlayerNames.length + 1 : 1;
+  const canStart = (hasGuests ? totalPlayers >= 2 : true) && bottle?.id;
 
   return (
     <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
@@ -234,19 +261,17 @@ export default function GameSetupPage() {
       {/* Multiplayer Mode */}
       <section className="mb-5">
         <label className="text-xs text-cin-muted mb-2 block">Game Type</label>
-        <div className="flex gap-2">
-          {[
-            { value: 'PASS_THE_PHONE', label: 'Pass the Phone', desc: 'Share one device' },
-            { value: 'MULTI_DEVICE', label: 'Multi-Device', desc: 'Same room, own devices' },
-            { value: 'REMOTE', label: 'Remote', desc: 'Different locations' },
-          ].map((opt) => {
-            const locked = opt.value !== 'PASS_THE_PHONE' && !isPro;
+        <div className="grid grid-cols-2 gap-2">
+          {GAME_TYPES.map((opt) => {
+            const locked = isProGameType(opt.value) && !isPro;
+            const chosen = (solo ? SOLO : config.multiplayerType) === opt.value;
             return (
               <button
                 key={opt.value}
-                onClick={() => !locked && updateConfig({ multiplayerType: opt.value })}
-                className={`flex-1 py-2.5 px-2 rounded-lg text-center transition-all
-                  ${config.multiplayerType === opt.value
+                onClick={() => !locked && chooseGameType(opt.value)}
+                aria-pressed={chosen}
+                className={`py-2.5 px-2 rounded-lg text-center transition-all
+                  ${chosen
                     ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
                     : 'bg-cin-surface border border-cin-border text-cin-muted'}
                   ${locked ? 'opacity-40 cursor-not-allowed' : ''}
@@ -300,112 +325,115 @@ export default function GameSetupPage() {
         </div>
       </section>
 
-      {/* Scoreboard visibility */}
-      <section className="mb-5">
-        <div className="flex items-center justify-between">
-          <div>
-            <label className="text-xs text-cin-muted block">Scoreboard Visibility</label>
-            <span className="text-[10px] text-cin-muted">
-              {config.scoreboardVisible ? 'Players see scores during game' : 'Hidden until game ends'}
-            </span>
-          </div>
-          <Toggle
-            checked={config.scoreboardVisible}
-            onChange={(v) => updateConfig({ scoreboardVisible: v })}
-            disabled={!isPro}
-          />
-        </div>
-      </section>
-
-      {/* Opt-out rule */}
-      <section className="mb-5">
-        <label className="text-xs text-cin-muted mb-2 block">Opt-Out Timing</label>
-        <div className="flex gap-2">
-          {OPT_OUT_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              onClick={() => updateConfig({ optOutTiming: opt.value })}
-              className={`flex-1 py-2 px-2 rounded-lg text-[11px] font-semibold text-center transition-all
-                ${config.optOutTiming === opt.value
-                  ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
-                  : 'bg-cin-surface border border-cin-border text-cin-muted'}`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* Guest players (pass-the-phone) */}
-      {isPassThePhone && (
-        <section className="mb-6">
-          <label className="text-xs text-cin-muted mb-2 block">Players</label>
-          <div className="space-y-1.5 mb-2">
-            <div className="flex items-center gap-2 px-3 py-2 bg-cin-surface rounded-lg">
-              <span className="text-xs text-cin-cream flex-1">{user?.displayName || 'You'} (host)</span>
-              <Pill color="gold" className="text-[10px]">Host</Pill>
+      {/* Scoreboard visibility, opt-out timing, players and club: there are none for a solo game */}
+      {!solo && (<>
+        {/* Scoreboard visibility */}
+        <section className="mb-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <label className="text-xs text-cin-muted block">Scoreboard Visibility</label>
+              <span className="text-[10px] text-cin-muted">
+                {config.scoreboardVisible ? 'Players see scores during game' : 'Hidden until game ends'}
+              </span>
             </div>
-            {guestPlayerNames.map((name) => (
-              <div key={name} className="flex items-center gap-2 px-3 py-2 bg-cin-surface rounded-lg border border-cin-border">
-                <span className="text-xs text-cin-cream flex-1">{name}</span>
-                <button
-                  onClick={() => removeGuestPlayer(name)}
-                  className="text-cin-muted hover:text-cin-red text-xs transition-colors"
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <Input
-              placeholder="Add player name"
-              value={newPlayerName}
-              onChange={(e) => setNewPlayerName(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleAddPlayer()}
-              className="flex-1"
+            <Toggle
+              checked={config.scoreboardVisible}
+              onChange={(v) => updateConfig({ scoreboardVisible: v })}
+              disabled={!isPro}
             />
-            <Button variant="outline" onClick={handleAddPlayer} className="flex-shrink-0">Add</Button>
           </div>
         </section>
-      )}
 
-      {/* Cellar Club tag */}
-      {clubs.length > 0 && (
-        <section className="mb-6">
-          <label className="text-xs text-cin-muted mb-2 block">Tag to Cellar Club</label>
-          <div className="space-y-1.5">
-            <button
-              onClick={() => setSelectedClubId(null)}
-              className={`w-full p-3 rounded-lg text-left text-xs transition-all
-                ${!selectedClubId
-                  ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
-                  : 'bg-cin-surface border border-cin-border text-cin-muted'}`}
-            >
-              No club (standalone game)
-            </button>
-            {clubs.map((club) => (
+        {/* Opt-out rule */}
+        <section className="mb-5">
+          <label className="text-xs text-cin-muted mb-2 block">Opt-Out Timing</label>
+          <div className="flex gap-2">
+            {OPT_OUT_OPTIONS.map((opt) => (
               <button
-                key={club.id}
-                onClick={() => setSelectedClubId(club.id)}
-                className={`w-full p-3 rounded-lg text-left transition-all
-                  ${selectedClubId === club.id
-                    ? 'bg-cin-gold/15 border border-cin-gold'
-                    : 'bg-cin-surface border border-cin-border'}`}
+                key={opt.value}
+                onClick={() => updateConfig({ optOutTiming: opt.value })}
+                className={`flex-1 py-2 px-2 rounded-lg text-[11px] font-semibold text-center transition-all
+                  ${config.optOutTiming === opt.value
+                    ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
+                    : 'bg-cin-surface border border-cin-border text-cin-muted'}`}
               >
-                <span className={`text-xs font-semibold ${selectedClubId === club.id ? 'text-cin-gold' : 'text-cin-cream'}`}>
-                  {club.name}
-                </span>
-                {club.currentSeason && (
-                  <span className="text-[10px] text-cin-muted block mt-0.5">
-                    {club.currentSeason.name || 'Active season'} · Requires admin approval
-                  </span>
-                )}
+                {opt.label}
               </button>
             ))}
           </div>
         </section>
-      )}
+
+        {/* Guest players (pass-the-phone) */}
+        {hasGuests && (
+          <section className="mb-6">
+            <label className="text-xs text-cin-muted mb-2 block">Players</label>
+            <div className="space-y-1.5 mb-2">
+              <div className="flex items-center gap-2 px-3 py-2 bg-cin-surface rounded-lg">
+                <span className="text-xs text-cin-cream flex-1">{user?.displayName || 'You'} (host)</span>
+                <Pill color="gold" className="text-[10px]">Host</Pill>
+              </div>
+              {guestPlayerNames.map((name) => (
+                <div key={name} className="flex items-center gap-2 px-3 py-2 bg-cin-surface rounded-lg border border-cin-border">
+                  <span className="text-xs text-cin-cream flex-1">{name}</span>
+                  <button
+                    onClick={() => removeGuestPlayer(name)}
+                    className="text-cin-muted hover:text-cin-red text-xs transition-colors"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <Input
+                placeholder="Add player name"
+                value={newPlayerName}
+                onChange={(e) => setNewPlayerName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleAddPlayer()}
+                className="flex-1"
+              />
+              <Button variant="outline" onClick={handleAddPlayer} className="flex-shrink-0">Add</Button>
+            </div>
+          </section>
+        )}
+
+        {/* Cellar Club tag */}
+        {clubs.length > 0 && (
+          <section className="mb-6">
+            <label className="text-xs text-cin-muted mb-2 block">Tag to Cellar Club</label>
+            <div className="space-y-1.5">
+              <button
+                onClick={() => setSelectedClubId(null)}
+                className={`w-full p-3 rounded-lg text-left text-xs transition-all
+                  ${!selectedClubId
+                    ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
+                    : 'bg-cin-surface border border-cin-border text-cin-muted'}`}
+              >
+                No club (standalone game)
+              </button>
+              {clubs.map((club) => (
+                <button
+                  key={club.id}
+                  onClick={() => setSelectedClubId(club.id)}
+                  className={`w-full p-3 rounded-lg text-left transition-all
+                    ${selectedClubId === club.id
+                      ? 'bg-cin-gold/15 border border-cin-gold'
+                      : 'bg-cin-surface border border-cin-border'}`}
+                >
+                  <span className={`text-xs font-semibold ${selectedClubId === club.id ? 'text-cin-gold' : 'text-cin-cream'}`}>
+                    {club.name}
+                  </span>
+                  {club.currentSeason && (
+                    <span className="text-[10px] text-cin-muted block mt-0.5">
+                      {club.currentSeason.name || 'Active season'} · Requires admin approval
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+      </>)}
 
       {/* Inline error (kept as secondary — toast fires on failure too) */}
       {error && <p className="text-xs text-cin-red text-center mb-4">{error}</p>}
@@ -421,7 +449,7 @@ export default function GameSetupPage() {
         {isLoading ? 'Creating…' : 'Create Game'}
       </Button>
 
-      {!canStart && isPassThePhone && guestPlayerNames.length < 1 && (
+      {!canStart && hasGuests && guestPlayerNames.length < 1 && (
         <p className="text-xs text-cin-muted text-center mt-2">Add at least 1 other player</p>
       )}
 

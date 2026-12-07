@@ -5,6 +5,7 @@
  */
 
 import { OfflineGameEngine } from './offlineGame.js';
+import { SOLO_MODE, isSoloGame } from './soloGame.js';
 
 /**
  * The bottle as it is saved on the device (cacheBottle) from the server's cache answer: the bottle,
@@ -18,13 +19,16 @@ export function offlineBottle(cacheAnswer) {
  * A pass-the-phone game of `bottle` (one offlineBottle made) with the game setup's `config`. The
  * server makes the host its first player and the guests after, in the order sent, so the game is
  * played in that order too: its sync replays each turn where it was played.
+ *
+ * With no guests it is a solo game (#97), which the server replays in COMPETITIVE mode whatever
+ * mode it was sent with, so it is played in that mode here too: its score then matches once synced.
  */
 export function startOfflineGame({ bottle, hostName, guestPlayerNames, config }) {
   return new OfflineGameEngine({
     bottle,
     players: [{ name: hostName }, ...guestPlayerNames.map((name) => ({ name, isGuest: true }))],
     config: {
-      mode: config.gameMode,
+      mode: guestPlayerNames.length === 0 ? SOLO_MODE : config.gameMode,
       maxRounds: config.maxRounds,
       roundTimerSecs: config.roundTimer,
     },
@@ -64,4 +68,14 @@ export function gameInProgress(game, { hostId, showScores }) {
 /** The game the device kept in progress (one gameInProgress made), to carry on playing. */
 export function resumeOfflineGame(kept) {
   return OfflineGameEngine.restore(kept.game);
+}
+
+/** Whether `game`, an OfflineGameEngine, is a solo game (#97): one played by its host alone. */
+export function isSoloOfflineGame(game) {
+  return isSoloGame('PASS_THE_PHONE', game.players.length);
+}
+
+/** The notes of its bottle that `game`, an OfflineGameEngine, has found so far, in the bottle's order. */
+export function foundNotes(game) {
+  return (game.bottle?.tastingNotes || []).filter((n) => game.claimedNotes.has(n.id)).map((n) => n.note);
 }

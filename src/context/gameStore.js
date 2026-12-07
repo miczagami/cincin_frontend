@@ -19,6 +19,7 @@ import { defaultGameSetup } from '../utils/gameLimits';
 import { appSettings } from './appConfigStore';
 import { isNoConnection } from '../utils/offlinePlay';
 import { toStatus } from '../utils/gameStatus';
+import { SOLO_MODE } from '../utils/soloGame';
 
 // ─── Backend → UI normalisers ───
 
@@ -153,20 +154,23 @@ const useGameStore = create((set, get) => ({
   },
 
   // ── Create game ──
-  createGame: async (bottleId, { clubId } = {}) => {
+  // A `solo` game (#97) is a pass-the-phone game with only the host: no guests, and no club, which
+  // the server refuses for one
+  createGame: async (bottleId, { clubId, solo = false } = {}) => {
     set({ isLoading: true, error: null });
     try {
       const { config, guestPlayerNames } = get();
+      const cellarClubId = solo ? null : clubId || config.cellarClubId;
       const payload = {
         bottleId,
-        multiplayerType: config.multiplayerType,
-        mode: config.gameMode,
+        multiplayerType: solo ? 'PASS_THE_PHONE' : config.multiplayerType,
+        mode: solo ? SOLO_MODE : config.gameMode,
         roundTimerSecs: config.roundTimer,
         maxRounds: config.maxRounds,
         optOutTiming: config.optOutTiming,
         scoreboardVisible: config.scoreboardVisible,
-        ...((clubId || config.cellarClubId) ? { cellarClubId: clubId || config.cellarClubId } : {}),
-        ...(config.multiplayerType === 'PASS_THE_PHONE' ? { guestPlayerNames } : {}),
+        ...(cellarClubId ? { cellarClubId } : {}),
+        ...(config.multiplayerType === 'PASS_THE_PHONE' && !solo ? { guestPlayerNames } : {}),
       };
       const game = await gamesApi.create(payload);
       set({ gameId: game.id, gameCode: game.gameCode, status: 'LOBBY', isHost: true, noteRange: game.noteRange });

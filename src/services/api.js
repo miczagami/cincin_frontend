@@ -15,9 +15,12 @@
 import axios from 'axios';
 import { API_BASE_URL } from './apiBaseUrl';
 import { clearPlayerCaches, releasePlayerCaches } from './workerCaches';
+import { deleteOfflineData } from '../utils/offlineGame';
 import { rejectAfter } from '../utils/waitAtMost';
 import { maintenanceMessageOf } from '../utils/appSettings';
 import useAppConfigStore from '../context/appConfigStore';
+import useConsentStore from '../context/consentStore';
+import { consentErrorOf } from '../utils/consents';
 
 // How long a call to the API waits for an answer, and for a renewal of the session it needs
 export const API_TIMEOUT_MS = 15000;
@@ -86,14 +89,17 @@ function refreshSession() {
 }
 
 // The server won't renew the session: it ends as a logout does (authStore.logout), taking the
-// player's tokens and the worker's cached API responses with it, then goes to sign-in. Calls
+// player's tokens, the worker's cached API responses and the app's offline data with it, then goes
+// to sign-in. Calls
 // that shared the failed refresh share this too, so the app goes to sign-in once.
 let sessionEnding = null;
 
 function endExpiredSession() {
   if (!sessionEnding) {
     sessionEnding = (async () => {
-      await endSessionOnDevice();
+      // What the app kept on the device for offline use goes too (#84), games waiting to sync
+      // included: the player can't be asked, and the next one on the device mustn't get it
+      await Promise.all([endSessionOnDevice(), deleteOfflineData().catch(() => {})]);
       window.location.href = '/auth';
       // Going Back before /auth has loaded cuts that load off, and nothing here works signed out
       window.addEventListener('popstate', () => { window.location.href = '/auth'; });
@@ -104,6 +110,10 @@ function endExpiredSession() {
 
 // 401s from these mean bad credentials, not an expired session
 const CREDENTIAL_ENDPOINTS = /^\/auth\/(login|signup|social|refresh|change-password|password-reset|verify-email)/;
+
+// A sign-up turned away for its consents shows why on the agreement step itself (AgreePage): there
+// is no signed-in player for ConsentGate to ask
+const SIGN_UP_ENDPOINTS = /^\/auth\/(signup|social)/;
 
 // Logout ends the session on this device itself (authStore.logout): when its session can't be
 // renewed, that is all it needs to hear, so the app stays on the page and logout finishes
@@ -117,6 +127,13 @@ api.interceptors.response.use(
     const maintenance = maintenanceMessageOf(err);
     if (maintenance) {
       useAppConfigStore.getState().reportMaintenance(maintenance);
+      return Promise.reject(err);
+    }
+    // The player is behind on the Terms or the Privacy Policy (409 consent_required): the app asks
+    // them to agree to the current ones (ConsentGate). The call still fails, as any other does
+    const consent = consentErrorOf(err);
+    if (consent?.kind === 'required' && !SIGN_UP_ENDPOINTS.test(err.config?.url || '')) {
+      useConsentStore.getState().requireConsent(consent.required);
       return Promise.reject(err);
     }
     const original = err.config;
@@ -191,6 +208,8 @@ export const auth = {
   register: (data) => api.post('/auth/signup', data),
   login: (data) => api.post('/auth/login', data),
   socialLogin: (data) => api.post('/auth/social', data),
+  /** Finish an Apple or Google sign-up from the agreement step: { signupToken, consents } (backend#46, #55) */
+  completeSocialSignUp: (data) => api.post('/auth/social/complete', data),
   refresh: (data) => api.post('/auth/refresh', data),
   logout: () => api.post('/auth/logout'),
   /** Current user's profile (backend serves this at /users/me) */
@@ -330,6 +349,17 @@ export const commerce = {
   getFeed: (params) => api.get('/commerce/feed', { params }),
   /** Track sponsored tasting game start */
   trackSponsoredStart: (id) => api.post(`/commerce/sponsored/${id}/start`),
+};
+
+// ═══════════════════════════════════════════
+//  CONSENTS (backend#40, frontend #73)
+// ═══════════════════════════════════════════
+
+export const consents = {
+  /** The current version of each document and wording: { versions } */
+  current: () => api.get('/consents/current'),
+  /** Record a signed-in player's consents: { consents: [{ type, version, granted }], source } */
+  give: (data) => api.post('/consents', data),
 };
 
 // ═══════════════════════════════════════════

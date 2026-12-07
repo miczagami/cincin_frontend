@@ -133,11 +133,30 @@ export async function declareAge(page, { day = '15', month = 'January', year = '
   await page.getByRole('button', { name: "Yes, that's right" }).click();
 }
 
-export async function signUp(page, { name, email }) {
+/**
+ * Tick the Terms and the Privacy Policy on the agreement step (frontend #73), and the marketing-email
+ * box if `marketingEmail`, then agree. `scope`: the page, or the dialog the step shows in.
+ */
+export async function agreeToTerms(scope, { marketingEmail = false, button = 'Agree and create account' } = {}) {
+  await scope.getByRole('checkbox', { name: 'I agree to the Terms of Use.' }).check();
+  await scope.getByRole('checkbox', { name: "I've read the Privacy Policy." }).check();
+  if (marketingEmail) await scope.getByRole('checkbox', { name: /tips, new features and offers by email/ }).check();
+  await scope.getByRole('button', { name: button }).click();
+}
+
+/** Fill in the sign-up form and go on to the agreement step. */
+export async function fillSignUp(page, { name, email }) {
   await page.goto('/auth/signup');
   await page.getByPlaceholder('Your name').fill(name);
   await page.getByPlaceholder('you@example.com').fill(email);
   await page.getByPlaceholder('••••••••').fill(PASSWORD);
-  await page.getByRole('button', { name: /sign up|create/i }).first().click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page).toHaveURL(/\/auth\/agree/);
+}
+
+/** Sign up through the form and the agreement step, as far as the age check. */
+export async function signUp(page, { name, email, marketingEmail = false }) {
+  await fillSignUp(page, { name, email });
+  await agreeToTerms(page, { marketingEmail });
   await expect(page).toHaveURL(/\/auth\/age-verify/);
 }

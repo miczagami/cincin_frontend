@@ -28,6 +28,7 @@ import RouteErrorBoundary from './components/layout/RouteErrorBoundary';
 // Auth pages (first interaction — loaded early but still split)
 const SplashPage = lazy(() => import('./pages/auth/SplashPage'));
 const SignUpPage = lazy(() => import('./pages/auth/SignUpPage'));
+const AgreePage = lazy(() => import('./pages/auth/AgreePage'));
 const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'));
 const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage'));
@@ -105,6 +106,8 @@ const router = createBrowserRouter([
         children: [
           { index: true, element: <RedirectIfAuth><S><SplashPage /></S></RedirectIfAuth> },
           { path: 'signup', element: <RedirectIfAuth><S><SignUpPage /></S></RedirectIfAuth> },
+          // Not RedirectIfAuth: the account is made here, and the step then goes on to the age check
+          { path: 'agree', element: <S><AgreePage /></S> },
           { path: 'login', element: <RedirectIfAuth><S><LoginPage /></S></RedirectIfAuth> },
           { path: 'forgot-password', element: <S><ForgotPasswordPage /></S> },
           { path: 'verify-email', element: <S><VerifyEmailPage /></S> },

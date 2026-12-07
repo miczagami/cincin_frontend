@@ -52,7 +52,10 @@ export default function LoginPage() {
 
   const handleSocial = async (provider) => {
     const result = await socialLogin(provider, 'PLACEHOLDER');
-    if (result.success) {
+    // A new Apple or Google identity: no account yet, until the player agrees (frontend #73)
+    if (result.needsConsent) {
+      navigate('/auth/agree');
+    } else if (result.success) {
       navigate(takeReturnPath(), { replace: true });
     } else {
       toast.error(result.error || `${provider} sign-in failed. Please try again.`);

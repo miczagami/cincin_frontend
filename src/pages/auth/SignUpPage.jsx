@@ -2,9 +2,10 @@
  * SignUpPage — Priority 4 (Updated)
  * Spec ref: Section 7.1
  *
- * Changes from Phase 1:
- * - Network/server errors on register/social now show as toast
- * - Field validation errors remain inline (correct UX for form errors)
+ * The form, then the agreement step (AgreePage), which creates the account once the player agrees
+ * (frontend #73). Apple and Google sign-up go through the same step. What the server turns down
+ * there (an email that already has an account, say) comes back here, shown inline, with the form
+ * kept; network and server errors show as a toast.
  */
 
 import { useState } from 'react';
@@ -19,11 +20,18 @@ import Logo from '../../components/brand/Logo';
 export default function SignUpPage() {
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const { register, socialLogin, isSubmitting } = useAuthStore();
+  const { startSignUp, socialLogin } = useAuthStore();
   const toast = useToast();
 
-  const [form, setForm] = useState({ displayName: '', email: '', password: '' });
-  const [errors, setErrors] = useState({});
+  // Back from the agreement step: the form as the player left it, with what the server said was wrong
+  const [form, setForm] = useState(() => {
+    const { pendingSignUp } = useAuthStore.getState();
+    return pendingSignUp?.kind === 'email' ? pendingSignUp.form : { displayName: '', email: '', password: '' };
+  });
+  const [errors, setErrors] = useState(() => {
+    const { pendingSignUp } = useAuthStore.getState();
+    return pendingSignUp?.error ? { general: pendingSignUp.error } : {};
+  });
 
   const validate = () => {
     const e = {};
@@ -37,25 +45,18 @@ export default function SignUpPage() {
     return Object.keys(e).length === 0;
   };
 
-  const handleSubmit = async () => {
+  // On to the agreement step, which creates the account once the player agrees (frontend #73)
+  const handleSubmit = () => {
     if (!validate()) return;
-    const result = await register(form);
-    if (result.success) {
-      navigate('/auth/age-verify');
-    } else {
-      const msg = result.error || 'Registration failed';
-      // Email already exists → inline; network errors → toast
-      if (msg.toLowerCase().includes('network') || msg.toLowerCase().includes('server') || msg.toLowerCase().includes('try again')) {
-        toast.error(msg);
-      } else {
-        setErrors({ general: msg });
-      }
-    }
+    startSignUp(form);
+    navigate('/auth/agree');
   };
 
   const handleSocial = async (provider) => {
     const result = await socialLogin(provider, 'PLACEHOLDER_TOKEN');
-    if (result.success) {
+    if (result.needsConsent) {
+      navigate('/auth/agree');
+    } else if (result.success) {
       navigate('/auth/age-verify');
     } else {
       toast.error(result.error || `${provider} sign-up failed. Please try again.`);
@@ -105,9 +106,9 @@ export default function SignUpPage() {
         />
         {errors.general && <p className="text-xs text-cin-red text-center">{errors.general}</p>}
         <div className="pt-2">
-          <Button loading={isSubmitting} onClick={handleSubmit}>{t('auth.createAccount')}</Button>
+          <Button onClick={handleSubmit}>{t('consent.continue')}</Button>
         </div>
-        <p className="text-[11px] text-cin-muted text-center leading-relaxed mt-2">{t('auth.termsNotice')}</p>
+        <p className="text-[11px] text-cin-muted text-center leading-relaxed mt-2">{t('consent.nextStep')}</p>
         <button onClick={() => navigate('/auth/login')} className="cin-btn-ghost w-full mt-2">
           {t('auth.alreadyHaveAccount')}
         </button>

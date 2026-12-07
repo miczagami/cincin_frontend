@@ -34,6 +34,12 @@ const MAX_CACHED_BOTTLES = 50;
 let connection = null;
 let opening = null;
 
+// From a player leaving (deleteOfflineData) until the next one signs in (reopenOfflineData), the
+// database stays shut: a call still on its way from the player who left (a profile fetched just
+// before Log Out, say) would otherwise make it again, with their data in it (#84)
+let shut = false;
+const SHUT = 'Signed out: nothing is kept on this device';
+
 const BLOCKED = "Another tab of the app holds the device's storage at an older version";
 // How long an open may take before it is taken to be held up by such a tab: only the first open
 // queued is told it is blocked, and one queued behind it (a page reloaded, say) is told nothing
@@ -45,6 +51,7 @@ const BLOCKED_AFTER_MS = 2000;
 // version this one has to upgrade, each call fails, for its caller to handle as any failure to read
 // or write: the open waits for that tab to close, and every call after shares it.
 export function openDB() {
+  if (shut) return Promise.reject(new Error(SHUT));
   if (connection) return Promise.resolve(connection);
   opening ||= new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -97,6 +104,44 @@ function committed(tx) {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error || new Error('The device could not save it'));
+  });
+}
+
+// ── Leaving the device (#84) ──
+
+/**
+ * A player is leaving the device (logging out): delete the database, and everything kept in it for
+ * them (bottles, games waiting to sync, games in progress, their profile and history), so the next
+ * player on the device gets none of it. The database stays shut until a player signs in again.
+ *
+ * Another tab of the app closes its connection when the deletion asks it to (onversionchange). Held
+ * up for longer by a tab of an older version, this rejects, and the deletion goes ahead once that
+ * tab closes.
+ */
+export function deleteOfflineData() {
+  shut = true;
+  connection?.close();
+  connection = null;
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(DB_NAME);
+    const waiting = setTimeout(() => reject(new Error(BLOCKED)), BLOCKED_AFTER_MS);
+    request.onsuccess = () => { clearTimeout(waiting); resolve(); };
+    request.onerror = () => { clearTimeout(waiting); reject(request.error); };
+  });
+}
+
+/** A player is signing in: the database opens again, for them. */
+export function reopenOfflineData() {
+  shut = false;
+}
+
+/** Every offline game kept in progress on this device, whoever hosts it. */
+export async function getGamesInProgress() {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(GAMES_IN_PROGRESS_STORE, 'readonly').objectStore(GAMES_IN_PROGRESS_STORE).getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
   });
 }
 

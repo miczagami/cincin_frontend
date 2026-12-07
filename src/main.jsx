@@ -9,6 +9,7 @@ import AppErrorBoundary from './components/layout/AppErrorBoundary';
 import ToastContainer from './components/ui/ToastContainer';
 import OfflineGameSync from './components/layout/OfflineGameSync';
 import MaintenanceGate from './components/layout/MaintenanceGate';
+import ConsentGate from './components/layout/ConsentGate';
 import useAuthStore from './context/authStore';
 import useAppConfigStore from './context/appConfigStore';
 import { fetchAppConfig } from './services/appConfigApi';
@@ -23,7 +24,10 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <AppErrorBoundary>
       {/* Over the app while the API is down for maintenance */}
       <MaintenanceGate>
-        <AppRouter />
+        {/* Over the app while the player must agree to changed Terms or Privacy Policy */}
+        <ConsentGate>
+          <AppRouter />
+        </ConsentGate>
       </MaintenanceGate>
       {/* Above every route, so toasts show on full-screen screens too, not only the bottom-nav ones */}
       <ToastContainer />

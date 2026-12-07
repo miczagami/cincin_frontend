@@ -13,6 +13,7 @@ import useAuthStore from '../../context/authStore';
 import useSubscriptionStore from '../../context/subscriptionStore';
 import useToast from '../../hooks/useToast';
 import useSignOut from '../../hooks/useSignOut';
+import LogOutDiscardDialog from '../../components/layout/LogOutDiscardDialog';
 import { users } from '../../services/api';
 import { ScreenHeader, Button, Card, Pill, Input, Spinner } from '../../components/ui';
 
@@ -21,7 +22,7 @@ export default function ProfilePage() {
   const { user, refreshUser } = useAuthStore();
   const { status, fetchStatus, isPro } = useSubscriptionStore();
   const toast = useToast();
-  const { logOut, switchAccount, signingOut } = useSignOut();
+  const { logOut, switchAccount, signingOut, discardPrompt } = useSignOut();
 
   const [profileData, setProfileData] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -237,6 +238,7 @@ export default function ProfilePage() {
           </div>
         </div>
       )}
+      <LogOutDiscardDialog prompt={discardPrompt} />
     </div>
   );
 }

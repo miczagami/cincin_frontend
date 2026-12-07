@@ -127,7 +127,7 @@ test("closing the app while the server is slow to log the player out still drops
 
   const next = await page.context().newPage();
   await next.goto('/auth');
-  await controllingWorker(next);
+  await expect.poll(() => controllingWorker(next)).toBe('/sw.js');
   await next.context().unrouteAll({ behavior: 'ignoreErrors' });
   expect(await servedOffline(next, theirs)).toEqual([]);
 });
@@ -190,7 +190,7 @@ async function signedInTab(device) {
   });
   await page.goto('/settings');
   await expect(page.getByRole('button', { name: 'Log Out' })).toBeVisible();
-  await controllingWorker(page);
+  await expect.poll(() => controllingWorker(page)).toBe('/sw.js');
   return page;
 }
 
@@ -199,7 +199,7 @@ async function signedOutTab(device) {
   const page = await device.newPage();
   await page.goto('/auth');
   await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
-  await controllingWorker(page);
+  await expect.poll(() => controllingWorker(page)).toBe('/sw.js');
   return page;
 }
 

@@ -62,7 +62,7 @@ test('the app keeps one service worker, and it still serves the app offline', as
       .filter(Boolean).map((w) => new URL(w.scriptURL).pathname));
   expect([...new Set(workers)]).toEqual(['/sw.js']);
   await page.reload();
-  expect(await controllingWorker(page)).toBe('/sw.js');
+  await expect.poll(() => controllingWorker(page)).toBe('/sw.js');
 
   // Offline, a deep link still loads the app (the worker serves the app shell for it)
   await page.context().setOffline(true);
@@ -106,7 +106,7 @@ test.describe('a build without Firebase config', () => {
       await page.goto('/');
 
       expect((await pushOutcome).text()).toBe('[Push] Off: no Firebase project configured at build time');
-      expect(await controllingWorker(page)).toBe('/sw.js');
+      await expect.poll(() => controllingWorker(page)).toBe('/sw.js');
       await context.close();
     } finally {
       server.kill();
@@ -128,6 +128,22 @@ async function shownNotifications(context) {
     .map((n) => ({ title: n.title, body: n.body, icon: n.icon, link: n.data?.FCM_MSG?.fcmOptions?.link, url: n.data?.url })));
 }
 
+/**
+ * What the browser reported of the app's worker around the last push a test delivered (#79): its
+ * versions' running status (stopping, starting, running…) and any error, with the time of each.
+ * A failed test prints it, to tell a push the worker never got from one it got but showed nothing for.
+ */
+let pushLog = [];
+
+test.afterEach(async ({}, testInfo) => {
+  if (pushLog.length && testInfo.status !== testInfo.expectedStatus) {
+    const log = pushLog.join('\n');
+    console.log(`Push worker log (#79):\n${log}`);
+    await testInfo.attach('push-worker-log', { body: log, contentType: 'text/plain' });
+  }
+  pushLog = [];
+});
+
 /** Close the app, then deliver a push the way the browser's push service would. */
 async function closeAppAndPush(page, baseURL, message) {
   const context = page.context();
@@ -140,12 +156,19 @@ async function closeAppAndPush(page, baseURL, message) {
     const app = registrations.find((r) => r.scopeURL === `${baseURL}/`);
     if (app) resolve(app.registrationId);
   }));
+  const started = Date.now();
+  const note = (line) => pushLog.push(`+${Date.now() - started}ms ${line}`);
+  cdp.on('ServiceWorker.workerVersionUpdated', ({ versions }) => versions
+    .filter((v) => v.scriptURL.endsWith('/sw.js'))
+    .forEach((v) => note(`version ${v.versionId}: ${v.status}, ${v.runningStatus}`)));
+  cdp.on('ServiceWorker.workerErrorReported', ({ errorMessage }) => note(`error: ${errorMessage.errorMessage} (${errorMessage.sourceURL}:${errorMessage.lineNumber})`));
   await cdp.send('ServiceWorker.enable');
   await page.close();
   // The app counts as closed once its worker sees no window (Firebase hands a push to an open app instead)
   const worker = appWorker(context);
   await expect.poll(() => worker.evaluate(async () => (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).length)).toBe(0);
 
+  note('push delivered');
   await cdp.send('ServiceWorker.deliverPushMessage', {
     origin: baseURL,
     registrationId: await registrationId,

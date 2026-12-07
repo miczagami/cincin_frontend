@@ -23,7 +23,7 @@ const test = base.extend({
     }
     const page = await context.newPage();
     await page.goto('/');
-    await controllingWorker(page);
+    await expect.poll(() => controllingWorker(page)).toBe('/sw.js');
     await use(page);
     await context.close();
   },

@@ -13,14 +13,23 @@ export function buildWithoutFirebase(outDir, env = {}) {
   execFileSync('npx', ['vite', 'build', '--outDir', outDir], { env: { ...process.env, ...blankFirebase, ...env }, stdio: 'ignore' });
 }
 
-/** The script URL of the worker controlling the page, once one does. */
+/**
+ * The path of the worker script controlling the page, once one does within a couple of seconds
+ * (poll it). If none does, how the page's workers stand instead, so a test that times out polling
+ * it says where they stuck (#79): with no registration, still installing, or active but not
+ * controlling the page.
+ */
 export async function controllingWorker(page) {
   return page.evaluate(async () => {
-    await navigator.serviceWorker.ready;
-    if (!navigator.serviceWorker.controller) {
-      await new Promise((resolve) => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
-    }
-    return new URL(navigator.serviceWorker.controller.scriptURL).pathname;
+    const sw = navigator.serviceWorker;
+    const settled = (promise) => Promise.race([promise, new Promise((resolve) => { setTimeout(resolve, 2000); })]);
+    await settled(sw.ready);
+    if (!sw.controller) await settled(new Promise((resolve) => sw.addEventListener('controllerchange', resolve, { once: true })));
+    if (sw.controller) return new URL(sw.controller.scriptURL).pathname;
+    const registrations = await sw.getRegistrations();
+    const workers = registrations.map((r) => ['installing', 'waiting', 'active']
+      .map((slot) => (r[slot] ? `${slot} ${new URL(r[slot].scriptURL).pathname} ${r[slot].state}` : null)).filter(Boolean).join(', ') || 'empty');
+    return `no controller (${document.visibilityState}, ${registrations.length} registration(s): ${workers.join(' | ') || 'none'})`;
   });
 }
 

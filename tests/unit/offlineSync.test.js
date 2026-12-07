@@ -118,6 +118,16 @@ test('a game the server already has (409) is marked synced', async () => {
   assert.deepEqual(counts, { synced: 1, refused: 0, errors: 0 });
 });
 
+// While the player is behind on the Terms or the Privacy Policy, the API answers every call 409
+// consent_required (backend#40): the game isn't saved, so it waits to be sent once they agree
+test('a game the API turned away until the player agrees to the documents (409 consent_required) is left waiting', async () => {
+  const { counts, marked } = await syncedWith({
+    status: 409, data: { error: 'consent_required', details: { required: [{ type: 'terms', version: 'terms-2' }] } },
+  });
+  assert.deepEqual(marked, []);
+  assert.deepEqual(counts, { synced: 0, refused: 0, errors: 1 });
+});
+
 test("a game that couldn't reach the server is left waiting, to be tried again", async () => {
   const { counts, marked } = await syncedWith({});
   assert.deepEqual(marked, []);

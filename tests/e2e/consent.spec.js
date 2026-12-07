@@ -187,9 +187,11 @@ test('a signed-in player behind on the documents is asked to agree again, and go
   expect(given.consents.map(({ type, granted }) => [type, granted])).toEqual([['terms', true], ['privacy_policy', true]]);
   await expect(step).toBeHidden();
   await expect(page).toHaveURL(/\/game\/history/);
-  // The screen reads again what it was refused, and shows it
+  // The screen reads again what it was refused, and shows it: the host's games, or none on a fresh
+  // seed, but not the error it showed while refused
   expect(refused).toBeGreaterThan(0);
-  await expect(page.getByRole('list', { name: 'Game History' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Game History' }).or(page.getByRole('heading', { name: 'No games yet' }))).toBeVisible();
+  await expect(page.getByText("Your games couldn't be loaded")).toBeHidden();
 });
 
 test('a player who won\'t agree to the changed documents can log out', async ({ browser }) => {

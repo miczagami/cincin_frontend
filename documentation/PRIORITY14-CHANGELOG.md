@@ -178,7 +178,9 @@ holds the layout maths, which has no DOM and is unit-tested.
 
 **Lazy loading**
 - `LazyFlavourWheel.jsx` loads the wheel with `React.lazy` behind a skeleton.
-- The wheel chunks are about 8.5 kB gzipped in total: FlavourWheel 3.7, wheelLayout 3.9 and LazyFlavourWheel 0.9.
+- Game setup preloads the chunk (`preloadFlavourWheel()`) while the device is online, so a game played with no connection has it.
+- If the chunk still can't load, or the wheel throws, an error boundary replaces **only the wheel**. It shows "The flavour wheel couldn't load." with **Try again** and, in games, **Guess by typing**. The screen around it carries on.
+- The wheel chunks are about 8.9 kB gzipped in total: FlavourWheel 3.7, wheelLayout 3.9 and LazyFlavourWheel 1.3.
 - The poster's code (1.6 kB) loads only when the poster button is used.
 
 **Offline**
@@ -236,13 +238,13 @@ holds the layout maths, which has no DOM and is unit-tested.
 
 ## Files Manifest
 
-### New Files — Frontend (16)
+### New Files — Frontend (17)
 
 | File | Destination | Purpose |
 |------|-------------|---------|
 | `FlavourWheel.jsx` | `src/components/wheel/FlavourWheel.jsx` | The wheel: picker, reveal, profile and poster variants |
 | `wheelLayout.js` | `src/components/wheel/wheelLayout.js` | Pure layout maths: partition, zoom, labels, taps, ink |
-| `LazyFlavourWheel.jsx` | `src/components/wheel/LazyFlavourWheel.jsx` | `React.lazy` wrapper and the skeleton |
+| `LazyFlavourWheel.jsx` | `src/components/wheel/LazyFlavourWheel.jsx` | `React.lazy` wrapper, skeleton, preload, and the load-failure boundary |
 | `ResultsWheel.jsx` | `src/components/wheel/ResultsWheel.jsx` | The results Wheel tab and the poster button |
 | `ProfileWheelCard.jsx` | `src/components/wheel/ProfileWheelCard.jsx` | The Palate Profile wheel card |
 | `wheelTree.js` | `src/utils/wheelTree.js` | Picks, claimed ids, reveal states, profile heat (pure) |
@@ -253,6 +255,7 @@ holds the layout maths, which has no DOM and is unit-tested.
 | `setup.js` | `tests/components/setup.js` | Cleanup and the `matchMedia` stub |
 | `FlavourWheel.test.jsx` | `tests/components/FlavourWheel.test.jsx` | Component tests |
 | `wheelPoster.test.js` | `tests/components/wheelPoster.test.js` | Poster layout and footer |
+| `LazyFlavourWheel.test.jsx` | `tests/components/LazyFlavourWheel.test.jsx` | A wheel that can't load takes only itself down |
 | `wheelLayout.test.js` | `tests/unit/wheelLayout.test.js` | Layout unit tests |
 | `wheelTree.test.js` | `tests/unit/wheelTree.test.js` | Tree helpers and offline wheel scoring |
 | `flavourWheel.spec.js` | `tests/e2e/flavourWheel.spec.js` | End-to-end: a solo game guessed on the wheel, then the results wheel |
@@ -265,7 +268,7 @@ holds the layout maths, which has no DOM and is unit-tested.
 | `package-lock.json` | `package-lock.json` | Lockfile for the above |
 | `GamePlayPage.jsx` | `src/pages/game/GamePlayPage.jsx` | Wheel / Type switch, picker, confirm bar, claimed dimming, per-turn reset |
 | `OfflineGamePlay.jsx` | `src/pages/game/OfflineGamePlay.jsx` | The same, scored on the device |
-| `GameSetupPage.jsx` | `src/pages/game/GameSetupPage.jsx` | Caches the wheel along with the bottle |
+| `GameSetupPage.jsx` | `src/pages/game/GameSetupPage.jsx` | Caches the wheel's tree along with the bottle, and preloads its code |
 | `GameResultsPage.jsx` | `src/pages/game/GameResultsPage.jsx` | Wheel tab |
 | `PalateProfilePage.jsx` | `src/pages/palate/PalateProfilePage.jsx` | Wheel card |
 | `gameStore.js` | `src/context/gameStore.js` | `submitGuess(text, flavourNodeId)` over REST and the socket |
@@ -275,7 +278,7 @@ holds the layout maths, which has no DOM and is unit-tested.
 | `cardCanvas.js` | `src/utils/cardCanvas.js` | Custom size, prebuilt ops, custom painters |
 | `sw.js` | `src/sw.js` | `/taxonomy/wheel` served StaleWhileRevalidate |
 | `a11y.css` | `src/styles/a11y.css` | No native outline on wheel segments (the wheel draws its own) |
-| `helpers.js` | `tests/e2e/helpers.js` | `signIn(browser, email, { guessBy })` |
+| `helpers.js` | `tests/e2e/helpers.js` | `signIn(browser, email, { guessBy })` and `rememberGuessBy(context, guessBy)` |
 | `endGame.spec.js`, `offlinePlay.spec.js`, `smoke.spec.js`, `soloGame.spec.js` | `tests/e2e/` | Sign in with `guessBy: 'type'`, since these specs guess by typing. `offlinePlay` gains an offline wheel test. |
 | `csp.spec.js` | `tests/pwa/csp.spec.js` | Signs in with `guessBy: 'type'` |
 
@@ -310,7 +313,7 @@ holds the layout maths, which has no DOM and is unit-tested.
 | `GamePlayPage.jsx`, `OfflineGamePlay.jsx` | `LazyFlavourWheel`, `useWheelTree`, `useGuessInputStore`, `wheelTree` helpers |
 | `GameResultsPage.jsx` | `ResultsWheel` |
 | `PalateProfilePage.jsx` | `ProfileWheelCard` |
-| `GameSetupPage.jsx` | `fetchAndCacheWheel` from `useWheelTree`, `wheelDrinkOf` |
+| `GameSetupPage.jsx` | `fetchAndCacheWheel` from `useWheelTree`, `preloadFlavourWheel` from `LazyFlavourWheel`, `wheelDrinkOf` |
 | `offlineGame.js` | `matchWheelPick` from `wheelTree.js` |
 | backend `app.js` | `require("./routes/taxonomy")` |
 | backend `gameService.js` | `require("./taxonomyService")` |
@@ -384,10 +387,11 @@ The ETag changes on the next request, through `updatedAt`.
 | Keyboard only | Tab reaches the cluster ring, then the descriptor ring; arrows move; Enter picks or zooms; Escape zooms out; focus ring visible |
 | Screen reader | Segments read "Red fruit, flavour group, 1 point" / "Raspberry, Red fruit, 2 points" |
 | Set up a game, go offline, play on the wheel | Wheel draws from the device; pick scored; game syncs once online |
+| Wheel code unreachable (offline before it was ever loaded) | Only the wheel is replaced: "The flavour wheel couldn't load." with Try again and Guess by typing |
 | Results → Wheel | Found (gold ✓), missed (white dashed), wrong (red); notes without a node counted below |
 | Save wheel poster | 2160×2920 PNG; footer reads "Flavour group (inner ring) = 1 point · Specific note (outer ring) = 2 points" |
 | Palate Profile | "Your Flavour Wheel" card, legend "Hit rate: low → high", drink switch |
-| `npm test` (frontend) | 1,608 unit + 14 component tests pass |
+| `npm test` (frontend) | 1,608 unit + 15 component tests pass |
 | `npx playwright test --project=smoke` | Includes `flavourWheel.spec.js` and the offline wheel test |
 | `npm test` (backend) | 53 suites, 2,398 tests pass |
 

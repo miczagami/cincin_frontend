@@ -27,6 +27,7 @@ import { useAppSettings } from '../../context/appConfigStore';
 import { bottleCache } from '../../services/api';
 import { cacheBottle, getCachedBottle, getGameInProgress } from '../../utils/offlineGame';
 import { fetchAndCacheWheel } from '../../hooks/useWheelTree';
+import { preloadFlavourWheel } from '../../components/wheel/LazyFlavourWheel';
 import { wheelDrinkOf } from '../../utils/wheelTree';
 import { offlineBottle, startOfflineGame, resumeOfflineGame } from '../../utils/offlinePlay';
 import OfflineGamePlay from './OfflineGamePlay';
@@ -112,6 +113,8 @@ export default function GameSetupPage() {
     // game's taste level, once games have one, gets its own wheel; until then the wheel is every node
     fetchAndCacheWheel(wheelDrinkOf(bottle.category), config.tasteMode || null)
       .catch(() => { /* not saved: offline, the guess is typed */ });
+    // With the wheel's code, which the game would otherwise fetch only once it is drawn
+    preloadFlavourWheel();
   }, [bottle?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleAddPlayer = () => {

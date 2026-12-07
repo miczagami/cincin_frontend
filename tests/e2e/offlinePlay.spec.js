@@ -5,7 +5,7 @@
  */
 import { test, expect } from '@playwright/test';
 import {
-  signIn as signInAs, fillLogin, pickBottle, api, toast, currentUserId, BOTTLE, BOTTLE_ID,
+  rememberGuessBy, signIn as signInAs, fillLogin, pickBottle, api, toast, currentUserId, BOTTLE, BOTTLE_ID,
 } from './helpers';
 
 /** These games are guessed by typing (the flavour wheel, the default, has its own spec). */
@@ -769,6 +769,7 @@ test('an open tab of the app gives way to a newer version of the app upgrading t
 // can't upgrade until that tab is closed
 test('while a tab of an older version of the app holds the device\'s storage, offline play tells the host rather than hanging, and plays once that tab is closed', async ({ browser }) => {
   const context = await browser.newContext();
+  await rememberGuessBy(context, 'type');
   const older = await context.newPage();
   await older.goto('/favicon.svg');
   await older.evaluate(() => new Promise((resolve, reject) => {

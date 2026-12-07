@@ -300,6 +300,7 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
             selectedId={pendingNode?.id || null}
             dimmedIds={dimmedIds}
             onSelect={setPendingNode}
+            fallbackAction={{ label: 'Guess by typing', onClick: () => setGuessInput('type') }}
           />
           <div className="sticky bottom-0 z-20 -mx-5 px-5 pt-3 pb-4 mt-3 bg-cin-espresso/95 backdrop-blur border-t border-cin-border">
             <p className="text-sm text-center mb-2 min-h-[1.25rem]" aria-live="polite">

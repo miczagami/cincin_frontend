@@ -66,7 +66,7 @@ self.addEventListener('message', (event) => {
 const apiRoute = (path) => ({ url }) => isCinCinApiRequest(url, API_BASE, path);
 
 // Taxonomy data changes rarely: serve from cache, revalidate in the background
-registerRoute(apiRoute(/^\/scan\/taxonomy/i), new StaleWhileRevalidate({
+registerRoute(apiRoute(/^\/(scan\/taxonomy|taxonomy\/wheel)/i), new StaleWhileRevalidate({
   cacheName: WORKER_CACHES.taxonomy,
   plugins: [new ExpirationPlugin({ maxEntries: 10, maxAgeSeconds: 7 * DAY }), new CacheableResponsePlugin({ statuses: [0, 200] })],
 }));

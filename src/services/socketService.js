@@ -116,7 +116,9 @@ export function leaveGame(gameId) {
 export const startGame = (gameId) => emitWithAck('game:start', { gameId });
 
 /** Submit a guess for the current simultaneous round. Resolves with this player's private result. */
-export const submitGuess = (gameId, guessText) => emitWithAck('game:guess', { gameId, guessText });
+// A guess picked on the flavour wheel names its node (flavourNodeId, Priority 14)
+export const submitGuess = (gameId, guessText, flavourNodeId = null) =>
+  emitWithAck('game:guess', { gameId, guessText, ...(flavourNodeId && { flavourNodeId }) });
 
 export const optOut = (gameId) => emitWithAck('game:opt-out', { gameId });
 

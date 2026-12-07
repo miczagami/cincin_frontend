@@ -20,8 +20,10 @@ import useToast from '../../hooks/useToast';
 import { ScreenHeader, Button, Card, Pill } from '../../components/ui';
 import { resultsOffer } from '../../utils/gameStatus';
 import { isSoloGame, soloSummary } from '../../utils/soloGame';
+import ResultsWheel from '../../components/wheel/ResultsWheel';
 
-const TABS = ['Leaderboard', 'Tasting Notes', 'Breakdown'];
+// Wheel (Priority 14): the notes on the flavour wheel, next to their list
+const TABS = ['Leaderboard', 'Tasting Notes', 'Wheel', 'Breakdown'];
 // A solo game has no one to rank
 const SOLO_TABS = TABS.filter((tab) => tab !== 'Leaderboard');
 
@@ -203,6 +205,9 @@ export default function GameResultsPage() {
               )}
             </div>
           )}
+
+          {/* Wheel tab: the revealed notes on the flavour wheel */}
+          {tab === 'Wheel' && <ResultsWheel results={results} />}
 
           {/* Breakdown tab */}
           {tab === 'Breakdown' && (

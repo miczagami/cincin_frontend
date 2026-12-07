@@ -230,12 +230,13 @@ const useGameStore = create((set, get) => ({
   },
 
   // ── Submit guess ──
-  submitGuess: async (guessText) => {
+  // `flavourNodeId`: the node a guess picked on the flavour wheel is (Priority 14); none when typed
+  submitGuess: async (guessText, flavourNodeId = null) => {
     set({ isLoading: true, error: null });
     try {
       const { gameId, config } = get();
       if (config.multiplayerType !== 'PASS_THE_PHONE') {
-        const result = await socketService.submitGuess(gameId, guessText);
+        const result = await socketService.submitGuess(gameId, guessText, flavourNodeId);
         // The reveal may already have arrived if this was the last submission of the round
         set((s) => ({
           lastGuessResult: toGuessResult(result),
@@ -245,7 +246,9 @@ const useGameStore = create((set, get) => ({
         }));
         return { success: true, data: result };
       }
-      const result = await gamesApi.submitGuess(gameId, { guessText, ...get()._turnIdentity() });
+      const result = await gamesApi.submitGuess(gameId, {
+        guessText, ...(flavourNodeId && { flavourNodeId }), ...get()._turnIdentity(),
+      });
       set({ lastGuessResult: toGuessResult(result), isLoading: false });
       await get().refreshState(gameId);
       return { success: true, data: result };

@@ -6,7 +6,10 @@
  * Content-Security-Policy-Report-Only header as the built _headers file (vite.config.js).
  */
 import { test, expect } from '@playwright/test';
-import { signIn, signUp, declareAge, pickBottle } from '../e2e/helpers';
+import { signIn as signInAs, signUp, declareAge, pickBottle } from '../e2e/helpers';
+
+/** These games are guessed by typing (the flavour wheel, the default, has its own spec). */
+const signIn = (browser, email) => signInAs(browser, email, { guessBy: 'type' });
 
 /** The script URL of the worker controlling the page, once one does. */
 async function controllingWorker(page) {

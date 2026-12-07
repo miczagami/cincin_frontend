@@ -59,11 +59,20 @@ async function closeEarlierTestsContexts() {
   }
 }
 
-/** Sign in through the login form in a fresh browser context. */
-export async function signIn(browser, email) {
+/** The device's remembered way to guess ('wheel', the default, or 'type'): src/context/guessInputStore.js. */
+const GUESS_INPUT_KEY = 'cin_guess_input';
+
+/**
+ * Sign in through the login form in a fresh browser context. With `guessBy: 'type'` the device
+ * remembers typed guesses, so games open on the text input rather than the flavour wheel.
+ */
+export async function signIn(browser, email, { guessBy } = {}) {
   await closeEarlierTestsContexts();
   const context = await browser.newContext();
   signInContexts.set(context, test.info().testId);
+  if (guessBy) {
+    await context.addInitScript(([key, value]) => { localStorage.setItem(key, value); }, [GUESS_INPUT_KEY, guessBy]);
+  }
   const page = await context.newPage();
   await page.goto('/auth/login');
   await fillLogin(page, email);

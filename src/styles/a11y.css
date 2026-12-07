@@ -34,6 +34,10 @@
     box-shadow: 0 0 0 2px rgba(203, 161, 53, 0.25);
   }
 
+  /* Flavour wheel segments draw their own focus ring (FlavourWheel.jsx) */
+  .cin-wheel-seg:focus,
+  .cin-wheel-seg:focus-visible { outline: none; }
+
   .cin-toggle:focus-visible {
     outline-offset: 3px;
     border-radius: 999px;

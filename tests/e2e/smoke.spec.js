@@ -4,7 +4,10 @@
  * against a freshly seeded database — see tests/e2e/README.md.
  */
 import { test, expect } from '@playwright/test';
-import { signIn, signUp, declareAge, pickBottle, emailedLink, currentUserId, PASSWORD, api } from './helpers';
+import { signIn as signInAs, signUp, declareAge, pickBottle, emailedLink, currentUserId, PASSWORD, api } from './helpers';
+
+/** These games are guessed by typing (the flavour wheel, the default, has its own spec). */
+const signIn = (browser, email) => signInAs(browser, email, { guessBy: 'type' });
 import { roundOptions, guessTimerOptions } from '../../src/utils/gameLimits.js';
 import { readAppSettings } from '../../src/utils/appSettings.js';
 

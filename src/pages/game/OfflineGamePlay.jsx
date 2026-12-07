@@ -12,15 +12,44 @@
  *
  * A solo game (#97) has no one to pass the phone to: each round goes from the guess to its result
  * and on to the next round, with the notes found so far on screen, and no scoreboard rank.
+ *
+ * Priority 14: guesses can be picked on the flavour wheel here too, from the wheel saved on the
+ * device with the bottle (offlineGame.js cacheWheel). The engine scores a pick by its node, as the
+ * server does, and the sync sends the node with the guess.
  */
 
-import { useState, useReducer, useCallback, useEffect, useRef } from 'react';
+import { useState, useReducer, useCallback, useEffect, useRef, useMemo } from 'react';
 import { Button, Card, Input, Pill } from '../../components/ui';
 import FocusTrap from '../../components/ui/FocusTrap';
 import { saveOfflineGame, keepGameInProgress, discardGameInProgress } from '../../utils/offlineGame';
 import {
   offlineGameRecord, gameInProgress, isSoloOfflineGame, foundNotes,
 } from '../../utils/offlinePlay';
+import useGuessInputStore from '../../context/guessInputStore';
+import useWheelTree from '../../hooks/useWheelTree';
+import LazyFlavourWheel from '../../components/wheel/LazyFlavourWheel';
+import { claimedNodeIds, wheelDrinkOf, wheelPick } from '../../utils/wheelTree';
+
+/** Wheel | Type: how the player makes this guess. */
+function GuessInputSwitch({ value, onChange }) {
+  const options = [['wheel', 'Wheel'], ['type', 'Type']];
+  return (
+    <div role="radiogroup" aria-label="Guess with" className="flex p-1 mb-3 rounded-full bg-cin-surface border border-cin-border">
+      {options.map(([key, text]) => (
+        <button
+          key={key}
+          type="button"
+          role="radio"
+          aria-checked={value === key}
+          onClick={() => onChange(key)}
+          className={`flex-1 rounded-full py-2 text-sm font-medium transition-colors ${value === key ? 'bg-cin-gold text-cin-espresso' : 'text-cin-muted'}`}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 const PHASE = {
   INTERSTITIAL: 'interstitial',
@@ -49,7 +78,16 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
   // Whether the device failed to keep the game in progress as the last turn ended
   const [keepFailed, setKeepFailed] = useState(false);
   // The engine changes in place, so each move it makes renders the page again
-  const [, engineMoved] = useReducer((n) => n + 1, 0);
+  const [moves, engineMoved] = useReducer((n) => n + 1, 0);
+
+  // ── Flavour wheel (Priority 14), from the copy kept on the device ──
+  const { guessInput, setGuessInput } = useGuessInputStore();
+  const [pendingNode, setPendingNode] = useState(null);
+  const { tree: wheelTree, status: wheelStatus } = useWheelTree(
+    game.bottle ? wheelDrinkOf(game.bottle.category) : null, null, { enabled: !!game.bottle },
+  );
+  const wheelReady = wheelStatus === 'ready' && wheelTree?.children?.length > 0;
+  const useWheel = guessInput === 'wheel' && wheelReady;
 
   // Each write to the device waits for the one before: one begun later could otherwise land first,
   // and keep an older turn, or keep the game in progress after it was saved as ended
@@ -104,11 +142,13 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
     return false;
   };
 
-  const handleGuess = () => {
-    const text = guessText.trim();
+  // A typed guess, or (`node`) one picked on the wheel, scored by its node
+  const handleGuess = (node = null) => {
+    const text = node ? node.name : guessText.trim();
     if (!text) return;
-    setLastResult(game.submitGuess(text));
+    setLastResult(game.submitGuess(text, node && wheelPick(wheelTree, node.id)));
     setGuessText('');
+    setPendingNode(null);
     // Over as soon as it is guessed, so the device keeps the guess even if the app closes on its result
     turnOver();
     setPhase(PHASE.FEEDBACK);
@@ -132,6 +172,12 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
 
   const player = game.currentPlayer;
   const found = foundNotes(game);
+  // The notes a solo game has found are on screen: the wheel greys out the nodes they name, no more
+  const foundKey = found.join('|');
+  const dimmedIds = useMemo(
+    () => (solo && wheelTree ? claimedNodeIds(wheelTree, found) : new Set()),
+    [solo, wheelTree, foundKey], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const notKept = keepFailed && <p className="text-cin-red text-xs text-center my-3 max-w-sm mx-auto" role="status">{NOT_KEPT_NOTE}</p>;
 
   if (phase === PHASE.ENDED) {
@@ -242,14 +288,42 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
         </p>
       )}
 
+      {wheelReady && <GuessInputSwitch value={guessInput} onChange={setGuessInput} />}
+
+      {useWheel && (
+        <div className="mb-4">
+          {/* A fresh wheel each turn: nothing picked, zoomed out */}
+          <LazyFlavourWheel
+            key={moves}
+            tree={wheelTree}
+            variant="picker"
+            selectedId={pendingNode?.id || null}
+            dimmedIds={dimmedIds}
+            onSelect={setPendingNode}
+          />
+          <div className="sticky bottom-0 z-20 -mx-5 px-5 pt-3 pb-4 mt-3 bg-cin-espresso/95 backdrop-blur border-t border-cin-border">
+            <p className="text-sm text-center mb-2 min-h-[1.25rem]" aria-live="polite">
+              {pendingNode
+                ? <span className="text-cin-cream font-medium">{pendingNode.name} · {pendingNode.points} {pendingNode.points === 1 ? 'pt' : 'pts'}</span>
+                : <span className="text-cin-muted">Tap a flavour group or a specific note</span>}
+            </p>
+            <Button variant="primary" className="w-full" onClick={() => handleGuess(pendingNode)} disabled={!pendingNode}>
+              Submit Guess
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {!useWheel && (
       <Card className="mb-4">
         <Input placeholder="Type a tasting note..." value={guessText} maxLength={MAX_GUESS_LENGTH}
           onChange={(e) => setGuessText(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && handleGuess()} autoFocus />
-        <Button variant="primary" className="w-full mt-3" onClick={handleGuess} disabled={!guessText.trim()}>
+        <Button variant="primary" className="w-full mt-3" onClick={() => handleGuess()} disabled={!guessText.trim()}>
           Submit Guess
         </Button>
       </Card>
+      )}
 
       {/* Opt-out: alone, the player ends the game instead */}
       {solo ? null : !confirmOptOut ? (

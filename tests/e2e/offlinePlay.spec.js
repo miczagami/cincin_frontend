@@ -5,8 +5,11 @@
  */
 import { test, expect } from '@playwright/test';
 import {
-  signIn, fillLogin, pickBottle, api, toast, currentUserId, BOTTLE, BOTTLE_ID,
+  signIn as signInAs, fillLogin, pickBottle, api, toast, currentUserId, BOTTLE, BOTTLE_ID,
 } from './helpers';
+
+/** These games are guessed by typing (the flavour wheel, the default, has its own spec). */
+const signIn = (browser, email) => signInAs(browser, email, { guessBy: 'type' });
 
 /** Wait until game setup has saved the bottle `id`, with its tasting notes, for offline play. */
 async function savedForOffline(page, id) {
@@ -122,6 +125,51 @@ test("a pass-the-phone game played offline, with guests and an opt-out, syncs on
 
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page).toHaveURL(/\/$/);
+});
+
+/** Wait until game setup has saved the flavour wheel for `drink` (any mode) for offline play. */
+async function wheelSavedForOffline(page, drink) {
+  await expect.poll(() => page.evaluate((key) => new Promise((resolve) => {
+    const open = indexedDB.open('cincin-offline');
+    open.onerror = () => resolve(false);
+    open.onsuccess = () => {
+      const db = open.result;
+      if (!db.objectStoreNames.contains('cached-data')) return resolve(false);
+      const get = db.transaction('cached-data').objectStore('cached-data').get(key);
+      get.onsuccess = () => resolve(Boolean(get.result));
+      get.onerror = () => resolve(false);
+    };
+  }), `wheel:${drink}:ALL`)).toBe(true);
+}
+
+// Priority 14: game setup saves the bottle's flavour wheel with it, so with no connection the
+// wheel still draws, a pick is scored on the device by its node, and the game syncs with it
+test('with no connection the flavour wheel still draws from the device, and a pick on it is scored and synced', async ({ browser }) => {
+  const page = await signInAs(browser, 'host@test.com');
+  await pickBottle(page);
+  await savedForOffline(page, BOTTLE_ID);
+  await wheelSavedForOffline(page, 'WINE');
+  await page.getByRole('button', { name: /^Solo/ }).click();
+  await page.context().setOffline(true);
+  await page.getByRole('button', { name: /create game/i }).click();
+
+  await expect(page.getByRole('group', { name: 'Wine flavour wheel' })).toBeVisible();
+  // A producer's specific note: 3
+  await page.locator('[aria-label="cherry, flavour group, 1 point"]').click();
+  await page.locator('[aria-label="Rainier cherry, cherry, 2 points"]').click();
+  await expect(page.getByText('Rainier cherry · 2 pts')).toBeVisible();
+  await page.getByRole('button', { name: /submit guess/i }).click();
+  await expect(page.getByText('Correct!', { exact: true })).toBeVisible();
+  await expect(page.getByText('Your score: 3')).toBeVisible();
+  await page.getByRole('button', { name: 'Next Round' }).click();
+  await page.getByRole('button', { name: /^end game$/i }).click();
+  await page.getByRole('dialog', { name: 'End Game?' }).getByRole('button', { name: /^end game$/i }).click();
+  await expect(page.getByText(/saved on this device/i)).toBeVisible();
+
+  await page.context().setOffline(false);
+  await expect(toast(page, 'now in your history')).toHaveCount(1);
+  const [synced] = (await api(page, 'GET', '/games/history?limit=1'));
+  expect(synced).toMatchObject({ bottle: { id: BOTTLE_ID }, yourScore: 3 });
 });
 
 // A solo game (#97) is replayed by the server in COMPETITIVE mode: played so on the device, a note

@@ -32,6 +32,7 @@ import useSubscriptionStore from '../../context/subscriptionStore';
 import { OfflineBanner } from '../../components/ui/OfflineBanner';
 import { ScreenHeader, Button, Card, Pill, Spinner } from '../../components/ui';
 import { colors, drinkColors, alpha, fonts } from '../../theme/brand';
+import ProfileWheelCard from '../../components/wheel/ProfileWheelCard';
 
 // ── Custom tooltip for the trend chart ──
 function TrendTooltip({ active, payload }) {
@@ -297,6 +298,9 @@ export default function PalateProfilePage() {
           </div>
         </Card>
       )}
+
+      {/* Priority 14: hit rate on the flavour wheel */}
+      <ProfileWheelCard categoryAccuracy={categoryAccuracy} drinkTypeAccuracy={drinkTypeAccuracy} />
 
       {/* Category Accuracy (full list) */}
       {categoryAccuracy && categoryAccuracy.length > 0 && (

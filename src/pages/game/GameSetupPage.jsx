@@ -13,6 +13,10 @@
  *
  * Solo (#97): the player plays the bottle on their own, as training. It is a pass-the-phone game with
  * no guests and no club, so there is no one to wait for: it starts as it is created, with no lobby.
+ *
+ * Taste level (Priority 10): Casual, Enthusiast or Expert, Casual to start with. It sets how much of
+ * the drink's flavour taxonomy the wheel and the guess box's suggestions offer, for every player;
+ * scoring is the same at each.
  */
 
 import { useState, useEffect, useCallback } from 'react';
@@ -29,6 +33,7 @@ import { cacheBottle, getCachedBottle, getGameInProgress } from '../../utils/off
 import { fetchAndCacheWheel } from '../../hooks/useWheelTree';
 import { preloadFlavourWheel } from '../../components/wheel/LazyFlavourWheel';
 import { wheelDrinkOf } from '../../utils/wheelTree';
+import { TASTE_LEVELS, tasteLevelOf } from '../../utils/tasteLevels';
 import { offlineBottle, startOfflineGame, resumeOfflineGame } from '../../utils/offlinePlay';
 import OfflineGamePlay from './OfflineGamePlay';
 import OfflineGameInProgress from './OfflineGameInProgress';
@@ -109,13 +114,18 @@ export default function GameSetupPage() {
     bottleCache.get(bottle.id)
       .then((answer) => cacheBottle(offlineBottle(answer)))
       .catch(() => { /* not saved: with no connection the game can't be played offline */ });
-    // And its drink's flavour wheel (Priority 14), so it can be guessed on with no connection too. The
-    // game's taste level, once games have one, gets its own wheel; until then the wheel is every node
-    fetchAndCacheWheel(wheelDrinkOf(bottle.category), config.tasteMode || null)
-      .catch(() => { /* not saved: offline, the guess is typed */ });
-    // With the wheel's code, which the game would otherwise fetch only once it is drawn
+    // With the flavour wheel's code, which the game would otherwise fetch only once it is drawn
     preloadFlavourWheel();
   }, [bottle?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // And the bottle's drink's flavour wheel (Priority 14) at the taste level chosen (Priority 10), so
+  // it can be guessed on with no connection too: saved again whenever the level changes
+  const tasteMode = tasteLevelOf(config.tasteMode);
+  useEffect(() => {
+    if (!bottle?.category) return;
+    fetchAndCacheWheel(wheelDrinkOf(bottle.category), tasteMode)
+      .catch(() => { /* not saved: offline, the guess is typed */ });
+  }, [bottle?.category, tasteMode]);
 
   const handleAddPlayer = () => {
     const name = newPlayerName.trim();
@@ -332,6 +342,35 @@ export default function GameSetupPage() {
             </button>
           ))}
         </div>
+      </section>
+
+      {/* Taste level (Priority 10): what the flavour wheel and suggestions offer */}
+      <section className="mb-5">
+        <label id="taste-level-label" className="text-xs text-cin-muted mb-2 block">Taste Level</label>
+        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-labelledby="taste-level-label">
+          {TASTE_LEVELS.map((level) => {
+            const chosen = tasteMode === level.value;
+            return (
+              <button
+                key={level.value}
+                type="button"
+                role="radio"
+                aria-checked={chosen}
+                onClick={() => updateConfig({ tasteMode: level.value })}
+                className={`py-2.5 px-2 rounded-lg text-center transition-all
+                  ${chosen
+                    ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
+                    : 'bg-cin-surface border border-cin-border text-cin-muted'}`}
+              >
+                <span className="text-[11px] font-semibold block">{level.label}</span>
+                <span className="text-[10px] opacity-70">{level.desc}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[10px] text-cin-muted mt-1.5">
+          Sets which flavours the wheel and suggestions offer. Scoring is the same at every level.
+        </p>
       </section>
 
       {/* Scoreboard visibility, opt-out timing, players and club: there are none for a solo game */}

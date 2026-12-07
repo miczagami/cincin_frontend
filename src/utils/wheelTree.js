@@ -8,6 +8,8 @@ const lower = (text) => String(text || '').trim().toLowerCase();
 
 /** The bottle category a wheel is fetched for: the API's drink names. */
 export const WHEEL_DRINKS = ['WINE', 'BEER', 'SPIRITS', 'SAKE', 'OTHER'];
+/** The drinks with a flavour tree of their own (Priority 10): OTHER has none. */
+export const TREE_DRINKS = ['WINE', 'BEER', 'SPIRITS', 'SAKE'];
 
 export function wheelDrinkOf(category) {
   const drink = String(category || '').toUpperCase();

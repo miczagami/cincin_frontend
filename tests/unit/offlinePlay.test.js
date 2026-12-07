@@ -123,12 +123,12 @@ test('a game in progress resumed from the device carries on at the same round an
   ]);
 });
 
-test("a resumed game syncs every turn, those before it was kept and after, with the setup's mode, rounds and timer", () => {
+test("a resumed game syncs every turn, those before it was kept and after, with the setup's mode, rounds, timer and taste level", () => {
   const game = startOfflineGame({
     bottle: offlineBottle(CACHE_ANSWER),
     hostName: 'Test Host',
     guestPlayerNames: ['Sam'],
-    config: { gameMode: 'COMPETITIVE', roundTimer: 90, maxRounds: 10 },
+    config: { gameMode: 'COMPETITIVE', roundTimer: 90, maxRounds: 10, tasteMode: 'ENTHUSIAST' },
   });
   game.submitGuess('Rainier cherry');
   game.advanceTurn();
@@ -143,6 +143,7 @@ test("a resumed game syncs every turn, those before it was kept and after, with 
     mode: 'COMPETITIVE',
     roundTimerSecs: 90,
     maxRounds: 10,
+    tasteMode: 'ENTHUSIAST',
     guestPlayerNames: ['Sam'],
     rounds: [{ guesses: [{ guessText: 'Rainier cherry' }, { optOut: true, guestIndex: 0 }] }, { guesses: [{ guessText: 'vanilla' }] }],
     endReason: 'HOST_ENDED',
@@ -280,4 +281,14 @@ test('a solo offline game resumed from the device is still played in competitive
   assert.equal(isSoloOfflineGame(resumed), true);
   assert.equal(resumed.submitGuess('vanilla').isCorrect, false);
   assert.equal(resumed.toSyncPayload().mode, 'COMPETITIVE');
+});
+
+// Priority 10: an offline game is played at the taste level chosen, Casual unless one was
+test('an offline game keeps the taste level set up, and is Casual without one', () => {
+  const start = (config) => startOfflineGame({
+    bottle: offlineBottle(CACHE_ANSWER), hostName: 'Test Host', guestPlayerNames: [], config: { maxRounds: 5, roundTimer: 60, ...config },
+  });
+  assert.equal(start({ tasteMode: 'EXPERT' }).config.tasteMode, 'EXPERT');
+  assert.equal(start({}).config.tasteMode, 'CASUAL');
+  assert.equal(start({ tasteMode: 'nonsense' }).config.tasteMode, 'CASUAL');
 });

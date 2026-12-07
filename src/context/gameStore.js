@@ -20,6 +20,7 @@ import { appSettings } from './appConfigStore';
 import { isNoConnection } from '../utils/offlinePlay';
 import { toStatus } from '../utils/gameStatus';
 import { SOLO_MODE } from '../utils/soloGame';
+import { TREE_DRINKS } from '../utils/wheelTree';
 
 // ─── Backend → UI normalisers ───
 
@@ -59,6 +60,7 @@ function fromGameState(state, prevConfig) {
       maxRounds: game.maxRounds,
       optOutTiming: game.optOutTiming,
       scoreboardVisible: game.scoreboardVisible,
+      tasteMode: game.tasteMode || prevConfig?.tasteMode || 'CASUAL',
     },
   };
 }
@@ -104,6 +106,8 @@ const useGameStore = create((set, get) => ({
     ...defaultGameSetup(),
     optOutTiming: 'START_OF_ROUND',
     scoreboardVisible: true,
+    // Priority 10: how much of the flavour taxonomy the wheel and autocomplete offer
+    tasteMode: 'CASUAL', // 'CASUAL' | 'ENTHUSIAST' | 'EXPERT'
     cellarClubId: null, // Phase 3: tag game to club
   },
   guestPlayerNames: [],
@@ -169,6 +173,7 @@ const useGameStore = create((set, get) => ({
         maxRounds: config.maxRounds,
         optOutTiming: config.optOutTiming,
         scoreboardVisible: config.scoreboardVisible,
+        tasteMode: config.tasteMode,
         ...(cellarClubId ? { cellarClubId } : {}),
         ...(config.multiplayerType === 'PASS_THE_PHONE' && !solo ? { guestPlayerNames } : {}),
       };
@@ -326,7 +331,11 @@ const useGameStore = create((set, get) => ({
   searchTaxonomy: async (query) => {
     if (!query || query.length < 2) { set({ taxonomySuggestions: [] }); return; }
     try {
-      const results = await scanApi.taxonomySearch({ q: query });
+      // Priority 10: the bottle's drink's tree, at the game's taste level (every drink's for one with
+      // no tree of its own)
+      const { bottle, config } = get();
+      const drinkType = TREE_DRINKS.includes(bottle?.category) ? bottle.category : undefined;
+      const results = await scanApi.taxonomySearch({ q: query, ...(drinkType && { drinkType }), ...(config.tasteMode && { mode: config.tasteMode }) });
       set({ taxonomySuggestions: (results || []).map((n) => ({ ...n, isSpecific: !n.isGeneric })) });
     } catch { set({ taxonomySuggestions: [] }); }
   },
@@ -379,7 +388,7 @@ const useGameStore = create((set, get) => ({
     claimedNotes: [], scores: {}, lastGuessResult: null, roundResults: null,
     submittedPlayers: [], waitingForResults: false, disconnectedPlayers: [], gamePaused: false, endFailedGameId: null,
     guestPlayerNames: [],
-    config: { multiplayerType: 'PASS_THE_PHONE', gameMode: 'PARALLEL', ...defaultGameSetup(appSettings()), optOutTiming: 'START_OF_ROUND', scoreboardVisible: true, cellarClubId: null },
+    config: { multiplayerType: 'PASS_THE_PHONE', gameMode: 'PARALLEL', ...defaultGameSetup(appSettings()), optOutTiming: 'START_OF_ROUND', scoreboardVisible: true, tasteMode: 'CASUAL', cellarClubId: null },
     isLoading: false, error: null,
     });
   },

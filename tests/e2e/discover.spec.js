@@ -26,10 +26,10 @@ async function openDiscover(browser, items) {
   return page;
 }
 
-test('a sponsored tasting with a bonus shows "Featured · Bonus points", never a multiplier or a time window', async ({ browser }) => {
+test('a sponsored tasting with a bonus shows how many points, never a multiplier or a time window', async ({ browser }) => {
   const page = await openDiscover(browser, [SPONSORED]);
 
-  await expect(page.getByText('Featured · Bonus points', { exact: true })).toBeVisible();
+  await expect(page.getByText('Featured · +10 bonus points', { exact: true })).toBeVisible();
   await expect(page.getByText(/multiplier|×|\b\d+x\b|double|weekend|today only|limited time/i)).toHaveCount(0);
 });
 

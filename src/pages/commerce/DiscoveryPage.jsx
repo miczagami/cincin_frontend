@@ -20,6 +20,7 @@ import useCommerceStore from '../../context/commerceStore';
 import useSubscriptionStore from '../../context/subscriptionStore';
 import { ScreenHeader, Button, Card, Pill, Spinner } from '../../components/ui';
 import { colors, alpha } from '../../theme/brand';
+import { sponsoredBonusText } from '../../utils/sponsoredBonus';
 
 export default function DiscoveryPage() {
   const navigate = useNavigate();
@@ -84,8 +85,8 @@ export default function DiscoveryPage() {
                 <div className="flex justify-between items-center mb-2">
                   <Pill variant="warning">Sponsored</Pill>
                   {/* The API's flat bonus, 0 once the player has earned it for this bottle */}
-                  {item.bonusPoints > 0 && (
-                    <Pill color="green">Featured · Bonus points</Pill>
+                  {sponsoredBonusText(item.bonusPoints) && (
+                    <Pill color="green">{sponsoredBonusText(item.bonusPoints)}</Pill>
                   )}
                 </div>
               )}

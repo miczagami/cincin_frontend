@@ -24,6 +24,26 @@ import useSignOut from '../../hooks/useSignOut';
 import LogOutDiscardDialog from '../../components/layout/LogOutDiscardDialog';
 import { ScreenHeader, Button, Card, Toggle, Input } from '../../components/ui';
 
+/** A card of notification switches, each `{ label, key, name?, hint? }` (`name`: the switch's own name, if not its label). */
+function NotificationSwitches({ items, prefs, onToggle }) {
+  return (
+    <Card>
+      {items.map((item, i) => (
+        <div
+          key={item.key}
+          className={`flex items-center justify-between py-3 ${i < items.length - 1 ? 'border-b border-cin-border' : ''}`}
+        >
+          <div className="mr-4">
+            <span className="text-sm text-cin-cream font-body">{item.label}</span>
+            {item.hint && <p className="text-xs text-cin-muted font-body mt-0.5">{item.hint}</p>}
+          </div>
+          <Toggle label={item.name || item.label} checked={prefs[item.key]} onChange={() => onToggle(item.key)} />
+        </div>
+      ))}
+    </Card>
+  );
+}
+
 export default function SettingsPage() {
   const navigate = useNavigate();
   const toast = useToast();
@@ -41,6 +61,9 @@ export default function SettingsPage() {
     notifWeeklyDigests: false,
     notifEmail: true,
     notifPush: true,
+    // Off unless the player turns them on (frontend #73)
+    notifMarketingPush: false,
+    notifMarketingEmail: false,
   });
 
   // ── Data & Privacy ──
@@ -81,6 +104,8 @@ export default function SettingsPage() {
         notifWeeklyDigests: data.notifWeeklyDigests ?? false,
         notifEmail: data.notifEmail ?? true,
         notifPush: data.notifPush ?? true,
+        notifMarketingPush: data.notifMarketingPush ?? false,
+        notifMarketingEmail: data.notifMarketingEmail ?? false,
       });
       setB2bOptIn(data.b2bDataOptIn ?? false);
     } catch {
@@ -103,7 +128,9 @@ export default function SettingsPage() {
     const updated = { ...notifPrefs, [key]: !notifPrefs[key] };
     setNotifPrefs(updated);
     try {
-      await users.notificationPrefs(updated);
+      // Only the switch the player changed: the API records a change to a marketing switch as a
+      // consent given or withdrawn
+      await users.notificationPrefs({ [key]: updated[key] });
       toast.success('Notification preference updated.');
     } catch {
       setNotifPrefs(notifPrefs); // Revert
@@ -375,11 +402,11 @@ export default function SettingsPage() {
         </Card>
       </div>
 
-      {/* ── Notifications Section ── */}
+      {/* ── Notifications Section (frontend #73: games and clubs, offers and news, always on) ── */}
       <div className="mt-5">
         <h3 className="text-[11px] font-bold text-cin-muted uppercase tracking-wider mb-2">Notifications</h3>
-        <Card>
-          {[
+        <NotificationSwitches
+          items={[
             { label: 'Game invites', key: 'notifGameInvites' },
             { label: 'Club activity', key: 'notifCellarClubActivity' },
             { label: 'Season reminders', key: 'notifSeasonReminders' },
@@ -387,20 +414,24 @@ export default function SettingsPage() {
             { label: 'Weekly digests', key: 'notifWeeklyDigests' },
             { label: 'Email notifications', key: 'notifEmail' },
             { label: 'Push notifications', key: 'notifPush' },
-          ].map((item, i, arr) => (
-            <div
-              key={item.key}
-              className={`flex items-center justify-between py-3 ${
-                i < arr.length - 1 ? 'border-b border-cin-border' : ''
-              }`}
-            >
-              <span className="text-sm text-cin-cream font-body">{item.label}</span>
-              <Toggle
-                checked={notifPrefs[item.key]}
-                onChange={() => handleNotifToggle(item.key)}
-              />
-            </div>
-          ))}
+          ]}
+          prefs={notifPrefs}
+          onToggle={handleNotifToggle}
+        />
+        <h3 className="text-[11px] font-bold text-cin-muted uppercase tracking-wider mt-4 mb-2">Offers and news</h3>
+        <NotificationSwitches
+          items={[
+            { label: 'By notification', name: 'Offers and news by notification', hint: 'Off unless you turn it on', key: 'notifMarketingPush' },
+            { label: 'By email', name: 'Offers and news by email', hint: 'Every email has a one-tap unsubscribe', key: 'notifMarketingEmail' },
+          ]}
+          prefs={notifPrefs}
+          onToggle={handleNotifToggle}
+        />
+        <h3 className="text-[11px] font-bold text-cin-muted uppercase tracking-wider mt-4 mb-2">Always on</h3>
+        <Card>
+          <p className="text-xs text-cin-muted font-body">
+            Account, security, age-check and billing messages. These aren&apos;t marketing, so they can&apos;t be turned off.
+          </p>
         </Card>
       </div>
 

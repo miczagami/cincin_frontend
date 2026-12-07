@@ -127,8 +127,23 @@ export async function initPushNotifications() {
  */
 export async function requestPushPermission() {
   try {
-    const supported = await isPushSupported();
-    if (!supported) {
+    if (!FIREBASE_CONFIGURED || !("Notification" in window)) {
+      console.log("[Push] Not supported");
+      return false;
+    }
+
+    // The browser's prompt first, while the player's tap still counts: some browsers (Safari) only
+    // prompt then, and setting up Firebase first could take that moment away (frontend #73)
+    const permission = Notification.permission === "default"
+      ? await Notification.requestPermission()
+      : Notification.permission;
+    console.log("[Push] Permission result:", permission);
+
+    if (permission !== "granted") {
+      return false;
+    }
+
+    if (!(await isPushSupported())) {
       console.log("[Push] Not supported");
       return false;
     }
@@ -137,14 +152,6 @@ export async function requestPushPermission() {
     if (!_messaging) {
       const initialised = await initPushNotifications();
       if (!initialised) return false;
-    }
-
-    // Request browser notification permission
-    const permission = await Notification.requestPermission();
-    console.log("[Push] Permission result:", permission);
-
-    if (permission !== "granted") {
-      return false;
     }
 
     const swRegistration = await appServiceWorker();

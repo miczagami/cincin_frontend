@@ -20,7 +20,8 @@ const BUTTON_VARIANTS = {
 export function Button({ variant = 'primary', loading, children, className = '', ...props }) {
   const base = BUTTON_VARIANTS[variant] || BUTTON_VARIANTS.primary;
   return (
-    <button className={`${base} ${className}`} disabled={loading || props.disabled} {...props}>
+    // A button that is loading can't be pressed, whatever `disabled` it was given
+    <button className={`${base} ${className}`} {...props} disabled={Boolean(loading || props.disabled)}>
       {loading && <Loader2 className="w-4 h-4 animate-spin" />}
       {children}
     </button>
@@ -62,7 +63,8 @@ export function Eyebrow({ children }) {
   return <div className="cin-eyebrow">{children}</div>;
 }
 
-export function Toggle({ checked, onChange }) {
+/** A switch; `label` names it for screen readers when no text beside it does (aria-label). */
+export function Toggle({ checked, onChange, label }) {
   return (
     <div
       className={`cin-toggle ${checked ? 'bg-cin-gold' : 'bg-cin-border'}`}
@@ -71,6 +73,7 @@ export function Toggle({ checked, onChange }) {
       role="switch"
       tabIndex={0}
       aria-checked={checked}
+      aria-label={label}
     >
       <div className="cin-toggle-knob" style={{ left: checked ? 23 : 3 }} />
     </div>

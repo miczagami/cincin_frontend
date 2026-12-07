@@ -1,43 +1,35 @@
 // Unit tests: npm run test:unit
-// The game history page (#80) lists the games Recent Games does (played to the end, or expired), a
-// page of GET /games/history at a time, with "Load more" until the player has seen them all. The API
-// filters them and pages by cursor (miczagami/cincin_backend#56).
+// The game history page (#80) lists the games Recent Games does, a page of GET /games/history at a
+// time, with "Load more" until the player has seen them all.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NO_HISTORY, HISTORY_STATUSES, loadMoreHistory } from '../../src/utils/gameHistory.js';
+import { NO_HISTORY, loadMoreHistory } from '../../src/utils/gameHistory.js';
 
 /** A game as GET /games/history sends it, with only the fields these rules read. */
-const game = (gameId, status = 'COMPLETED') => ({ gameId, status, cursor: `cursor-${gameId}` });
+const game = (gameId, status = 'COMPLETED') => ({ gameId, status });
 
-/**
- * A history API holding `games`, newest first, that filters and pages them as the server does:
- * only the statuses asked, after the game whose cursor is `before`. It keeps the requests made.
- */
+/** A history API holding `games`, newest first, that pages them as the server does; it keeps the pages asked for. */
 function historyApi(games) {
   const asked = [];
-  const fetchPage = async (params) => {
-    asked.push(params);
-    const { limit, status, before } = params;
-    const kept = games.filter((g) => status.includes(g.status));
-    const from = before ? kept.findIndex((g) => g.cursor === before) + 1 : 0;
-    return kept.slice(from, from + limit);
+  const fetchPage = async ({ limit, offset }) => {
+    asked.push({ limit, offset });
+    return games.slice(offset, offset + limit);
   };
   return { fetchPage, asked };
 }
 
 const ids = (history) => history.games.map((g) => g.gameId);
 
-test('the first load asks for the first page of finished and expired games', async () => {
+test('the first load lists the first page of finished and expired games', async () => {
   const api = historyApi([game('a'), game('b', 'EXPIRED'), game('c', 'LOBBY'), game('d', 'IN_PROGRESS'), game('e', 'CANCELLED'), game('f')]);
 
   const history = await loadMoreHistory(NO_HISTORY, api.fetchPage, 20);
 
-  assert.deepEqual(HISTORY_STATUSES, ['COMPLETED', 'EXPIRED']);
   assert.deepEqual(ids(history), ['a', 'b', 'f']);
-  assert.deepEqual(api.asked, [{ limit: 20, status: ['COMPLETED', 'EXPIRED'] }]);
+  assert.deepEqual(api.asked, [{ limit: 20, offset: 0 }]);
 });
 
-test('after a full page there are more to load, and the next load asks for the games after its last', async () => {
+test('after a full page there are more to load, and the next load lists the page after it', async () => {
   const api = historyApi([game('a'), game('b'), game('c', 'LOBBY'), game('d'), game('e')]);
 
   const first = await loadMoreHistory(NO_HISTORY, api.fetchPage, 3);
@@ -45,7 +37,7 @@ test('after a full page there are more to load, and the next load asks for the g
   const second = await loadMoreHistory(first, api.fetchPage, 3);
 
   assert.deepEqual(ids(second), ['a', 'b', 'd', 'e']);
-  assert.deepEqual(api.asked.map(({ before }) => before), [undefined, 'cursor-d']);
+  assert.deepEqual(api.asked, [{ limit: 3, offset: 0 }, { limit: 3, offset: 3 }]);
 });
 
 test('a page shorter than asked for is the last: there are no more to load', async () => {
@@ -58,24 +50,36 @@ test('a page shorter than asked for is the last: there are no more to load', asy
   assert.equal(last.hasMore, false);
 });
 
-test('a full last page leaves one more load, which finds nothing and ends the history', async () => {
-  const api = historyApi([game('a'), game('b')]);
+// History also holds games in the lobby, in play or cancelled: a page of only those would add
+// nothing to the list, so "Load more" would seem to do nothing
+test('a load reads on past pages with no finished game, until it lists one', async () => {
+  const api = historyApi([game('a', 'LOBBY'), game('b', 'CANCELLED'), game('c', 'IN_PROGRESS'), game('d'), game('e')]);
 
-  const first = await loadMoreHistory(NO_HISTORY, api.fetchPage, 2);
-  const end = await loadMoreHistory(first, api.fetchPage, 2);
+  const history = await loadMoreHistory(NO_HISTORY, api.fetchPage, 2);
 
-  assert.deepEqual(ids(end), ['a', 'b']);
-  assert.equal(end.hasMore, false);
+  assert.deepEqual(ids(history), ['d']);
+  assert.deepEqual(api.asked, [{ limit: 2, offset: 0 }, { limit: 2, offset: 2 }]);
+  assert.equal(history.hasMore, true);
 });
 
-// The cursor is a game's own place in the history, so a game started meanwhile moves nothing
-test('a game the player starts meanwhile neither repeats nor skips a game on the next page', async () => {
+test('a load reads on past pages with no finished game, until the history ends', async () => {
+  const api = historyApi([game('a', 'LOBBY'), game('b', 'CANCELLED'), game('c', 'IN_PROGRESS')]);
+
+  const history = await loadMoreHistory(NO_HISTORY, api.fetchPage, 2);
+
+  assert.deepEqual(ids(history), []);
+  assert.equal(history.hasMore, false);
+});
+
+// History pages by position, newest first: a game the player starts meanwhile moves every game
+// down one, so the next page starts with the last game already listed
+test('a game already listed is not listed again when a newer game has moved the history down', async () => {
   const games = [game('a'), game('b'), game('c'), game('d')];
   const api = historyApi(games);
 
   const first = await loadMoreHistory(NO_HISTORY, api.fetchPage, 2);
-  games.unshift(game('new'));
+  games.unshift(game('new', 'LOBBY'));
   const second = await loadMoreHistory(first, api.fetchPage, 2);
 
-  assert.deepEqual(ids(second), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(ids(second), ['a', 'b', 'c']);
 });

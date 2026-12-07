@@ -64,22 +64,13 @@ const PLAYED = {
   playedAt: '2026-03-14T10:00:00.000Z',
 };
 
-/**
- * The page of `games` that GET /games/history at `url` answers, as the server does
- * (miczagami/cincin_backend#56): those in the statuses asked, after the game whose cursor is `before`.
- */
-function historyPage(url, games) {
-  const params = new URL(url).searchParams;
-  const statuses = params.getAll('status');
-  const kept = games.filter((g) => !statuses.length || statuses.includes(g.status)).map((g) => ({ cursor: `cursor-${g.gameId}`, ...g }));
-  const before = params.get('before');
-  const from = before ? kept.findIndex((g) => g.cursor === before) + 1 : 0;
-  return kept.slice(from, from + Number(params.get('limit')));
-}
-
 /** GET /games/history pages `games` as the server does. */
 function serveHistory(page, games) {
-  return page.route('**/api/games/history*', (route) => route.fulfill({ json: historyPage(route.request().url(), games) }));
+  return page.route('**/api/games/history*', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const offset = Number(params.get('offset') || 0);
+    return route.fulfill({ json: games.slice(offset, offset + Number(params.get('limit'))) });
+  });
 }
 
 test('once the last page is loaded, the list says so and offers no more', async ({ browser }) => {
@@ -98,8 +89,7 @@ test('once the last page is loaded, the list says so and offers no more', async 
   await expect(loadMore(page)).toHaveCount(0);
 });
 
-// History also holds games in the lobby, in play or cancelled, which Recent Games never lists: the
-// page asks only for the others
+// History also holds games in the lobby, in play or cancelled, which Recent Games never lists
 test('the history lists the games Recent Games would, with no "Load more" when one page holds them all', async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
   const games = [
@@ -131,12 +121,13 @@ test('when a page fails to load, the games already listed stay and "Load more" t
   const games = Array.from({ length: 21 }, (_, i) => ({ ...PLAYED, gameId: `g-${i}`, bottle: { ...PLAYED.bottle, name: `Bottle ${i}` } }));
   let failNext = false;
   await page.route('**/api/games/history*', (route) => {
-    const url = route.request().url();
-    if (new URL(url).searchParams.has('before') && failNext) {
+    const params = new URL(route.request().url()).searchParams;
+    const offset = Number(params.get('offset') || 0);
+    if (offset > 0 && failNext) {
       failNext = false;
       return route.fulfill({ status: 500, json: { error: 'boom' } });
     }
-    return route.fulfill({ json: historyPage(url, games) });
+    return route.fulfill({ json: games.slice(offset, offset + Number(params.get('limit'))) });
   });
   await page.goto('/game/history');
   await expect(gameList(page).getByRole('listitem')).toHaveCount(20);
@@ -205,18 +196,12 @@ test('an expired game is listed as expired, and opens to its results, which say 
   const page = await signIn(browser, 'host@test.com');
   const game = await api(page, 'POST', '/games', { bottleId: BOTTLE_ID, multiplayerType: 'PASS_THE_PHONE', guestPlayerNames: ['Guesty'] });
   await api(page, 'POST', `/games/${game.id}/start`);
-  // The server still has the game in play. To answer as it would once it expired the game, the
-  // history asked for is fetched with games in play too, and only this one of those is kept, as expired
   await page.route('**/api/games/history*', async (route) => {
-    const url = new URL(route.request().url());
-    if (url.searchParams.has('status')) url.searchParams.append('status', 'IN_PROGRESS');
-    const response = await route.fetch({ url: url.toString() });
+    const response = await route.fetch();
     const history = await response.json();
     await route.fulfill({
       response,
-      json: history
-        .filter((g) => g.gameId === game.id || g.status !== 'IN_PROGRESS')
-        .map((g) => (g.gameId === game.id ? { ...g, status: 'EXPIRED', bottle: { ...g.bottle, name: 'Left idle' } } : g)),
+      json: history.map((g) => (g.gameId === game.id ? { ...g, status: 'EXPIRED', bottle: { ...g.bottle, name: 'Left idle' } } : g)),
     });
   });
   await reportExpired(page, game.id);

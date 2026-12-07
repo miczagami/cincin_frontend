@@ -282,8 +282,7 @@ export const games = {
   advance: (gameId) => api.post(`/games/${gameId}/advance`),
   endGame: (gameId) => api.post(`/games/${gameId}/end`),
   results: (gameId) => api.get(`/games/${gameId}/results`),
-  // Several statuses go as status=COMPLETED&status=EXPIRED (miczagami/cincin_backend#56), not status[]=
-  history: (params) => api.get('/games/history', { params, paramsSerializer: { indexes: null } }),
+  history: (params) => api.get('/games/history', { params }),
 };
 
 export const bottleCache = {

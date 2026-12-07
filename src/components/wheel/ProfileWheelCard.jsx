@@ -1,13 +1,14 @@
 /**
  * The Palate Profile's wheel card (Priority 14, Pro): the player's hit rate on the flavour wheel,
- * each segment as strong as their hit rate on it (0.2 + 0.8 × rate). Fed from the per-category
- * palate stats, matched to the wheel's nodes by node id where a stat has one, else by name.
+ * each segment as strong as their hit rate on it (0.2 + 0.8 × rate). Fed from the palate stats by
+ * node of the drink's tree (nodeAccuracy, Priority 11); from an API without them, from the stats by
+ * category, matched to the wheel's nodes by name.
  * Starts on the drink the player has guessed most, and can be switched to another.
  */
 import { useMemo, useState } from 'react';
 import LazyFlavourWheel, { WheelPlaceholder } from './LazyFlavourWheel';
 import useWheelTree from '../../hooks/useWheelTree';
-import { heatFromStats } from '../../utils/wheelTree';
+import { heatFromStats, profileWheelStats } from '../../utils/wheelTree';
 import { Card } from '../ui';
 
 const DRINKS = [['WINE', 'Wine'], ['BEER', 'Beer'], ['SPIRITS', 'Spirits'], ['SAKE', 'Sake']];
@@ -19,10 +20,13 @@ function mostPlayed(drinkTypeAccuracy) {
   return top?.drinkType || 'WINE';
 }
 
-export default function ProfileWheelCard({ categoryAccuracy, drinkTypeAccuracy }) {
+export default function ProfileWheelCard({ nodeAccuracy, categoryAccuracy, drinkTypeAccuracy }) {
   const [drink, setDrink] = useState(() => mostPlayed(drinkTypeAccuracy));
   const { tree, status } = useWheelTree(drink);
-  const heat = useMemo(() => (tree ? heatFromStats(tree, categoryAccuracy) : {}), [tree, categoryAccuracy]);
+  const heat = useMemo(
+    () => (tree ? heatFromStats(tree, profileWheelStats(drink, { nodeAccuracy, categoryAccuracy })) : {}),
+    [tree, drink, nodeAccuracy, categoryAccuracy]
+  );
   const mapped = Object.keys(heat).length;
 
   return (

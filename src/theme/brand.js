@@ -51,6 +51,7 @@ export const drinkColors = {
   WINE: colors.wine,
   BEER: colors.gold,
   SPIRITS: colors.orange,
+  SAKE: colors.text, // rice white (Priority 10)
   OTHER: colors.muted,
 };
 

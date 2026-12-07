@@ -6,6 +6,7 @@
 
 import { OfflineGameEngine } from './offlineGame.js';
 import { SOLO_MODE, isSoloGame } from './soloGame.js';
+import { tasteLevelOf } from './tasteLevels.js';
 
 /**
  * The bottle as it is saved on the device (cacheBottle) from the server's cache answer: the bottle,
@@ -31,6 +32,7 @@ export function startOfflineGame({ bottle, hostName, guestPlayerNames, config })
       mode: guestPlayerNames.length === 0 ? SOLO_MODE : config.gameMode,
       maxRounds: config.maxRounds,
       roundTimerSecs: config.roundTimer,
+      tasteMode: tasteLevelOf(config.tasteMode), // Priority 10
     },
   });
 }

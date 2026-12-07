@@ -26,6 +26,7 @@ const DRINK_EMOJI = {
   WHITE: '🥂',
   BEER: '🍺',
   SPIRITS: '🥃',
+  SAKE: '🍶',
   DEFAULT: '🍾',
 };
 

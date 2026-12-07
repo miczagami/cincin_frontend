@@ -106,7 +106,7 @@ export default function GamePlayPage() {
   const { guessInput, setGuessInput } = useGuessInputStore();
   // The node picked on the wheel, waiting for Submit Guess: { id, name, level, points, ... }
   const [pendingNode, setPendingNode] = useState(null);
-  // A game played at a taste level (once games have one) gets the wheel for it; else every node
+  // The wheel for the game's taste level (Priority 10): Casual, Enthusiast or Expert
   const { tree: wheelTree, status: wheelStatus } = useWheelTree(
     bottle ? wheelDrinkOf(bottle.category) : null,
     config.tasteMode || null,

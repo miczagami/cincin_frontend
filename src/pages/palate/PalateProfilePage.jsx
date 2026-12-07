@@ -115,7 +115,7 @@ export default function PalateProfilePage() {
 
   if (!profile || profile.status !== 'active') return null;
 
-  const { overall, categoryAccuracy, strengths, weaknesses, drinkTypeAccuracy, trend } = profile;
+  const { overall, categoryAccuracy, nodeAccuracy, strengths, weaknesses, drinkTypeAccuracy, trend } = profile;
 
   // Prepare trend data with moving average
   const trendData = trend && trend.length > 1 ? withMovingAverage(trend) : [];
@@ -300,7 +300,7 @@ export default function PalateProfilePage() {
       )}
 
       {/* Priority 14: hit rate on the flavour wheel */}
-      <ProfileWheelCard categoryAccuracy={categoryAccuracy} drinkTypeAccuracy={drinkTypeAccuracy} />
+      <ProfileWheelCard nodeAccuracy={nodeAccuracy} categoryAccuracy={categoryAccuracy} drinkTypeAccuracy={drinkTypeAccuracy} />
 
       {/* Category Accuracy (full list) */}
       {categoryAccuracy && categoryAccuracy.length > 0 && (

@@ -24,6 +24,7 @@ const SENT = [
   ['payment_failed', { action: 'update_payment' }, '/subscription'],
   ['club_membership_reduced', { clubsRemoved: 2 }, '/notifications'],
   ['club_member_joined', { clubId: 'club-1' }, '/clubs/club-1'],
+  ['club_handed_to_you', { clubId: 'club-1' }, '/clubs/club-1'],
   ['club_removed', { clubId: 'club-1' }, '/notifications'],
   ['club_game_submitted', { clubId: 'club-1', gameId: 'g-1' }, '/clubs/club-1'],
   ['club_game_approved', { clubId: 'club-1', gameId: 'g-1' }, '/clubs/club-1'],

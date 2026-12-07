@@ -37,6 +37,7 @@ function pathForType(type, data) {
     case 'club_game_approved':
     case 'club_game_rejected':
     case 'club_member_joined':
+    case 'club_handed_to_you': // the club the player now runs
     case 'club_approval':
     case 'weekly_standings':
     case 'season_ending': // the club screen shows the season that is ending

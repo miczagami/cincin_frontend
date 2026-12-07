@@ -25,6 +25,7 @@ const NOTIF_ICONS = {
   monthly_palate_wrapped: '🎨',
   payment_failed: '💳',
   club_membership_reduced: '👥',
+  club_handed_to_you: '🔑',
   weekly_digest: '📬',
   announcement: '📣',
   default: '🔔',

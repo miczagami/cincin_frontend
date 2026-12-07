@@ -144,9 +144,11 @@ test('when a page fails to load, the games already listed stay and "Load more" t
 
 test('when the first page fails to load, the page says so and "Try again" loads it', async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
+  // Fail the history page's own first request. Home's Recent Games asks for the same history and
+  // can still be loading after sign-in, so a request made from Home must not take the failure (#99).
   let failFirst = true;
   await page.route('**/api/games/history*', (route) => {
-    if (failFirst) {
+    if (failFirst && new URL(page.url()).pathname === '/game/history') {
       failFirst = false;
       return route.fulfill({ status: 500, json: { error: 'boom' } });
     }

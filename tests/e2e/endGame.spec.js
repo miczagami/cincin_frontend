@@ -4,7 +4,10 @@
  * so and keeps its End Game button.
  */
 import { test, expect } from '@playwright/test';
-import { signIn, api, toast, BOTTLE_ID } from './helpers';
+import { signIn as signInAs, api, toast, BOTTLE_ID } from './helpers';
+
+/** These games are guessed by typing (the flavour wheel, the default, has its own spec). */
+const signIn = (browser, email) => signInAs(browser, email, { guessBy: 'type' });
 
 /** Start a pass-the-phone game as the host; `beforeOpen(page, game)` runs before it opens at the host's turn. */
 async function hostAtTurn(browser, beforeOpen = async () => {}) {

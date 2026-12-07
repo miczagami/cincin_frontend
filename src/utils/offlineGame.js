@@ -12,10 +12,13 @@
  * - Pending offline game queue
  * - Offline games in progress, one per host (#74: DB_VERSION 4)
  * - OfflineGameEngine class for pass-the-phone without network
+ * - Priority 14: the flavour wheel's tree per drink and mode (cacheWheel), in 'cached-data', so the
+ *   wheel works with no connection; and guesses picked on it, scored by their node
  */
 
 import { withinGameLimits, DEFAULT_ROUNDS, DEFAULT_GUESS_TIMER } from './gameLimits.js';
 import { appSettings } from '../context/appConfigStore.js';
+import { matchWheelPick } from './wheelTree.js';
 
 const DB_NAME = 'cincin-offline';
 const DB_VERSION = 4; // #74: bumped from 3 to add 'games-in-progress'
@@ -306,6 +309,31 @@ export async function discardGameInProgress(hostId) {
   await committed(tx);
 }
 
+// ── Flavour wheel trees (Priority 14) ──
+// Kept beside the bottles, when a bottle is saved for offline play, so a game of it can be guessed
+// on the wheel with no connection. One per drink and mode, replaced each time it is fetched.
+
+const wheelKey = (drink, mode) => `wheel:${drink}:${mode || 'ALL'}`;
+
+/** Keep `tree` (GET /api/taxonomy/wheel's) as the wheel of `drink` in `mode` (null: every mode). */
+export async function cacheWheel(drink, mode, tree) {
+  const db = await openDB();
+  const tx = db.transaction(CACHED_DATA_STORE, 'readwrite');
+  tx.objectStore(CACHED_DATA_STORE).put({ key: wheelKey(drink, mode), data: tree, cachedAt: Date.now() });
+  await committed(tx);
+}
+
+/** The wheel kept for `drink` in `mode`, else the one kept for every mode, else null. */
+export async function getCachedWheel(drink, mode = null) {
+  const db = await openDB();
+  const read = (key) => new Promise((resolve, reject) => {
+    const req = db.transaction(CACHED_DATA_STORE, 'readonly').objectStore(CACHED_DATA_STORE).get(key);
+    req.onsuccess = () => resolve(req.result?.data || null);
+    req.onerror = () => reject(req.error);
+  });
+  return (mode && (await read(wheelKey(drink, mode)))) || read(wheelKey(drink, null));
+}
+
 // ── Offline Game Engine ──
 
 export class OfflineGameEngine {
@@ -357,11 +385,15 @@ export class OfflineGameEngine {
   get currentPlayer() { return this.players[this.turnIndex] || null; }
   get activePlayers() { return this.players.filter((p) => p.status === 'ACTIVE'); }
 
-  submitGuess(guessText) {
+  /**
+   * The current player's guess: `guessText` typed, or a node picked on the flavour wheel (`pick`,
+   * wheelPick's), which is judged by its node alone, as the server judges it, and synced with it.
+   */
+  submitGuess(guessText, pick = null) {
     const player = this.currentPlayer;
     if (!player || player.status !== 'ACTIVE') return null;
 
-    const match = this.findMatch(guessText);
+    const match = pick ? this.findWheelMatch(pick) : this.findMatch(guessText);
     const isCorrect = !!match;
     const isSpecific = match?.isSpecific || false;
 
@@ -380,6 +412,7 @@ export class OfflineGameEngine {
       matchedNote: match?.note || null,
       round: this.round,
       playerIndex: this.turnIndex,
+      ...(pick && { flavourNodeId: pick.id }),
     };
 
     player.guesses.push(result);
@@ -420,6 +453,14 @@ export class OfflineGameEngine {
       if (this.claimedNotes.size >= totalNotes) return true;
     }
     return false;
+  }
+
+  // The note a wheel pick finds among those still to find
+  findWheelMatch(pick) {
+    const notes = (this.bottle?.tastingNotes || [])
+      .filter((note) => !(this.config.mode === 'COMPETITIVE' && this.claimedNotes.has(note.id)));
+    const found = matchWheelPick(pick, notes);
+    return found && { noteId: found.note.id, note: found.note.note, isSpecific: found.isSpecific, sourceTier: found.note.sourceTier };
   }
 
   findMatch(guessText) {
@@ -482,6 +523,7 @@ export class OfflineGameEngine {
       const player = this.players[entry.playerIndex];
       rounds[entry.round].guesses.push({
         ...(entry.optOut ? { optOut: true } : { guessText: entry.guessText }),
+        ...(entry.flavourNodeId && { flavourNodeId: entry.flavourNodeId }),
         ...(player?.isGuest && { guestIndex: guests.indexOf(player) }),
       });
     }

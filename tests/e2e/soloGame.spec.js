@@ -4,7 +4,10 @@
  * COMPETITIVE mode (miczagami/cincin_backend#77). Played offline, see offlinePlay.spec.js.
  */
 import { test, expect } from '@playwright/test';
-import { signIn, pickBottle } from './helpers';
+import { signIn as signInAs, pickBottle } from './helpers';
+
+/** These games are guessed by typing (the flavour wheel, the default, has its own spec). */
+const signIn = (browser, email) => signInAs(browser, email, { guessBy: 'type' });
 
 /** Pick Solo on game setup and create the game, returning what was sent to create it. */
 async function createSolo(page) {

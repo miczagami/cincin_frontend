@@ -26,6 +26,9 @@ import { roundOptions, guessTimerChoices, setupWithinLimits } from '../../utils/
 import { useAppSettings } from '../../context/appConfigStore';
 import { bottleCache } from '../../services/api';
 import { cacheBottle, getCachedBottle, getGameInProgress } from '../../utils/offlineGame';
+import { fetchAndCacheWheel } from '../../hooks/useWheelTree';
+import { preloadFlavourWheel } from '../../components/wheel/LazyFlavourWheel';
+import { wheelDrinkOf } from '../../utils/wheelTree';
 import { offlineBottle, startOfflineGame, resumeOfflineGame } from '../../utils/offlinePlay';
 import OfflineGamePlay from './OfflineGamePlay';
 import OfflineGameInProgress from './OfflineGameInProgress';
@@ -106,7 +109,13 @@ export default function GameSetupPage() {
     bottleCache.get(bottle.id)
       .then((answer) => cacheBottle(offlineBottle(answer)))
       .catch(() => { /* not saved: with no connection the game can't be played offline */ });
-  }, [bottle?.id]);
+    // And its drink's flavour wheel (Priority 14), so it can be guessed on with no connection too. The
+    // game's taste level, once games have one, gets its own wheel; until then the wheel is every node
+    fetchAndCacheWheel(wheelDrinkOf(bottle.category), config.tasteMode || null)
+      .catch(() => { /* not saved: offline, the guess is typed */ });
+    // With the wheel's code, which the game would otherwise fetch only once it is drawn
+    preloadFlavourWheel();
+  }, [bottle?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleAddPlayer = () => {
     const name = newPlayerName.trim();

@@ -1,6 +1,7 @@
 /**
  * Paints a share card (src/utils/shareCards.js) on a 1080×1920 canvas and hands it back as a PNG.
- * The one card renderer for Palate Wrapped and the season-end card (#44).
+ * The one card renderer for Palate Wrapped and the season-end card (#44), and the flavour wheel
+ * poster (Priority 14), which brings its own size, its laid-out ops and a painter for its wheel.
  */
 import { drawLogo } from '../components/brand/Logo';
 import { colors, alpha } from '../theme/brand';
@@ -26,13 +27,15 @@ function fontsReady() {
 function paint(ctx, op) {
   switch (op.type) {
     case 'backdrop': {
+      const width = op.width || CARD_WIDTH;
+      const height = op.height || CARD_HEIGHT;
       ctx.fillStyle = colors.espresso;
-      ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
-      const glow = ctx.createRadialGradient(CARD_WIDTH / 2, 420, 60, CARD_WIDTH / 2, 420, 720);
+      ctx.fillRect(0, 0, width, height);
+      const glow = ctx.createRadialGradient(width / 2, 420, 60, width / 2, 420, 720);
       glow.addColorStop(0, alpha(colors.merlot, 0.55));
       glow.addColorStop(1, alpha(colors.merlot, 0));
       ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, CARD_WIDTH, 1200);
+      ctx.fillRect(0, 0, width, 1200);
       break;
     }
     case 'logo':
@@ -57,15 +60,25 @@ function paint(ctx, op) {
   }
 }
 
-/** Draw `card` on a fresh 1080×1920 canvas and resolve to its PNG. */
-export async function cardImage(card) {
+/**
+ * Draw `card` on a fresh canvas and resolve to its PNG: 1080×1920 and laid out by layoutCard(),
+ * unless the card brings its own `width`, `height` and `ops`. `painters` paint op types of the
+ * card's own ({ wheel: paintWheel }), each called as painter(ctx, op).
+ */
+export async function cardImage(card, painters = {}) {
   await fontsReady();
   const canvas = document.createElement('canvas');
-  canvas.width = CARD_WIDTH;
-  canvas.height = CARD_HEIGHT;
+  canvas.width = card.width || CARD_WIDTH;
+  canvas.height = card.height || CARD_HEIGHT;
   const ctx = canvas.getContext('2d');
   ctx.textBaseline = 'alphabetic';
-  for (const op of layoutCard(card)) paint(ctx, op);
+  for (const op of card.ops || layoutCard(card)) {
+    if (painters[op.type]) {
+      ctx.save();
+      painters[op.type](ctx, op);
+      ctx.restore();
+    } else paint(ctx, op);
+  }
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The card could not be drawn'))), 'image/png');
   });

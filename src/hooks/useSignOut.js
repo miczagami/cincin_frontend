@@ -2,11 +2,35 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useAuthStore from '../context/authStore';
 import { forgetReturnPath } from '../services/returnPath';
+import { offlineSync } from '../services/api';
+import {
+  getPendingGames, getGamesInProgress, markGameSynced, markGameRefused, clearSyncedGames,
+} from '../utils/offlineGame';
+import { syncOfflineGames } from '../utils/offlineSync';
+import { gamesLogOutDiscards } from '../utils/logOutGames';
 import useToast from './useToast';
+
+// The games kept on this device, as gamesLogOutDiscards reads and syncs them
+const device = {
+  online: () => navigator.onLine,
+  waiting: getPendingGames,
+  inProgress: getGamesInProgress,
+  sync: (games, signedInId) => syncOfflineGames(games, {
+    send: (game) => offlineSync.sync({ ...game, localId: game.localId }),
+    markSynced: markGameSynced,
+    markRefused: markGameRefused,
+    signedInId,
+  }).then(() => clearSyncedGames().catch(() => {})),
+};
 
 /**
  * A player signing out on purpose: Log Out ends at the splash screen, Switch account at the
  * login form, so someone else at the table can sign in on this phone.
+ *
+ * Signing out deletes what the app kept on the device (#84). The player's games played offline
+ * sync first, if the device is online; any game that would still be lost (offline, a sync that
+ * failed, a game in progress) is discarded only once the player says so (`discardPrompt`, which
+ * the screen shows as LogOutDiscardDialog).
  *
  * Either way, the next sign-in ends at Home, not on the screen the last player left from.
  */
@@ -15,11 +39,22 @@ export default function useSignOut() {
   const toast = useToast();
   const logout = useAuthStore((s) => s.logout);
   const [signingOut, setSigningOut] = useState(null); // 'logOut' | 'switchAccount' | null
+  // { count, answer(discard) } while the player is asked whether to discard their unsynced games
+  const [discardPrompt, setDiscardPrompt] = useState(null);
+
+  const askToDiscard = (count) => new Promise((resolve) => {
+    setDiscardPrompt({ count, answer: (discard) => { setDiscardPrompt(null); resolve(discard); } });
+  });
 
   const signOut = async (kind) => {
     // Until logout has finished the player still counts as signed in, and /auth would
     // send them on to Home, whose calls would end the session with a full page load
     setSigningOut(kind);
+    const lost = await gamesLogOutDiscards(useAuthStore.getState().user?.id, device);
+    if (lost > 0 && !(await askToDiscard(lost))) {
+      setSigningOut(null);
+      return;
+    }
     await logout();
     // Leaving a screen behind sign-in remembers it as where signing in should end
     forgetReturnPath();
@@ -36,5 +71,6 @@ export default function useSignOut() {
     logOut: () => signOut('logOut'),
     switchAccount: () => signOut('switchAccount'),
     signingOut,
+    discardPrompt,
   };
 }

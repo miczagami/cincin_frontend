@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { auth as authApi, ageVerify as ageApi, setAuth, endSessionOnDevice, getToken, API_TIMEOUT_MS } from '../services/api';
 import { clearPlayerCaches, clearLeftPlayerCaches, holdPlayerCaches } from '../services/workerCaches';
 import { waitAtMost } from '../utils/waitAtMost';
+import { deleteOfflineData, reopenOfflineData } from '../utils/offlineGame';
 import { maintenanceMessageOf } from '../utils/appSettings';
 import useAppConfigStore from './appConfigStore';
 
@@ -12,6 +13,8 @@ import useAppConfigStore from './appConfigStore';
 async function signingIn() {
   try { await clearLeftPlayerCaches(); } catch {}
   holdPlayerCaches();
+  // The device's offline data, deleted as the last player left, is kept again, for this one
+  reopenOfflineData();
 }
 
 const useAuthStore = create((set, get) => ({
@@ -128,12 +131,17 @@ const useAuthStore = create((set, get) => ({
     // them. Emptied before the server logout, which can hang until the app is closed, and again
     // after it, for what the app fetched while the player was still signed in
     try { await clearPlayerCaches(); } catch {}
+    // So is what the app kept on the device for offline use: deleted, and kept shut until the next
+    // player signs in (#84). A player logging out on purpose was asked first about any games played
+    // offline that would go with it (useSignOut)
+    const deleting = deleteOfflineData().catch(() => {});
     // The server logout, with any renewal it needs first, gets the API's usual time in all: after
     // that the player is signed out on this device whatever the server has said
     try {
       await waitAtMost(authApi.logout(), API_TIMEOUT_MS);
     } catch {}
     await endSessionOnDevice();
+    await deleting;
     set({ user: null, token: null, isAuthenticated: false, ageVerified: false, ageVerifyStatus: null });
   },
 

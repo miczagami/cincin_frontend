@@ -21,6 +21,7 @@ import { getCachedBottles, clearBottleCache } from '../../utils/offlineGame';
 import { clearWorkerCaches } from '../../services/workerCaches';
 import useToast from '../../hooks/useToast';
 import useSignOut from '../../hooks/useSignOut';
+import LogOutDiscardDialog from '../../components/layout/LogOutDiscardDialog';
 import { ScreenHeader, Button, Card, Toggle, Input } from '../../components/ui';
 
 export default function SettingsPage() {
@@ -29,7 +30,7 @@ export default function SettingsPage() {
   const { status, fetchStatus, openBillingPortal, isPro, isComped } = useSubscriptionStore();
   const comped = isComped();
   const { user, logout, setUser } = useAuthStore();
-  const { logOut, switchAccount, signingOut } = useSignOut();
+  const { logOut, switchAccount, signingOut, discardPrompt } = useSignOut();
 
   // ── Notification preferences ──
   const [notifPrefs, setNotifPrefs] = useState({
@@ -480,6 +481,7 @@ export default function SettingsPage() {
           Log Out
         </Button>
       </div>
+      <LogOutDiscardDialog prompt={discardPrompt} />
 
       {/* ── Delete Account Confirmation Modal ── */}
       {showDeleteConfirm && (

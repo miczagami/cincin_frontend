@@ -15,6 +15,7 @@
 import axios from 'axios';
 import { API_BASE_URL } from './apiBaseUrl';
 import { clearPlayerCaches, releasePlayerCaches } from './workerCaches';
+import { deleteOfflineData } from '../utils/offlineGame';
 import { rejectAfter } from '../utils/waitAtMost';
 import { maintenanceMessageOf } from '../utils/appSettings';
 import useAppConfigStore from '../context/appConfigStore';
@@ -86,14 +87,17 @@ function refreshSession() {
 }
 
 // The server won't renew the session: it ends as a logout does (authStore.logout), taking the
-// player's tokens and the worker's cached API responses with it, then goes to sign-in. Calls
+// player's tokens, the worker's cached API responses and the app's offline data with it, then goes
+// to sign-in. Calls
 // that shared the failed refresh share this too, so the app goes to sign-in once.
 let sessionEnding = null;
 
 function endExpiredSession() {
   if (!sessionEnding) {
     sessionEnding = (async () => {
-      await endSessionOnDevice();
+      // What the app kept on the device for offline use goes too (#84), games waiting to sync
+      // included: the player can't be asked, and the next one on the device mustn't get it
+      await Promise.all([endSessionOnDevice(), deleteOfflineData().catch(() => {})]);
       window.location.href = '/auth';
       // Going Back before /auth has loaded cuts that load off, and nothing here works signed out
       window.addEventListener('popstate', () => { window.location.href = '/auth'; });

@@ -84,7 +84,7 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
   const { guessInput, setGuessInput } = useGuessInputStore();
   const [pendingNode, setPendingNode] = useState(null);
   const { tree: wheelTree, status: wheelStatus } = useWheelTree(
-    game.bottle ? wheelDrinkOf(game.bottle.category) : null, null, { enabled: !!game.bottle },
+    game.bottle ? wheelDrinkOf(game.bottle.category) : null, game.config?.tasteMode || null, { enabled: !!game.bottle },
   );
   const wheelReady = wheelStatus === 'ready' && wheelTree?.children?.length > 0;
   const useWheel = guessInput === 'wheel' && wheelReady;

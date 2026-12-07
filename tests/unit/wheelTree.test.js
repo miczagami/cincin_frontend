@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  wheelPick, matchWheelPick, claimedNodeIds, revealStates, heatFromStats, wheelDrinkOf, nodesByName,
+  wheelPick, matchWheelPick, claimedNodeIds, revealStates, heatFromStats, profileWheelStats, wheelDrinkOf, nodesByName,
 } from '../../src/utils/wheelTree.js';
 import { OfflineGameEngine } from '../../src/utils/offlineGame.js';
 
@@ -78,6 +78,25 @@ test('the profile heat: hit rate 0..1 by node id, else by name', () => {
     { category: 'whatever', nodeId: 'morello', accuracy: 10 },
   ]);
   assert.deepEqual(heat, { cherry: 0.75, french: 1, morello: 0.1 });
+});
+
+test("a drink's profile wheel is lit by its own stats by node (Priority 11), not another drink's", () => {
+  const profile = {
+    nodeAccuracy: [
+      { drinkType: 'WINE', nodeId: 'morello', category: 'morello cherry', accuracy: 40 },
+      { drinkType: 'BEER', nodeId: 'beer-oak', category: 'oak', accuracy: 90 },
+    ],
+    categoryAccuracy: [{ category: 'oak', accuracy: 90 }],
+  };
+  const wine = profileWheelStats('WINE', profile);
+  assert.deepEqual(wine.map((s) => s.nodeId), ['morello']);
+  // Beer's oak is not wine's: by name, it would have lit it
+  assert.deepEqual(heatFromStats(TREE, wine), { morello: 0.4 });
+});
+
+test('from an API without stats by node, the profile wheel is lit by category name', () => {
+  assert.deepEqual(profileWheelStats('WINE', { categoryAccuracy: [{ category: 'oak', accuracy: 50 }] }), [{ category: 'oak', accuracy: 50 }]);
+  assert.deepEqual(profileWheelStats('WINE', {}), []);
 });
 
 test("a bottle's category picks its drink's wheel", () => {

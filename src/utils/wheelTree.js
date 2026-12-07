@@ -8,6 +8,8 @@ const lower = (text) => String(text || '').trim().toLowerCase();
 
 /** The bottle category a wheel is fetched for: the API's drink names. */
 export const WHEEL_DRINKS = ['WINE', 'BEER', 'SPIRITS', 'SAKE', 'OTHER'];
+/** The drinks with a flavour tree of their own (Priority 10): OTHER has none. */
+export const TREE_DRINKS = ['WINE', 'BEER', 'SPIRITS', 'SAKE'];
 
 export function wheelDrinkOf(category) {
   const drink = String(category || '').toUpperCase();
@@ -113,8 +115,17 @@ export function revealStates(results) {
 }
 
 /**
+ * The palate stats a drink's profile wheel is lit from: the profile's stats by node of that drink's
+ * tree (nodeAccuracy, Priority 11), or, from an API without them, its stats by category name.
+ */
+export function profileWheelStats(drink, { nodeAccuracy, categoryAccuracy } = {}) {
+  if (Array.isArray(nodeAccuracy)) return nodeAccuracy.filter((stat) => stat.drinkType === drink);
+  return categoryAccuracy || [];
+}
+
+/**
  * The profile wheel's heat (0..1, the hit rate) per node, from the palate stats: by the node the
- * stat names (nodeId), else by its category's name, until stats carry node ids.
+ * stat names (nodeId), else by its category's name.
  */
 export function heatFromStats(tree, categoryAccuracy) {
   const byName = nodesByName(tree);

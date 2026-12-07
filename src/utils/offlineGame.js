@@ -343,7 +343,7 @@ export class OfflineGameEngine {
       ...p, order: i, score: 0, status: 'ACTIVE', guesses: [],
     }));
     this.config = withinGameLimits({
-      mode: 'PARALLEL', maxRounds: DEFAULT_ROUNDS, roundTimerSecs: DEFAULT_GUESS_TIMER, optOutTiming: 'START_OF_ROUND', ...config,
+      mode: 'PARALLEL', maxRounds: DEFAULT_ROUNDS, roundTimerSecs: DEFAULT_GUESS_TIMER, optOutTiming: 'START_OF_ROUND', tasteMode: 'CASUAL', ...config,
     }, appSettings());
     this.round = 1;
     this.turnIndex = 0;
@@ -505,6 +505,7 @@ export class OfflineGameEngine {
       mode: this.config.mode,
       roundTimerSecs: this.config.roundTimerSecs,
       maxRounds: this.config.maxRounds,
+      tasteMode: this.config.tasteMode,
       guestPlayerNames: this.players.filter((p) => p.isGuest).map((p) => p.name),
       rounds: this.buildRoundsPayload(),
       endReason: 'HOST_ENDED',

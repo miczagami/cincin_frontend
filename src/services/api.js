@@ -223,6 +223,11 @@ export const scan = {
   taxonomySearch: (params) => api.get('/scan/taxonomy/search', { params }),
 };
 
+// Priority 14: the flavour wheel's tree for a drink ({ drink, mode? }); taxonomy only, no notes
+export const taxonomy = {
+  wheel: ({ drink, mode } = {}) => api.get('/taxonomy/wheel', { params: { drink, ...(mode && { mode }) } }),
+};
+
 export const ageVerify = {
   /** The player's date of birth: { dateOfBirth: 'YYYY-MM-DD', region } */
   declare: (data) => api.post('/auth/age-verify/declare', data),

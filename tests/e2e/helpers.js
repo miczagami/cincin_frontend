@@ -160,3 +160,40 @@ export async function signUp(page, { name, email, marketingEmail = false }) {
   await agreeToTerms(page, { marketingEmail });
   await expect(page).toHaveURL(/\/auth\/age-verify/);
 }
+
+/** The games played offline that this device keeps (utils/offlineGame.js), each with whether it is refused. */
+export function offlineGames(page) {
+  return page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('cincin-offline', 4);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const all = open.result.transaction('pending-games').objectStore('pending-games').getAll();
+      all.onsuccess = () => { open.result.close(); resolve(all.result.map((g) => ({ localId: g.localId, hostId: g.hostId, refused: Boolean(g.refused) }))); };
+      all.onerror = () => { open.result.close(); reject(all.error); };
+    };
+  }));
+}
+
+/** Keep `games` on the device as games played offline, waiting to sync unless one says otherwise. */
+export function keepOfflineGames(page, games) {
+  return page.evaluate((games) => new Promise((resolve, reject) => {
+    const open = indexedDB.open('cincin-offline', 4);
+    open.onupgradeneeded = () => {
+      open.result.createObjectStore('bottles', { keyPath: 'id' }).createIndex('lastUsed', 'lastUsed');
+      open.result.createObjectStore('pending-games', { keyPath: 'localId' });
+      open.result.createObjectStore('cached-data', { keyPath: 'key' });
+      open.result.createObjectStore('games-in-progress', { keyPath: 'hostId' });
+    };
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction('pending-games', 'readwrite');
+      for (const game of games) {
+        tx.objectStore('pending-games').put({
+          bottleId: 'b-1', rounds: [{ guesses: [{ guessText: 'cherry' }] }], createdAt: Date.now(), synced: false, ...game,
+        });
+      }
+      tx.oncomplete = () => { open.result.close(); resolve(); };
+      tx.onerror = () => { open.result.close(); reject(tx.error); };
+    };
+  }), games);
+}

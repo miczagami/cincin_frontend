@@ -9,7 +9,8 @@
  */
 import { test, expect } from '@playwright/test';
 import {
-  PASSWORD, signIn, signUp, fillSignUp, agreeToTerms, declareAge, deviceTokens, api,
+  PASSWORD, signIn, signUp, fillSignUp, agreeToTerms, declareAge, deviceTokens, api, currentUserId,
+  offlineGames, keepOfflineGames, BOTTLE,
 } from './helpers';
 
 const newEmail = (label) => `${label}${Date.now()}@test.com`;
@@ -187,9 +188,11 @@ test('a signed-in player behind on the documents is asked to agree again, and go
   expect(given.consents.map(({ type, granted }) => [type, granted])).toEqual([['terms', true], ['privacy_policy', true]]);
   await expect(step).toBeHidden();
   await expect(page).toHaveURL(/\/game\/history/);
-  // The screen reads again what it was refused, and shows it
+  // The screen reads again what it was refused, and shows it: the host's games, or none on a fresh
+  // seed, but not the error it showed while refused
   expect(refused).toBeGreaterThan(0);
-  await expect(page.getByRole('list', { name: 'Game History' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Game History' }).or(page.getByRole('heading', { name: 'No games yet' }))).toBeVisible();
+  await expect(page.getByText("Your games couldn't be loaded")).toBeHidden();
 });
 
 test('a player who won\'t agree to the changed documents can log out', async ({ browser }) => {
@@ -203,6 +206,37 @@ test('a player who won\'t agree to the changed documents can log out', async ({ 
 
   await expect(page).toHaveURL(/\/auth/);
   await expect(step).toBeHidden();
+  expect(await deviceTokens(page)).toEqual([null, null]);
+});
+
+test("logging out of the agreement step asks before discarding games played offline that haven't synced, and keeps them meanwhile", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const host = await currentUserId(page);
+  await keepOfflineGames(page, [{ localId: 'behind-on-terms', hostId: host, bottleName: BOTTLE }]);
+  // Behind on the documents, the API turns away the player's calls, their game's sync among them
+  const turnedAway = { status: 409, json: { error: 'consent_required', details: { required: [{ type: 'terms', version: 'terms-new' }] } } };
+  let syncs = 0;
+  await page.route('**/api/games/offline-sync', (route) => { syncs += 1; return route.fulfill(turnedAway); });
+  await page.route('**/api/games/history*', (route) => route.fulfill(turnedAway));
+  await page.goto('/game/history');
+  const step = page.getByRole('dialog', { name: "We've updated our terms" });
+  await expect(step).toBeVisible();
+  const discard = page.getByRole('dialog', { name: 'Discard 1 unsynced game?' });
+
+  await step.getByRole('button', { name: 'Log out' }).click();
+  await expect(discard).toBeVisible();
+  await discard.getByRole('button', { name: 'Cancel' }).click();
+
+  // Still signed in, at the step, and the game the API turned away still waits on the device
+  await expect(discard).toHaveCount(0);
+  await expect(step).toBeVisible();
+  expect(syncs).toBeGreaterThan(0);
+  expect(await offlineGames(page)).toEqual([{ localId: 'behind-on-terms', hostId: host, refused: false }]);
+
+  await step.getByRole('button', { name: 'Log out' }).click();
+  await discard.getByRole('button', { name: 'Log out anyway' }).click();
+
+  await expect(page).toHaveURL(/\/auth/);
   expect(await deviceTokens(page)).toEqual([null, null]);
 });
 

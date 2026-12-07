@@ -2,6 +2,8 @@
  * Syncing the games played offline that wait on this device (miczagami/cincin_backend#32).
  */
 
+import { consentErrorOf } from './consents.js';
+
 // The server answers a game it can never take, however often it is sent (one its rules refuse to
 // replay, or one that isn't valid), with 422 or 400; anything else that fails may go next time
 const REFUSED = new Set([400, 422]);
@@ -13,7 +15,10 @@ async function syncOne(game, send) {
     return 'synced';
   } catch (err) {
     const status = err?.response?.status;
-    // A conflict: the game was synced already (from another tab, say)
+    // Turned away until the player agrees to the current documents (backend#40): not saved, so it
+    // goes again once they have. Every other conflict means the game was synced already (from
+    // another tab, say)
+    if (consentErrorOf(err)) return 'failed';
     if (status === 409) return 'synced';
     return REFUSED.has(status) ? 'refused' : 'failed';
   }

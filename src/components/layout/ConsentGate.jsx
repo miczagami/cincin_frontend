@@ -6,13 +6,18 @@
  *
  * A player who won't agree can log out. The API still lets them stop billing, take a copy of their
  * data or delete their account (backend#40), from the app once they agree, or by asking support.
+ * Logging out here asks first, as everywhere, before discarding games played offline that haven't
+ * synced (#84). With the player behind on the documents the API refuses their sync too, so any
+ * such game is one they would lose.
  */
 
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import AgreementStep from '../consent/AgreementStep';
+import LogOutDiscardDialog from './LogOutDiscardDialog';
 import useConsentStore from '../../context/consentStore';
 import useAuthStore from '../../context/authStore';
+import { useEndSession } from '../../hooks/useSignOut';
 import useToast from '../../hooks/useToast';
 import { consents as consentsApi } from '../../services/api';
 import { consentErrorOf } from '../../utils/consents';
@@ -21,6 +26,8 @@ function ConsentScreen() {
   const { t } = useTranslation();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const { endSession, discardPrompt } = useEndSession();
 
   const onAgree = async (consents) => {
     setBusy(true);
@@ -37,9 +44,11 @@ function ConsentScreen() {
     }
   };
 
+  // A full page load, not a route change: the gate sits outside the router
   const logOut = async () => {
-    await useAuthStore.getState().logout();
-    window.location.assign('/auth');
+    setLeaving(true);
+    if (await endSession()) window.location.assign('/auth');
+    else setLeaving(false);
   };
 
   return (
@@ -49,8 +58,9 @@ function ConsentScreen() {
         submitLabel={t('consent.agreeAndContinue')}
         busy={busy}
         onAgree={onAgree}
-        footer={<button type="button" onClick={logOut} className="cin-btn-ghost w-full">{t('consent.logOut')}</button>}
+        footer={<button type="button" onClick={logOut} disabled={leaving} aria-busy={leaving} className="cin-btn-ghost w-full">{t('consent.logOut')}</button>}
       />
+      <LogOutDiscardDialog prompt={discardPrompt} />
     </div>
   );
 }

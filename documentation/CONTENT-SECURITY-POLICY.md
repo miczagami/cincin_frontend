@@ -55,7 +55,7 @@ Both should print the policy.
 | `connect-src` | `'self'`, the API's origin from `VITE_API_URL`, and the socket's `https`/`wss` origins from `VITE_WS_URL` | API calls and Socket.io (polling, then the WebSocket upgrade). |
 | | The ingest host of `VITE_SENTRY_DSN` (`https://o<org id>.ingest.de.sentry.io`), when it is set | Error reports to Sentry (`src/services/errorMonitoring.js`). Only this organisation's host, not `*.ingest.de.sentry.io`, so the policy flags data sent to any other Sentry organisation. |
 | | `https://firebaseinstallations.googleapis.com`, `https://fcmregistrations.googleapis.com` | Registering for push with Firebase Cloud Messaging. A unit test reads these from the installed Firebase SDK, so an upgrade that moves them fails it. |
-| `style-src` | `'self'`, `https://fonts.googleapis.com`, and the hash of each `<style>` block in `index.html` | The app's CSS, the Google Fonts stylesheet, and the critical CSS inlined for the first paint. Editing that CSS changes the hash, and the build follows it. |
+| `style-src` | `'self'`, `https://fonts.googleapis.com`, and the hash of each `<style>` block in `index.html` | The app's CSS, the Google Fonts stylesheet, and the critical CSS inlined for the first paint. Editing that CSS changes the hash, and the build follows it. The hash is of the source text, but the build runs the block through autoprefixer: keep to properties it adds no prefix to (`tests/pwa/build.spec.js` checks the built blocks against the policy). |
 | `font-src` | `'self'`, `https://fonts.gstatic.com` | The Poppins font files. |
 | `img-src` | `'self'`, `https:`, `data:`, `blob:` | Bottle and avatar images are URLs from the API, on hosts nothing fixes. Scan previews and share cards are the app's own `blob:` and `data:` URLs. |
 

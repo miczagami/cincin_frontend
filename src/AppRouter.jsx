@@ -16,7 +16,7 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter, RouterProvider } from 'react-router-dom';
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom';
 
 // Layout — loaded eagerly (always needed)
 import AppShell from './components/layout/AppShell';
@@ -65,7 +65,7 @@ const PalateProfilePage = lazy(() => import('./pages/palate/PalateProfilePage'))
 const PalateWrappedPage = lazy(() => import('./pages/palate/PalateWrappedPage'));
 
 // Commerce pages
-const BuyPage = lazy(() => import('./pages/commerce/BuyPage'));
+const CellarPage = lazy(() => import('./pages/commerce/CellarPage'));
 const DiscoveryPage = lazy(() => import('./pages/commerce/DiscoveryPage'));
 
 // Profile pages
@@ -138,7 +138,9 @@ const router = createBrowserRouter([
               { path: '/', element: <S><HomePage /></S>, handle: WIDE },
               { path: '/clubs', element: <S><ClubsListPage /></S> },
               { path: '/clubs/join', element: <S><ClubsListPage /></S> }, // invite links: ?code=…
-              { path: '/buy', element: <S><BuyPage /></S> },
+              { path: '/cellar', element: <S><CellarPage /></S> },
+              // The Cellar was the Buy tab (#115): old links and installed shortcuts still land there
+              { path: '/buy', element: <Navigate to="/cellar" replace /> },
               { path: '/palate', element: <S><PalateLockedPage /></S> },
               { path: '/profile', element: <S><ProfilePage /></S> },
               { path: '/notifications', element: <S><NotificationsPage /></S> },

@@ -1,11 +1,11 @@
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Home, Trophy, ScanLine, ShoppingBag, User } from 'lucide-react';
+import { Home, Trophy, ScanLine, Wine, User } from 'lucide-react';
 
 const NAV = [
   { path: '/', icon: Home, label: 'Home' },
   { path: '/clubs', icon: Trophy, label: 'Clubs' },
   { path: '/scan', icon: ScanLine, label: 'Scan', accent: true },
-  { path: '/buy', icon: ShoppingBag, label: 'Buy' },
+  { path: '/cellar', icon: Wine, label: 'Cellar' },
   { path: '/profile', icon: User, label: 'Profile' },
 ];
 

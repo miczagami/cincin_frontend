@@ -55,22 +55,26 @@ test("a bottle picture that won't load leaves the placeholder on the confirm scr
   await expect(page.getByRole('img', { name: `${LARK.name} label` })).toHaveCount(0);
 });
 
-test("the Buy tab shows the player's photo of each bottle, else its picture, else an icon", async ({ browser }) => {
+test("the Cellar shows the player's photo of each bottle, else its picture, else an icon", async ({ browser }) => {
   const page = await signIn(browser, 'host@test.com');
   await servePictures(page);
-  const tab = (bottles) => ({ bottles, total: bottles.length, limit: 20, offset: 0 });
-  const row = (id, name, more) => ({ bottleId: id, name, category: 'WINE', subcategory: 'Shiraz', affiliateLinks: [], ...more });
-  await page.route('**/api/commerce/buy-tab', (route) => route.fulfill({ json: tab([
+  const cellar = (bottles) => ({ bottles, total: bottles.length });
+  const row = (id, name, more) => ({
+    bottleId: id, name, category: 'WINE', subcategory: 'Shiraz', style: 'RED', rating: null, notes: null,
+    tableNotes: [], lastPlayed: null, lastScannedAt: '2026-12-01T10:00:00Z', lastActivityAt: '2026-12-01T10:00:00Z',
+    featuredLink: null, ...more,
+  });
+  await page.route('**/api/cellar', (route) => route.fulfill({ json: cellar([
     row('b1', 'Mine', { labelPhotoUrl: MY_PHOTO, imageUrl: PICTURE }),
     row('b2', 'Photo gone', { labelPhotoUrl: GONE, imageUrl: PICTURE }),
     row('b3', 'Nothing loads', { labelPhotoUrl: null, imageUrl: GONE }),
   ]) }));
 
-  await page.goto('/buy');
+  await page.goto('/cellar');
 
   await expect(page.getByRole('img', { name: 'Your photo of Mine' })).toHaveAttribute('src', MY_PHOTO);
   await expect(page.getByRole('img', { name: 'Photo gone', exact: true })).toHaveAttribute('src', PICTURE);
-  await expect(page.getByText('Nothing loads')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing loads' })).toBeVisible();
   await expect(page.getByRole('img', { name: 'Nothing loads' })).toHaveCount(0);
 });
 

@@ -337,21 +337,30 @@ export const subscription = {
 };
 
 // ═══════════════════════════════════════════
-//  PHASE 4 ENDPOINTS — Commerce (Buy + Discovery)
+//  PHASE 4 ENDPOINTS — Commerce (affiliate clicks + Discovery)
 //  Spec: Sections 8.3, 8.4
 // ═══════════════════════════════════════════
 
 export const commerce = {
-  /** Buy tab — scanned bottle history with affiliate links */
-  getBuyTab: () => api.get('/commerce/buy-tab'),
   /** Affiliate links for a specific bottle */
   getBottleLinks: (bottleId) => api.get(`/commerce/bottles/${bottleId}/links`),
-  /** Track affiliate click */
+  /** Track an affiliate click: { affiliateLinkId, source: 'cellar' | 'scan_confirm' | 'game_results' } */
   trackClick: (data) => api.post('/commerce/affiliate/click', data),
   /** Discovery feed — mixed sponsored + organic content */
   getFeed: (params) => api.get('/commerce/feed', { params }),
   /** Track sponsored tasting game start */
   trackSponsoredStart: (id) => api.post(`/commerce/sponsored/${id}/start`),
+};
+
+// ═══════════════════════════════════════════
+//  CELLAR — the tab that was Buy (frontend#115, backend#97)
+// ═══════════════════════════════════════════
+
+export const cellar = {
+  /** The player's whole Cellar: { bottles, total } */
+  list: () => api.get('/cellar'),
+  /** Save the player's rating (1–5 or null) and/or note (or null) for a bottle in their Cellar */
+  save: (bottleId, changes) => api.put(`/cellar/${encodeURIComponent(bottleId)}`, changes),
 };
 
 // ═══════════════════════════════════════════

@@ -233,6 +233,18 @@ test('a game kept in progress before notes were sealed, once resumed, is kept wi
   assert.equal(resumedAgain?.submitGuess('vanilla').points, 2);
 });
 
+// One whose bottle was kept with no notes (none the app keeps, but storage takes any shape) is sealed
+// as one with none (noteSeal.js sealBottle): it plays as that, as it resumes now as it will again
+test('a game kept in progress before notes were sealed, its bottle with no notes, resumes as it resumes again', async () => {
+  const kept = keptBeforeSealing(startFrom(OPENED));
+  const { tastingNotes: _dropped, ...noNotes } = kept.game.bottle;
+  const first = await resumeOfflineGame({ ...kept, game: { ...kept.game, bottle: noNotes } }, KEY);
+  const again = await resumeOfflineGame(structuredClone(gameInProgress(first, { hostId: 'user-1', showScores: true })), KEY);
+
+  assert.deepEqual(first.bottle.tastingNotes, []);
+  assert.deepEqual(again.bottle.tastingNotes, first.bottle.tastingNotes);
+});
+
 // Safari before 15.4 has no structuredClone, and the app is built for Safari 14 too: a game played
 // there is kept, and resumed, all the same
 test('a game in progress is kept, and resumes, on a browser with no structuredClone', async (t) => {

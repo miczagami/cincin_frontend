@@ -1174,13 +1174,9 @@ test('a bottle an earlier version of the app saved with its notes in plain text 
   expect((await offlineData(page)).bottles).toEqual([]);
 });
 
-test("a game in progress whose notes don't open with its host's key is not resumed, and the host is told", async ({ browser }) => {
-  const page = await signIn(browser, 'host@test.com');
-  await createWithNoConnection(page, ['Sam']);
-  await guess(page, 'Test Host', 'Rainier cherry');
-  await keptAtTurnOf(page, 'Sam');
-  // The host's key replaced, by one the notes weren't sealed with
-  await page.evaluate(async () => {
+/** In place of the signed-in player's key, keep one their notes weren't sealed with. */
+function replaceKey(page) {
+  return page.evaluate(async () => {
     const { default: useAuthStore } = await import('/src/context/authStore.js');
     const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
     await new Promise((resolve, reject) => {
@@ -1194,14 +1190,39 @@ test("a game in progress whose notes don't open with its host's key is not resum
       open.onerror = () => reject(open.error);
     });
   });
+}
+
+// As after the player logged out in another tab while this one played on: trying again can't help,
+// so the host is told to discard it
+test("a game in progress whose notes don't open with its host's key is not resumed, and the host is told it can't be", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+  await keptAtTurnOf(page, 'Sam');
+  await replaceKey(page);
   await page.context().setOffline(false);
   await page.reload();
 
   await inProgress(page).getByRole('button', { name: 'Resume' }).click();
 
-  await expect(toast(page, "couldn't be read on this device")).toHaveCount(1);
+  await expect(toast(page, "can't be resumed on this device")).toHaveCount(1);
   await expect(page.getByText('Pass the phone to')).toHaveCount(0);
-  await expect(inProgress(page)).toBeVisible();
+  await expect(inProgress(page).getByRole('button', { name: 'Discard' })).toBeVisible();
+});
+
+test("with no connection, a bottle saved on the device whose notes don't open is not played, and the host is told to set it up again online", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await pickBottle(page);
+  await savedForOffline(page, BOTTLE_ID);
+  await page.getByPlaceholder('Add player name').fill('Sam');
+  await page.getByRole('button', { name: 'Add' }).click();
+  await replaceKey(page);
+  await page.context().setOffline(true);
+
+  await page.getByRole('button', { name: /create game/i }).click();
+
+  await expect(toast(page, "notes saved on this device can't be opened")).toHaveCount(1);
+  await expect(page.getByText('Pass the phone to')).toHaveCount(0);
 });
 
 // An earlier version of the app kept a game in progress with its bottle's notes in plain text: the

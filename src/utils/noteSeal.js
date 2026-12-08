@@ -49,6 +49,14 @@ export async function sealBottle(key, { tastingNotes, ...bottle }) {
   return { ...bottle, sealedNotes: await sealNotes(key, tastingNotes) };
 }
 
+/**
+ * Whether `err`, from openNotes, says the notes don't open with the key given (sealed with another,
+ * or changed): Web Crypto's OperationError. Trying again with that key can't help.
+ */
+export function notesDidNotOpen(err) {
+  return err?.name === 'OperationError';
+}
+
 /** Whether `bottle`, as the device keeps it, has its notes as they came, unsealed: kept by the app before #76. */
 export function notesUnsealed(bottle) {
   return Boolean(bottle?.tastingNotes);

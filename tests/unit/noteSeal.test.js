@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  newNoteKey, sealNotes, openNotes, sealBottle, openBottle, withSealedBottle,
+  newNoteKey, sealNotes, openNotes, sealBottle, openBottle, withSealedBottle, notesDidNotOpen,
 } from '../../src/utils/noteSeal.js';
 
 const NOTES = [
@@ -88,4 +88,14 @@ test('a game in progress kept again since it was read (played on in another tab)
 
 test('a game in progress gone since it was read (discarded, or ended) is not kept again', () => {
   assert.equal(withSealedBottle(null, KEPT, SEALED), null);
+});
+
+// Notes that never open with the key the device has are told apart from a failure to read them, which
+// trying again may get past (GameSetupPage)
+test('notes that do not open with the key given are told apart from other failures', async () => {
+  const failure = await openNotes(await newNoteKey(), await sealNotes(await newNoteKey(), NOTES)).catch((err) => err);
+
+  assert.equal(notesDidNotOpen(failure), true);
+  assert.equal(notesDidNotOpen(new DOMException('The transaction was aborted', 'AbortError')), false);
+  assert.equal(notesDidNotOpen(new Error("Another tab of the app holds the device's storage at an older version")), false);
 });

@@ -32,6 +32,7 @@ import { bottleCache } from '../../services/api';
 import {
   cacheBottle, openCachedBottle, getGameInProgress, noteKeyFor,
 } from '../../utils/offlineGame';
+import { notesDidNotOpen } from '../../utils/noteSeal';
 import { fetchAndCacheWheel } from '../../hooks/useWheelTree';
 import { preloadFlavourWheel } from '../../components/wheel/LazyFlavourWheel';
 import { wheelDrinkOf } from '../../utils/wheelTree';
@@ -174,8 +175,18 @@ export default function GameSetupPage() {
   };
 
   const playOffline = async () => {
-    // Its notes opened only now, as the game is played (#76)
-    const saved = await openCachedBottle(bottle.id, user?.id).catch(() => null);
+    // Its notes opened only now, as the game is played (#76). Saved with a key the device no longer
+    // has (or for another player), they never open: it is saved again online
+    let saved;
+    try {
+      saved = await openCachedBottle(bottle.id, user?.id);
+    } catch (err) {
+      if (notesDidNotOpen(err)) {
+        toast.error(t('offlineGame.bottleCantOpen'));
+        return;
+      }
+      saved = null;
+    }
     if (!saved) {
       toast.error("You're offline, and this bottle isn't saved on this device to play offline.");
       return;
@@ -210,12 +221,14 @@ export default function GameSetupPage() {
     setStartOver(null);
   };
 
-  // Its bottle's notes opened with its host's key (#76). Not opened, the game isn't resumed, and stays kept
+  // Its bottle's notes opened with its host's key (#76). Not opened, the game isn't resumed, and stays
+  // kept: to try again if the device failed to read it, or to discard if they never open (sealed with
+  // a key the device no longer has, after the host logged out in another tab say)
   const resumeOffline = async (kept) => {
     try {
       setOfflineGame({ game: await resumeOfflineGame(kept, await noteKeyFor(kept.hostId)), showScores: kept.showScores });
-    } catch {
-      toast.error(t('offlineGame.readFailed'));
+    } catch (err) {
+      toast.error(t(notesDidNotOpen(err) ? 'offlineGame.cantResume' : 'offlineGame.readFailed'));
     }
   };
 

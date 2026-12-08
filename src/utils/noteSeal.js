@@ -43,10 +43,11 @@ export async function openNotes(key, sealed) {
 
 /**
  * `bottle` (offlinePlay.js offlineBottle's) as the device keeps it: its notes sealed with `key`
- * (sealedNotes), the rest (its name, image, note range) readable, for lists to show.
+ * (sealedNotes), the rest (its name, image, note range) readable, for lists to show. One with no
+ * notes is sealed with none, so it still opens.
  */
 export async function sealBottle(key, { tastingNotes, ...bottle }) {
-  return { ...bottle, sealedNotes: await sealNotes(key, tastingNotes) };
+  return { ...bottle, sealedNotes: await sealNotes(key, tastingNotes ?? []) };
 }
 
 /**

@@ -69,6 +69,16 @@ test('a bottle kept on the device opens with its notes, to play', async () => {
   assert.deepEqual((await openBottle(key, await sealBottle(key, BOTTLE))).tastingNotes, NOTES);
 });
 
+// A bottle kept with no notes (null, or none at all: none the app keeps, but storage takes any shape)
+// is kept sealed as one with none to find, so it opens, and its game plays, rather than never opening
+test('a bottle kept with no notes opens with none to find', async () => {
+  const key = await newNoteKey();
+  const { tastingNotes: _dropped, ...noNotes } = BOTTLE;
+
+  assert.deepEqual((await openBottle(key, await sealBottle(key, noNotes))).tastingNotes, []);
+  assert.deepEqual((await openBottle(key, await sealBottle(key, { ...BOTTLE, tastingNotes: null }))).tastingNotes, []);
+});
+
 // A bottle kept before #76 has its notes as they came; one kept since, sealed only. A bottle is
 // unsealed exactly when it holds no sealed notes, whatever else it holds
 test('a bottle is unsealed when it holds no sealed notes, whatever else it holds', async () => {

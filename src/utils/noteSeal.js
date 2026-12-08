@@ -1,0 +1,42 @@
+/**
+ * A bottle's tasting notes, sealed for keeping on the device (#76): the bottle cache (offlineGame.js)
+ * and a game in progress keep them only sealed, so they can't be read from the device's storage
+ * (DevTools, a browser extension) before the game is played. The game opens them as it starts.
+ *
+ * AES-GCM, with a key the app can use but never read out (non-extractable), kept on the device with
+ * what it seals so it works offline. This deters casual reading only: anyone with full access to
+ * the device (or running code in the app's pages) can use the key as the app does, and open them.
+ *
+ * The sealed form is plain JSON-safe data (base64 text), as a game in progress is copied through
+ * JSON (offlineGame.js toSaved).
+ */
+
+const ALGORITHM = 'AES-GCM';
+// AES-GCM's recommended nonce length; a fresh one for each sealing
+const IV_BYTES = 12;
+
+const toBase64 = (bytes) => {
+  let text = '';
+  for (const byte of bytes) text += String.fromCharCode(byte);
+  return btoa(text);
+};
+const fromBase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+/** A new key to seal notes with: usable to seal and open, never read out. */
+export function newNoteKey() {
+  return crypto.subtle.generateKey({ name: ALGORITHM, length: 256 }, false, ['encrypt', 'decrypt']);
+}
+
+/** `notes` sealed with `key`: { iv, data }, base64 text. */
+export async function sealNotes(key, notes) {
+  const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
+  const plain = new TextEncoder().encode(JSON.stringify(notes));
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: ALGORITHM, iv }, key, plain));
+  return { iv: toBase64(iv), data: toBase64(data) };
+}
+
+/** The notes `sealed` holds, opened with `key`. Rejects if another key sealed them, or they were changed. */
+export async function openNotes(key, sealed) {
+  const plain = await crypto.subtle.decrypt({ name: ALGORITHM, iv: fromBase64(sealed.iv) }, key, fromBase64(sealed.data));
+  return JSON.parse(new TextDecoder().decode(plain));
+}

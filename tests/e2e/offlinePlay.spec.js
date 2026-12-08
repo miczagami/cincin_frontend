@@ -6,13 +6,13 @@
 import { test, expect } from '@playwright/test';
 import {
   rememberGuessBy, signIn as signInAs, fillLogin, pickBottle, api, toast, currentUserId, expireAccessToken, offlineGames, keepOfflineGames,
-  BOTTLE, BOTTLE_ID,
+  BOTTLE, BOTTLE_ID, OFFLINE_DB_VERSION,
 } from './helpers';
 
 /** These games are guessed by typing (the flavour wheel, the default, has its own spec). */
 const signIn = (browser, email) => signInAs(browser, email, { guessBy: 'type' });
 
-/** Wait until game setup has saved the bottle `id`, with its tasting notes, for offline play. */
+/** Wait until game setup has saved the bottle `id`, with its tasting notes (sealed, #76), for offline play. */
 async function savedForOffline(page, id) {
   await expect.poll(() => page.evaluate((id) => new Promise((resolve) => {
     const open = indexedDB.open('cincin-offline');
@@ -23,7 +23,7 @@ async function savedForOffline(page, id) {
       const done = (n) => { db.close(); resolve(n); };
       if (!db.objectStoreNames.contains('bottles')) return done(0);
       const get = db.transaction('bottles').objectStore('bottles').get(id);
-      get.onsuccess = () => done(get.result?.tastingNotes?.length || 0);
+      get.onsuccess = () => done(get.result?.sealedNotes ? 1 : 0);
       get.onerror = () => done(0);
     };
   }), id)).toBeGreaterThan(0);
@@ -522,11 +522,12 @@ function gameInProgressOf(page) {
  */
 async function keptAtTurnOf(page, player) {
   await expect.poll(() => page.evaluate(async () => {
-    const [{ default: useAuthStore }, { getGameInProgress }, { resumeOfflineGame }] = await Promise.all([
+    const [{ default: useAuthStore }, { getGameInProgress, noteKeyFor }, { resumeOfflineGame }] = await Promise.all([
       import('/src/context/authStore.js'), import('/src/utils/offlineGame.js'), import('/src/utils/offlinePlay.js'),
     ]);
-    const kept = await getGameInProgress(useAuthStore.getState().user.id);
-    return kept && resumeOfflineGame(kept).currentPlayer.name;
+    const host = useAuthStore.getState().user.id;
+    const kept = await getGameInProgress(host);
+    return kept && (await resumeOfflineGame(kept, await noteKeyFor(host))).currentPlayer.name;
   })).toBe(player);
 }
 
@@ -721,12 +722,12 @@ test('an open tab of the app gives way to a newer version of the app upgrading t
 
   const newer = await page.context().newPage();
   await newer.goto('/favicon.svg');
-  const upgrade = await newer.evaluate(() => new Promise((resolve) => {
-    const open = indexedDB.open('cincin-offline', 5);
+  const upgrade = await newer.evaluate((version) => new Promise((resolve) => {
+    const open = indexedDB.open('cincin-offline', version);
     open.onsuccess = () => { open.result.close(); resolve('upgraded'); };
     open.onblocked = () => resolve('blocked');
     open.onerror = () => resolve('failed');
-  }));
+  }), OFFLINE_DB_VERSION + 1); // a newer version than this one
 
   expect(upgrade).toBe('upgraded');
 });
@@ -770,7 +771,11 @@ test('while a tab of an older version of the app holds the device\'s storage, of
   await expect(page.getByText('Pass the phone to')).toHaveCount(0);
 
   await older.close();
-  await page.getByRole('button', { name: /create game/i }).click();
+  // What the older version saved, its notes in plain text, goes as this one upgrades the storage
+  // (#76): game setup saves the bottle again, online
+  await page.context().setOffline(false);
+  await pickBottle(page);
+  await createWithNoConnection(page, ['Sam'], { bottlePicked: true });
   await guess(page, 'Test Host', 'Rainier cherry');
   await keptAtTurnOf(page, 'Sam');
 });
@@ -1036,7 +1041,7 @@ test("logging out asks before discarding games played offline that haven't synce
   await expect(page.getByText('Welcome back,')).toBeVisible();
   await page.context().setOffline(true);
   const kept = await offlineData(page);
-  for (const store of ['bottles', 'pending-games', 'games-in-progress']) expect(kept?.[store] ?? []).toEqual([]);
+  for (const store of ['bottles', 'pending-games', 'games-in-progress', 'note-keys']) expect(kept?.[store] ?? []).toEqual([]);
   expect(JSON.stringify(kept)).not.toMatch(new RegExp(`${host}|host@test\\.com|Test Host`));
 });
 
@@ -1098,4 +1103,181 @@ test("a session the server won't renew deletes what the device kept for offline 
 
   await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
   expect(await offlineData(page)).toBeNull();
+});
+
+// ── Tasting notes kept sealed on the device (#76) ──
+// Anyone with the device (DevTools, a browser extension) could otherwise read every note of a bottle
+// before playing it
+
+/** A pattern matching the text of any of the seeded bottle's tasting notes, as the server has them. */
+async function anyNoteOf(page) {
+  const { tastingNotes } = await api(page, 'GET', `/bottles/${BOTTLE_ID}/cache`);
+  const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(tastingNotes.map((n) => escape(n.note)).join('|'), 'i');
+}
+
+test('game setup saves the bottle on the device with its name, and none of its tasting notes readable', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await pickBottle(page);
+  await savedForOffline(page, BOTTLE_ID);
+
+  const saved = (await offlineData(page)).bottles.find((b) => b.id === BOTTLE_ID);
+
+  expect(saved.name).toContain(BOTTLE);
+  expect(JSON.stringify(saved)).not.toMatch(await anyNoteOf(page));
+});
+
+test('an offline game in progress is kept on the device with none of its tasting notes readable', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const notes = await anyNoteOf(page);
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'banana'); // wrong: no note found, so none shown
+  await keptAtTurnOf(page, 'Sam');
+
+  const { 'games-in-progress': kept } = await offlineData(page);
+
+  expect(kept).toHaveLength(1);
+  expect(JSON.stringify(kept)).not.toMatch(notes);
+});
+
+test('a bottle an earlier version of the app saved with its notes in plain text is gone once this one opens the device\'s storage', async ({ browser }) => {
+  const context = await browser.newContext();
+  const older = await context.newPage();
+  await older.goto('/favicon.svg');
+  await older.evaluate((bottle) => new Promise((resolve, reject) => {
+    const open = indexedDB.open('cincin-offline', 4);
+    open.onupgradeneeded = () => {
+      open.result.createObjectStore('bottles', { keyPath: 'id' }).createIndex('lastUsed', 'lastUsed');
+      open.result.createObjectStore('pending-games', { keyPath: 'localId' });
+      open.result.createObjectStore('cached-data', { keyPath: 'key' });
+      open.result.createObjectStore('games-in-progress', { keyPath: 'hostId' });
+    };
+    open.onsuccess = () => {
+      const tx = open.result.transaction('bottles', 'readwrite');
+      tx.objectStore('bottles').put(bottle);
+      tx.oncomplete = () => { open.result.close(); resolve(); };
+      tx.onerror = () => reject(tx.error);
+    };
+    open.onerror = () => reject(open.error);
+  }), {
+    id: 'saved-by-an-earlier-version', name: 'An earlier bottle', lastUsed: Date.now(), cachedAt: Date.now(),
+    tastingNotes: [{ id: 'n-1', note: 'Rainier cherry', sourceTier: 'PRODUCER' }],
+  });
+  await older.close();
+  const page = await context.newPage();
+  await page.goto('/auth/login');
+  await fillLogin(page, 'host@test.com');
+  await expect(page.getByText('Welcome back,')).toBeVisible();
+
+  expect(await gameInProgressOf(page)).toBeNull(); // the app has opened the device's storage
+
+  expect((await offlineData(page)).bottles).toEqual([]);
+});
+
+/** In place of the signed-in player's key, keep one their notes weren't sealed with. */
+function replaceKey(page) {
+  return page.evaluate(async () => {
+    const { default: useAuthStore } = await import('/src/context/authStore.js');
+    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    await new Promise((resolve, reject) => {
+      const open = indexedDB.open('cincin-offline');
+      open.onsuccess = () => {
+        const tx = open.result.transaction('note-keys', 'readwrite');
+        tx.objectStore('note-keys').put({ userId: useAuthStore.getState().user.id, key });
+        tx.oncomplete = () => { open.result.close(); resolve(); };
+        tx.onerror = () => reject(tx.error);
+      };
+      open.onerror = () => reject(open.error);
+    });
+  });
+}
+
+// As after the player logged out in another tab while this one played on: trying again can't help,
+// so the host is told to discard it
+test("a game in progress whose notes don't open with its host's key is not resumed, and the host is told it can't be", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+  await keptAtTurnOf(page, 'Sam');
+  await replaceKey(page);
+  await page.context().setOffline(false);
+  await page.reload();
+
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+
+  await expect(toast(page, "can't be resumed on this device")).toHaveCount(1);
+  await expect(page.getByText('Pass the phone to')).toHaveCount(0);
+  await expect(inProgress(page).getByRole('button', { name: 'Discard' })).toBeVisible();
+});
+
+test("with no connection, a bottle saved on the device whose notes don't open is not played, and the host is told to set it up again online", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await pickBottle(page);
+  await savedForOffline(page, BOTTLE_ID);
+  await page.getByPlaceholder('Add player name').fill('Sam');
+  await page.getByRole('button', { name: 'Add' }).click();
+  await replaceKey(page);
+  await page.context().setOffline(true);
+
+  await page.getByRole('button', { name: /create game/i }).click();
+
+  await expect(toast(page, "notes saved on this device can't be opened")).toHaveCount(1);
+  await expect(page.getByText('Pass the phone to')).toHaveCount(0);
+});
+
+// An earlier version of the app kept a game in progress with its bottle's notes in plain text: the
+// notes still to find would be readable for as long as it waits to be resumed
+test('a game an earlier version of the app kept in progress, its notes in plain text, has none readable once the app opens again, and still resumes', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const notes = await anyNoteOf(page);
+  const { tastingNotes } = await api(page, 'GET', `/bottles/${BOTTLE_ID}/cache`);
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'banana');
+  await keptAtTurnOf(page, 'Sam');
+  // As the earlier version kept it: the bottle's notes as they came, unsealed
+  await page.evaluate((tastingNotes) => new Promise((resolve, reject) => {
+    const open = indexedDB.open('cincin-offline');
+    open.onsuccess = () => {
+      const tx = open.result.transaction('games-in-progress', 'readwrite');
+      const store = tx.objectStore('games-in-progress');
+      const all = store.getAll();
+      all.onsuccess = () => {
+        for (const kept of all.result) {
+          const { sealedNotes, ...bottle } = kept.game.bottle;
+          store.put({ ...kept, game: { ...kept.game, bottle: { ...bottle, tastingNotes } } });
+        }
+      };
+      tx.oncomplete = () => { open.result.close(); resolve(); };
+      tx.onerror = () => reject(tx.error);
+    };
+    open.onerror = () => reject(open.error);
+  }), tastingNotes);
+  expect(JSON.stringify((await offlineData(page))['games-in-progress'])).toMatch(notes);
+
+  await page.context().setOffline(false);
+  await page.reload();
+  await expect(inProgress(page)).toBeVisible();
+
+  await expect.poll(async () => JSON.stringify((await offlineData(page))['games-in-progress'])).not.toMatch(notes);
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+  await guess(page, 'Sam', 'vanilla');
+  await keptAtTurnOf(page, 'Test Host');
+});
+
+// Two tabs of the app may save a bottle at once for a player with no key yet: each must seal it with
+// the key kept, or one tab's bottles wouldn't open with it
+test("a player's key asked for twice at once is the same key", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+
+  const opened = await page.evaluate(async () => {
+    const [{ noteKeyFor }, { sealNotes, openNotes }] = await Promise.all([
+      import('/src/utils/offlineGame.js'), import('/src/utils/noteSeal.js'),
+    ]);
+    const [first, second] = await Promise.all([noteKeyFor('a-player-with-no-key'), noteKeyFor('a-player-with-no-key')]);
+    const kept = await noteKeyFor('a-player-with-no-key');
+    const opens = (key, other) => sealNotes(key, ['cherry']).then((sealed) => openNotes(other, sealed)).then(() => true, () => false);
+    return [await opens(first, second), await opens(first, kept)];
+  });
+
+  expect(opened).toEqual([true, true]);
 });

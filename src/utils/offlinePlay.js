@@ -5,6 +5,7 @@
  */
 
 import { OfflineGameEngine } from './offlineGame.js';
+import { openBottle, sealBottle, keptUnsealed } from './noteSeal.js';
 import { SOLO_MODE, isSoloGame } from './soloGame.js';
 import { tasteLevelOf } from './tasteLevels.js';
 
@@ -67,9 +68,16 @@ export function gameInProgress(game, { hostId, showScores }) {
   return { hostId, showScores, bottleName: game.bottle?.name, game: game.toSaved() };
 }
 
-/** The game the device kept in progress (one gameInProgress made), to carry on playing. */
-export function resumeOfflineGame(kept) {
-  return OfflineGameEngine.restore(kept.game);
+/**
+ * The game the device kept in progress (one gameInProgress made), to carry on playing, its bottle's
+ * notes opened with its host's `key` (#76). Rejects if they don't open with it.
+ */
+export async function resumeOfflineGame(kept, key) {
+  const { bottle } = kept.game;
+  // One kept before #76 has them as they came: sealed now, so that it keeps them, sealed, as it plays on,
+  // and plays with the notes it is sealed with, as it will once resumed again
+  const game = keptUnsealed(bottle) ? { ...kept.game, bottle: await sealBottle(key, bottle) } : kept.game;
+  return OfflineGameEngine.restore(game, (await openBottle(key, game.bottle)).tastingNotes);
 }
 
 /** Whether `game`, an OfflineGameEngine, is a solo game (#97): one played by its host alone. */

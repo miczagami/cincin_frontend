@@ -4,6 +4,7 @@
  */
 export const WORKER_CACHES = {
   taxonomy: 'taxonomy-cache',
+  // No longer filled (#76): earlier versions of the worker kept bottles' tasting notes in it
   bottles: 'bottle-cache',
   profile: 'profile-cache',
   api: 'api-cache',

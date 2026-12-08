@@ -29,7 +29,10 @@ import useToast from '../../hooks/useToast';
 import { roundOptions, guessTimerChoices, setupWithinLimits } from '../../utils/gameLimits';
 import { useAppSettings } from '../../context/appConfigStore';
 import { bottleCache } from '../../services/api';
-import { cacheBottle, getCachedBottle, getGameInProgress } from '../../utils/offlineGame';
+import {
+  cacheBottle, openCachedBottle, getGameInProgress, noteKeyFor,
+} from '../../utils/offlineGame';
+import { notesDidNotOpen } from '../../utils/noteSeal';
 import { fetchAndCacheWheel } from '../../hooks/useWheelTree';
 import { preloadFlavourWheel } from '../../components/wheel/LazyFlavourWheel';
 import { wheelDrinkOf } from '../../utils/wheelTree';
@@ -120,7 +123,7 @@ export default function GameSetupPage() {
   useEffect(() => {
     if (!bottle?.id) return;
     bottleCache.get(bottle.id)
-      .then((answer) => cacheBottle(offlineBottle(answer)))
+      .then((answer) => cacheBottle(offlineBottle(answer), user?.id))
       .catch(() => { /* not saved: with no connection the game can't be played offline */ });
     // With the flavour wheel's code, which the game would otherwise fetch only once it is drawn
     preloadFlavourWheel();
@@ -172,8 +175,19 @@ export default function GameSetupPage() {
   };
 
   const playOffline = async () => {
-    const saved = await getCachedBottle(bottle.id).catch(() => null);
-    if (!saved?.tastingNotes) {
+    // Its notes opened only now, as the game is played (#76). Saved with a key the device no longer
+    // has (or for another player), they never open: it is saved again online
+    let saved;
+    try {
+      saved = await openCachedBottle(bottle.id, user?.id);
+    } catch (err) {
+      if (notesDidNotOpen(err)) {
+        toast.error(t('offlineGame.bottleCantOpen'));
+        return;
+      }
+      saved = null;
+    }
+    if (!saved) {
       toast.error("You're offline, and this bottle isn't saved on this device to play offline.");
       return;
     }
@@ -207,7 +221,16 @@ export default function GameSetupPage() {
     setStartOver(null);
   };
 
-  const resumeOffline = (kept) => setOfflineGame({ game: resumeOfflineGame(kept), showScores: kept.showScores });
+  // Its bottle's notes opened with its host's key (#76). Not opened, the game isn't resumed, and stays
+  // kept: to try again if the device failed to read it, or to discard if they never open (sealed with
+  // a key the device no longer has, after the host logged out in another tab say)
+  const resumeOffline = async (kept) => {
+    try {
+      setOfflineGame({ game: await resumeOfflineGame(kept, await noteKeyFor(kept.hostId)), showScores: kept.showScores });
+    } catch (err) {
+      toast.error(t(notesDidNotOpen(err) ? 'offlineGame.cantResume' : 'offlineGame.readFailed'));
+    }
+  };
 
   // Home's offer to resume an offline game in progress opens here, where it is played. Asked once:
   // the request is taken off this page's history entry, so a reload offers the game again rather
@@ -222,14 +245,13 @@ export default function GameSetupPage() {
     getGameInProgress(user?.id)
       .then((kept) => {
         if (!live) return;
-        if (kept) {
-          resumeOffline(kept);
-          return;
-        }
+        // Waited for, so the setup doesn't show while its notes are opened
+        if (kept) return resumeOffline(kept);
         // Gone since Home offered it (ended or discarded in another tab): there is nothing to play
         // here, and this page was only on the way, so Home takes its place
         toast.info(t('offlineGame.gone'));
         navigate('/', { replace: true });
+        return undefined;
       })
       .catch(() => {})
       .finally(() => { if (live) setResuming(false); });

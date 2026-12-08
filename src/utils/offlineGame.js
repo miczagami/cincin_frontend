@@ -14,19 +14,26 @@
  * - OfflineGameEngine class for pass-the-phone without network
  * - Priority 14: the flavour wheel's tree per drink and mode (cacheWheel), in 'cached-data', so the
  *   wheel works with no connection; and guesses picked on it, scored by their node
+ * - #76 (DB_VERSION 5): bottles keep their tasting notes sealed (noteSeal.js), with a key per player
+ *   kept in 'note-keys'; bottles saved before, their notes in plain text, go as the device upgrades
  */
 
 import { withinGameLimits, DEFAULT_ROUNDS, DEFAULT_GUESS_TIMER } from './gameLimits.js';
 import { appSettings } from '../context/appConfigStore.js';
 import { matchWheelPick } from './wheelTree.js';
+import {
+  newNoteKey, sealBottle, openBottle, keptUnsealed,
+} from './noteSeal.js';
 
 const DB_NAME = 'cincin-offline';
-const DB_VERSION = 4; // #74: bumped from 3 to add 'games-in-progress'
+const DB_VERSION = 5; // #76: bumped from 4 to add 'note-keys', and drop bottles saved with plain notes
 const BOTTLE_STORE = 'bottles';
 const PENDING_GAMES_STORE = 'pending-games';
 const CACHED_DATA_STORE = 'cached-data'; // Priority 5: new store
 // Apart from the pending games, so that a sync, which sends those, never sends a game still played
 const GAMES_IN_PROGRESS_STORE = 'games-in-progress';
+// Each player's key that their bottles' notes are sealed with (#76), by their user ID
+const NOTE_KEYS_STORE = 'note-keys';
 const MAX_CACHED_BOTTLES = 50;
 
 // The page's one connection to the database, once open: each call shares it. Until then, the
@@ -57,6 +64,10 @@ export function openDB() {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = (e) => {
       const db = e.target.result;
+      // Saved before #76, each bottle has its notes in plain text: gone, game setup saves it again
+      if (e.oldVersion < 5 && db.objectStoreNames.contains(BOTTLE_STORE)) {
+        e.target.transaction.objectStore(BOTTLE_STORE).clear();
+      }
       if (!db.objectStoreNames.contains(BOTTLE_STORE)) {
         const store = db.createObjectStore(BOTTLE_STORE, { keyPath: 'id' });
         store.createIndex('lastUsed', 'lastUsed');
@@ -71,6 +82,9 @@ export function openDB() {
       // One game in progress per host: keeping another replaces it
       if (!db.objectStoreNames.contains(GAMES_IN_PROGRESS_STORE)) {
         db.createObjectStore(GAMES_IN_PROGRESS_STORE, { keyPath: 'hostId' });
+      }
+      if (!db.objectStoreNames.contains(NOTE_KEYS_STORE)) {
+        db.createObjectStore(NOTE_KEYS_STORE, { keyPath: 'userId' });
       }
     };
     // Another open asked for meanwhile would only queue behind this one: until it opens, each call
@@ -88,6 +102,7 @@ export function openDB() {
       connection = db;
       opening = null;
       resolve(db);
+      sealGamesKeptBeforeSealing().catch(() => { /* left for the next time it opens, or its resume */ });
     };
     request.onerror = () => {
       clearTimeout(waiting);
@@ -135,6 +150,38 @@ export function reopenOfflineData() {
   shut = false;
 }
 
+/**
+ * The game in progress `current`, as the device now keeps it, with `bottle` (its bottle sealed) in
+ * place of its own: null if it is no longer `sealedFrom`, the game as it was read to seal (gone, or
+ * kept again since, by another tab say). keptAt stays, as it is still the game as it was kept.
+ */
+export function withSealedBottle(current, sealedFrom, bottle) {
+  if (current?.keptAt !== sealedFrom.keptAt) return null;
+  return { ...current, game: { ...current.game, bottle } };
+}
+
+/**
+ * An earlier version of the app kept games in progress with their bottle's notes in plain text
+ * (before #76): each is sealed with its host's key, in place, as the device's storage opens, so none
+ * waits to be resumed with its notes readable. One played on or gone meanwhile (another tab) is left
+ * as it now is (withSealedBottle).
+ */
+async function sealGamesKeptBeforeSealing() {
+  const unsealed = (await getGamesInProgress()).filter((kept) => keptUnsealed(kept.game?.bottle));
+  for (const kept of unsealed) {
+    const bottle = await sealBottle(await noteKeyFor(kept.hostId), kept.game.bottle);
+    const db = await openDB();
+    const tx = db.transaction(GAMES_IN_PROGRESS_STORE, 'readwrite');
+    const store = tx.objectStore(GAMES_IN_PROGRESS_STORE);
+    const req = store.get(kept.hostId);
+    req.onsuccess = () => {
+      const sealed = withSealedBottle(req.result, kept, bottle);
+      if (sealed) store.put(sealed);
+    };
+    await committed(tx);
+  }
+}
+
 /** Every offline game kept in progress on this device, whoever hosts it. */
 export async function getGamesInProgress() {
   const db = await openDB();
@@ -145,18 +192,50 @@ export async function getGamesInProgress() {
   });
 }
 
+// ── Note keys (#76) ──
+
+/**
+ * The key `userId`'s bottles' notes are sealed with (noteSeal.js), made the first time they need
+ * one. Kept on the device, so offline play has it; it goes with everything else as a player leaves
+ * (deleteOfflineData). Two calls at once, from two tabs say, get the same key: the one kept first.
+ */
+export async function noteKeyFor(userId) {
+  // Made before the transaction, which would otherwise end while the key is made
+  const made = await newNoteKey();
+  const db = await openDB();
+  const tx = db.transaction(NOTE_KEYS_STORE, 'readwrite');
+  const store = tx.objectStore(NOTE_KEYS_STORE);
+  const key = await new Promise((resolve, reject) => {
+    const req = store.get(userId);
+    req.onsuccess = () => {
+      if (req.result) return resolve(req.result.key);
+      store.put({ userId, key: made });
+      return resolve(made);
+    };
+    req.onerror = () => reject(req.error);
+  });
+  await committed(tx);
+  return key;
+}
+
 // ── Bottle Cache ──
 
-export async function cacheBottle(bottleData) {
+/** Keep `bottleData` (offlinePlay.js offlineBottle's) for `userId` to play offline, its notes sealed with their key (#76). */
+export async function cacheBottle(bottleData, userId) {
+  const kept = await sealBottle(await noteKeyFor(userId), bottleData);
   const db = await openDB();
   const tx = db.transaction(BOTTLE_STORE, 'readwrite');
-  tx.objectStore(BOTTLE_STORE).put({ ...bottleData, lastUsed: Date.now(), cachedAt: Date.now() });
+  tx.objectStore(BOTTLE_STORE).put({ ...kept, lastUsed: Date.now(), cachedAt: Date.now() });
   await evictOldBottles(db);
 }
 
-export async function getCachedBottle(bottleId) {
+/**
+ * The bottle `bottleId` saved on the device, with its notes opened with `userId`'s key, to play
+ * offline (#76); null if it isn't saved. Rejects if it was saved for another player (in another tab).
+ */
+export async function openCachedBottle(bottleId, userId) {
   const db = await openDB();
-  return new Promise((resolve, reject) => {
+  const kept = await new Promise((resolve, reject) => {
     const tx = db.transaction(BOTTLE_STORE, 'readwrite');
     const store = tx.objectStore(BOTTLE_STORE);
     const req = store.get(bottleId);
@@ -167,6 +246,8 @@ export async function getCachedBottle(bottleId) {
     };
     req.onerror = () => reject(req.error);
   });
+  if (!kept) return null;
+  return openBottle(await noteKeyFor(userId), kept);
 }
 
 export async function getCachedBottles() {
@@ -401,10 +482,14 @@ export class OfflineGameEngine {
    * The game as it stands, as plain data the device can keep (#74): restore() makes the same game
    * of it, to carry on where it was. A copy, so turns played after it was taken don't change it.
    * Copied through JSON, as the game is plain data: structuredClone is missing before Safari 15.4.
+   *
+   * The bottle is kept with its notes sealed only (#76: noteSeal.js), as it was saved on the device:
+   * restore() is given them opened again.
    */
   toSaved() {
+    const { tastingNotes, ...bottle } = this.bottle;
     return JSON.parse(JSON.stringify({
-      bottle: this.bottle,
+      bottle,
       players: this.players,
       config: this.config,
       round: this.round,
@@ -414,9 +499,9 @@ export class OfflineGameEngine {
     }));
   }
 
-  /** The game `saved` (one toSaved() took), to carry on playing. */
-  static restore(saved) {
-    const game = new OfflineGameEngine({ bottle: saved.bottle, players: [], config: saved.config });
+  /** The game `saved` (one toSaved() took), to carry on playing, with its bottle's `tastingNotes` opened. */
+  static restore(saved, tastingNotes) {
+    const game = new OfflineGameEngine({ bottle: { ...saved.bottle, tastingNotes }, players: [], config: saved.config });
     Object.assign(game, {
       players: saved.players,
       round: saved.round,

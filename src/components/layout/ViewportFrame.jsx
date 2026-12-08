@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useRef } from 'react';
-import { Outlet, useLocation, useMatches } from 'react-router-dom';
+import { Outlet, useLocation, useMatches, useRouteError } from 'react-router-dom';
 
 /** The page's scroll area: back to the top on each new screen, as a page load would be. */
 export function ScrollArea({ children }) {
@@ -24,6 +24,16 @@ export function ScrollArea({ children }) {
       {children}
     </main>
   );
+}
+
+/**
+ * The frame's own errorElement. Without one, React Router catches at its root route with its
+ * default "Unexpected Application Error" screen; rethrowing hands the error on to the app-level
+ * boundary (AppErrorBoundary in main.jsx) instead, as when the route-level recovery screen itself
+ * fails, or the frame does.
+ */
+export function PassToAppBoundary() {
+  throw useRouteError();
 }
 
 export default function ViewportFrame() {

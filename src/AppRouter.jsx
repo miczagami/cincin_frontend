@@ -20,7 +20,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 
 // Layout — loaded eagerly (always needed)
 import AppShell from './components/layout/AppShell';
-import ViewportFrame from './components/layout/ViewportFrame';
+import ViewportFrame, { PassToAppBoundary } from './components/layout/ViewportFrame';
 import { RequireAuth, RedirectIfAuth } from './components/layout/AuthGuard';
 import RouteErrorBoundary from './components/layout/RouteErrorBoundary';
 
@@ -106,6 +106,8 @@ const router = createBrowserRouter([
   // Every route renders in the app shell, sized to the visible screen
   {
     element: <ViewportFrame />,
+    // Errors the route-level boundary below can't show go on to the app-level one, not React Router's default screen
+    errorElement: <PassToAppBoundary />,
     children: [
       {
         // Every route sits under this one, so a screen that throws while rendering

@@ -23,7 +23,7 @@ async function savedForOffline(page, id) {
       const done = (n) => { db.close(); resolve(n); };
       if (!db.objectStoreNames.contains('bottles')) return done(0);
       const get = db.transaction('bottles').objectStore('bottles').get(id);
-      get.onsuccess = () => done(get.result ? 1 : 0);
+      get.onsuccess = () => done(get.result?.sealedNotes ? 1 : 0);
       get.onerror = () => done(0);
     };
   }), id)).toBeGreaterThan(0);
@@ -1241,4 +1241,22 @@ test('a game an earlier version of the app kept in progress, its notes in plain 
   await inProgress(page).getByRole('button', { name: 'Resume' }).click();
   await guess(page, 'Sam', 'vanilla');
   await keptAtTurnOf(page, 'Test Host');
+});
+
+// Two tabs of the app may save a bottle at once for a player with no key yet: each must seal it with
+// the key kept, or one tab's bottles wouldn't open with it
+test("a player's key asked for twice at once is the same key", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+
+  const opened = await page.evaluate(async () => {
+    const [{ noteKeyFor }, { sealNotes, openNotes }] = await Promise.all([
+      import('/src/utils/offlineGame.js'), import('/src/utils/noteSeal.js'),
+    ]);
+    const [first, second] = await Promise.all([noteKeyFor('a-player-with-no-key'), noteKeyFor('a-player-with-no-key')]);
+    const kept = await noteKeyFor('a-player-with-no-key');
+    const opens = (key, other) => sealNotes(key, ['cherry']).then((sealed) => openNotes(other, sealed)).then(() => true, () => false);
+    return [await opens(first, second), await opens(first, kept)];
+  });
+
+  expect(opened).toEqual([true, true]);
 });

@@ -107,7 +107,7 @@ export default function PalateProfilePage() {
 
   if (isLoading && !profile) {
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-24 flex items-center justify-center">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-24 flex items-center justify-center">
         <Spinner />
       </div>
     );
@@ -121,7 +121,7 @@ export default function PalateProfilePage() {
   const trendData = trend && trend.length > 1 ? withMovingAverage(trend) : [];
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-24">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-24">
       <ScreenHeader
         title="Palate Profile"
         onBack={() => navigate('/')}
@@ -155,7 +155,7 @@ export default function PalateProfilePage() {
           <button
             key={v}
             onClick={() => switchView(v)}
-            className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${
+            className={`min-h-[44px] flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${
               currentView === v
                 ? 'bg-cin-gold/20 text-cin-gold border border-cin-gold/30'
                 : 'bg-cin-surface text-cin-muted border border-transparent'

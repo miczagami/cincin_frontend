@@ -22,13 +22,14 @@ export default function SmartInstallBanner() {
 
   return (
     <div
-      className="fixed bottom-20 left-0 right-0 z-40 px-4 animate-slide-up"
-      style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+      className="fixed left-0 right-0 z-40 px-4 animate-slide-up"
+      // Above the bottom nav (BottomNav.jsx) and the home indicator
+      style={{ bottom: 'calc(var(--cin-nav-h) + env(safe-area-inset-bottom, 0px) + 0.5rem)' }}
       role="complementary"
       aria-label="Install app banner"
     >
       <div
-        className="max-w-[430px] mx-auto rounded-xl p-4 flex items-center gap-3"
+        className="max-w-[min(430px,100%)] mx-auto rounded-xl p-4 flex items-center gap-3"
         style={{
           background: `linear-gradient(135deg, ${colors.card} 0%, ${alpha(colors.merlot, 0.35)} 100%)`,
           border: `1px solid ${alpha(colors.gold, 0.25)}`,
@@ -54,14 +55,14 @@ export default function SmartInstallBanner() {
         <div className="flex items-center gap-2 flex-shrink-0">
           <button
             onClick={dismiss}
-            className="text-cin-muted text-xs hover:text-cin-cream transition-colors px-2 py-1"
+            className="text-cin-muted text-xs hover:text-cin-cream transition-colors px-2 min-h-[44px]"
             aria-label="Dismiss install banner"
           >
             Later
           </button>
           <button
             onClick={install}
-            className="bg-cin-gold text-cin-espresso text-xs font-bold px-4 py-2 rounded-lg hover:brightness-110 transition-all"
+            className="bg-cin-gold text-cin-espresso text-xs font-bold px-4 min-h-[44px] rounded-lg hover:brightness-110 transition-all"
           >
             Install
           </button>

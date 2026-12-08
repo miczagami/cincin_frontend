@@ -77,7 +77,7 @@ export default function OfflineGameInProgress({
 
       {confirmDiscard && (
         <FocusTrap active onEscape={closeDiscard}>
-          <div className="fixed inset-0 bg-cin-espresso/80 flex items-center justify-center z-50 px-5" role="dialog" aria-modal="true" aria-labelledby="offline-discard-title">
+          <div className="fixed inset-0 bg-cin-espresso/80 cin-overlay-center z-50 cin-overlay-pad" role="dialog" aria-modal="true" aria-labelledby="offline-discard-title">
             <Card className="w-full max-w-sm">
               <h3 id="offline-discard-title" className="text-cin-cream font-semibold text-lg mb-2">{t('offlineGame.discardTitle')}</h3>
               <p className="text-cin-muted text-sm mb-4">{t('offlineGame.discardBody')}</p>

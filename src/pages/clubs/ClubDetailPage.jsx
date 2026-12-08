@@ -181,7 +181,7 @@ export default function ClubDetailPage() {
 
   if (isLoading && !activeClub) {
     return (
-      <div className="min-h-dvh bg-cin-espresso flex items-center justify-center">
+      <div className="min-h-full bg-cin-espresso flex items-center justify-center">
         <div className="animate-spin w-8 h-8 border-2 border-cin-gold border-t-transparent rounded-full" />
       </div>
     );
@@ -189,7 +189,7 @@ export default function ClubDetailPage() {
 
   if (!activeClub) {
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-5">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-5">
         <p className="text-cin-muted text-center mt-12">Club not found.</p>
         <Button variant="outline" className="mt-4 w-full" onClick={() => navigate('/clubs')}>Back to Clubs</Button>
       </div>
@@ -199,7 +199,7 @@ export default function ClubDetailPage() {
   const daysLeft = getDaysRemaining(currentSeason?.endDate);
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
       <ScreenHeader title={activeClub.name} back="Clubs" onBack={() => navigate('/clubs')} />
 
       {/* Season status bar */}
@@ -234,7 +234,7 @@ export default function ClubDetailPage() {
           <button
             key={tab.key}
             onClick={() => setActiveTab(tab.key)}
-            className={`flex-1 py-2.5 text-xs font-semibold font-display uppercase tracking-wider transition-colors
+            className={`min-h-[44px] flex-1 py-2.5 text-xs font-semibold font-display uppercase tracking-wider transition-colors
               ${activeTab === tab.key ? 'text-cin-gold border-b-2 border-cin-gold' : 'text-cin-muted'}`}
           >
             {tab.label}
@@ -333,7 +333,7 @@ export default function ClubDetailPage() {
             </div>
           </Card>
         ) : (
-          <button className="text-xs text-cin-muted underline" onClick={() => setShowLeaveConfirm(true)}>
+          <button className="min-h-[44px] px-2 text-xs text-cin-muted underline" onClick={() => setShowLeaveConfirm(true)}>
             Leave this club
           </button>
         )}

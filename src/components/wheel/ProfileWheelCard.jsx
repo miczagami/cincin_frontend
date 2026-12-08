@@ -38,7 +38,7 @@ export default function ProfileWheelCard({ nodeAccuracy, categoryAccuracy, drink
           id="profile-wheel-drink"
           value={drink}
           onChange={(e) => setDrink(e.target.value)}
-          className="bg-cin-surface border border-cin-border text-cin-text text-xs rounded-full px-3 py-1.5"
+          className="bg-cin-surface border border-cin-border text-cin-text text-base rounded-full px-3 min-h-[44px] max-w-full"
         >
           {DRINKS.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
         </select>

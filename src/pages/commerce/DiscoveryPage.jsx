@@ -47,7 +47,7 @@ export default function DiscoveryPage() {
   };
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
       <ScreenHeader
         title="Discover"
         subtitle="Trending bottles & sponsored tastings"
@@ -60,7 +60,7 @@ export default function DiscoveryPage() {
         </div>
       )}
 
-      <div className="mt-4 space-y-2">
+      <div className="mt-4 cin-grid-list">
         {feed.map((item, i) => {
           const isSponsored = item.type === 'sponsored';
 
@@ -92,7 +92,7 @@ export default function DiscoveryPage() {
               )}
 
               {/* Content */}
-              <p className="text-sm font-semibold text-cin-cream">{item.title || item.name}</p>
+              <p className="text-sm font-semibold text-cin-cream cin-wrap">{item.title || item.name}</p>
               {item.description && (
                 <p className="text-xs text-cin-text mt-1 leading-relaxed">{item.description}</p>
               )}
@@ -113,7 +113,7 @@ export default function DiscoveryPage() {
 
         {/* Load more */}
         {feedHasMore && (
-          <div className="text-center py-4">
+          <div className="text-center py-4 desktop:col-span-2">
             <Button variant="outline" onClick={handleLoadMore} disabled={isFeedLoading}>
               {isFeedLoading ? 'Loading...' : 'Load More'}
             </Button>
@@ -121,7 +121,7 @@ export default function DiscoveryPage() {
         )}
 
         {!isFeedLoading && feed.length === 0 && (
-          <div className="text-center py-12">
+          <div className="text-center py-12 desktop:col-span-2">
             <p className="text-3xl mb-3">🔍</p>
             <p className="text-sm text-cin-muted">No discoveries yet. Check back soon!</p>
           </div>

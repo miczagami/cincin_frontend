@@ -6,8 +6,32 @@ export default {
     './index.html',
     './src/**/*.{js,jsx,ts,tsx}',
   ],
+  future: {
+    // hover: styles only where there is a real pointer, (hover: hover) and (pointer: fine), so a
+    // tap on a touch screen doesn't leave them stuck on
+    hoverOnlyWhenSupported: true,
+  },
   theme: {
+    // Breakpoints by width, mobile first (src/styles/global.css): the base styles are mobile (<600)
+    screens: {
+      tablet: '600px',
+      desktop: '1024px',
+      // A short screen: a phone in landscape, a desktop zoomed in
+      short: { raw: '(max-height: 500px)' },
+      // A mouse or trackpad, not a touch screen
+      'can-hover': { raw: '(hover: hover) and (pointer: fine)' },
+    },
     extend: {
+      spacing: {
+        // The page's side margin, fluid with the screen's width
+        gutter: 'var(--cin-gutter)',
+        'nav-h': 'var(--cin-nav-h)',
+      },
+      fontSize: {
+        // Fluid type: grows with the screen instead of jumping at a breakpoint
+        title: ['clamp(1.625rem, 1.45rem + 0.75vw, 2.125rem)', { lineHeight: '1.15' }],
+        headline: ['clamp(1.25rem, 1.15rem + 0.45vw, 1.5rem)', { lineHeight: '1.25' }],
+      },
       // Brand palette — see src/theme/brand.js (CinCin Brand Guidelines v1)
       colors: {
         'cin-espresso': colors.espresso,

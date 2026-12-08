@@ -46,7 +46,7 @@ export default function BuyPage() {
 
   if (isBuyLoading && !buyTab) {
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-24 flex items-center justify-center">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-24 flex items-center justify-center">
         <Spinner />
       </div>
     );
@@ -55,20 +55,20 @@ export default function BuyPage() {
   const bottles = buyTab?.bottles || [];
 
   return (
-    <div className="min-h-dvh bg-cin-espresso pb-24">
-      <div className="px-5 pt-5">
+    <div className="min-h-full bg-cin-espresso pb-24">
+      <div className="px-gutter pt-5">
         <ScreenHeader title="Buy" subtitle="Bottles you've scanned" />
       </div>
 
       {error && (
-        <div className="px-5 mt-2">
+        <div className="px-gutter mt-2">
           <div className="bg-cin-red/20 border border-cin-red/40 rounded-lg p-3">
             <p className="text-cin-red text-sm">{error}</p>
           </div>
         </div>
       )}
 
-      <div className="px-5 mt-4">
+      <div className="px-gutter mt-4">
         {bottles.length === 0 ? (
           <EmptyState
             icon="🛒"

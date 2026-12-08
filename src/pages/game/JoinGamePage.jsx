@@ -70,7 +70,7 @@ export default function JoinGamePage() {
   };
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8 flex flex-col">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8 flex flex-col">
       <ScreenHeader
         title="Join Game"
         back="Home"
@@ -117,7 +117,7 @@ export default function JoinGamePage() {
         {/* Tap to focus (in case focus is lost on mobile) */}
         <button
           onClick={() => inputRef.current?.focus()}
-          className="text-xs text-cin-muted mb-6 underline"
+          className="min-h-[44px] px-2 text-xs text-cin-muted mb-3 underline"
         >
           Tap to type code
         </button>

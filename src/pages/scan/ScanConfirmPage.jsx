@@ -57,7 +57,7 @@ export default function ScanConfirmPage() {
   };
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-3 pb-10 animate-fade-in">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-3 pb-10 animate-fade-in">
       <ScreenHeader
         title={t('scan.bottleIdentified')}
         back={t('scan.scanAgain')}

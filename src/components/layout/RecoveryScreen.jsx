@@ -43,7 +43,8 @@ export default function RecoveryScreen() {
     };
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 flex flex-col items-center justify-center text-center animate-fade-in">
+    // Its own scroll area: it also shows outside the app shell, when the whole app fails (AppErrorBoundary)
+    <div className="h-full overflow-y-auto overscroll-contain bg-cin-espresso px-gutter py-8 flex flex-col items-center cin-center-safe text-center animate-fade-in">
       <Logo variant="mark" width={64} aria-hidden="true" />
       <h1 className="font-display font-bold text-xl text-cin-cream mt-6">Something went wrong</h1>
       <p className="text-sm text-cin-muted font-body mt-2 max-w-xs">

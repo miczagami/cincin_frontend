@@ -97,7 +97,7 @@ export default function GameResultsPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-dvh bg-cin-espresso flex items-center justify-center">
+      <div className="min-h-full bg-cin-espresso flex items-center justify-center">
         <div className="animate-spin w-8 h-8 border-2 border-cin-gold border-t-transparent rounded-full" />
       </div>
     );
@@ -105,7 +105,7 @@ export default function GameResultsPage() {
 
   if (!results) {
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-5">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-5">
         <p className="text-cin-muted text-center mt-12">Results not available.</p>
         <Button variant="outline" className="mt-4 w-full" onClick={() => navigate('/')}>Home</Button>
       </div>
@@ -118,7 +118,7 @@ export default function GameResultsPage() {
   const tab = tabs[activeTab] || tabs[0];
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
       <ScreenHeader title="Game Results" />
 
       {/* Winner banner */}
@@ -165,7 +165,7 @@ export default function GameResultsPage() {
             <button
               key={name}
               onClick={() => setActiveTab(i)}
-              className={`flex-1 py-2.5 text-xs font-semibold font-display uppercase tracking-wider transition-colors
+              className={`min-h-[44px] flex-1 py-2.5 text-xs font-semibold font-display uppercase tracking-wider transition-colors
                 ${tab === name ? 'text-cin-gold border-b-2 border-cin-gold' : 'text-cin-muted'}`}
             >
               {name}
@@ -239,7 +239,7 @@ export default function GameResultsPage() {
               <button
                 key={club.id}
                 onClick={() => handleTagToClub(club.id)}
-                className="w-full text-left text-xs px-3 py-2 bg-cin-surface rounded-lg border border-cin-border text-cin-text hover:border-cin-gold/40 transition-colors"
+                className="w-full min-h-[44px] text-left text-xs px-3 py-2 bg-cin-surface rounded-lg border border-cin-border text-cin-text hover:border-cin-gold/40 transition-colors cin-wrap"
               >
                 {club.name}
               </button>

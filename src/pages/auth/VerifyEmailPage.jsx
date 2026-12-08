@@ -46,7 +46,7 @@ export default function VerifyEmailPage() {
   }, [params, setUser]);
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-10 animate-fade-in">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-10 animate-fade-in">
       <ScreenHeader title="Verify Email" />
       <Card className="mt-8 text-center">
         {status === 'verifying' && (

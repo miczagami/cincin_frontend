@@ -29,7 +29,7 @@ export function Button({ variant = 'primary', loading, children, className = '',
 }
 
 export const Input = forwardRef(({ label, error, className = '', ...props }, ref) => (
-  <div className="w-full">
+  <div className="w-full min-w-0">
     {label && <label className="cin-label">{label}</label>}
     <input ref={ref} className={`cin-input ${error ? 'border-cin-red/50' : ''} ${className}`} {...props} />
     {error && <p className="text-xs text-cin-red mt-1">{error}</p>}
@@ -67,7 +67,7 @@ export function Eyebrow({ children }) {
 export function Toggle({ checked, onChange, label }) {
   return (
     <div
-      className={`cin-toggle ${checked ? 'bg-cin-gold' : 'bg-cin-border'}`}
+      className={`cin-toggle cin-hit ${checked ? 'bg-cin-gold' : 'bg-cin-border'}`}
       onClick={() => onChange?.(!checked)}
       onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onChange?.(!checked); } }}
       role="switch"
@@ -90,14 +90,14 @@ export function Divider({ text }) {
 
 export function ScreenHeader({ title, subtitle, back, onBack }) {
   return (
-    <div className="px-5 pt-2 pb-3">
+    <div className="px-gutter pt-2 pb-3">
       {back && (
         <button onClick={onBack} className="cin-btn-ghost mb-2 text-sm">
           ← {back}
         </button>
       )}
-      <h1 className="text-[26px] font-display font-extrabold text-cin-cream leading-tight">{title}</h1>
-      {subtitle && <p className="text-sm text-cin-muted font-body mt-1 leading-relaxed">{subtitle}</p>}
+      <h1 className="text-title font-display font-extrabold text-cin-cream cin-wrap">{title}</h1>
+      {subtitle && <p className="text-sm text-cin-muted font-body mt-1 leading-relaxed cin-wrap">{subtitle}</p>}
     </div>
   );
 }

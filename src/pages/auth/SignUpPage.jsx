@@ -64,8 +64,8 @@ export default function SignUpPage() {
   };
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-10 animate-fade-in">
-      <div className="px-5 pt-2 pb-2"><Logo variant="mark" width={64} /></div>
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-10 animate-fade-in">
+      <div className="px-gutter pt-2 pb-2"><Logo variant="mark" width={64} /></div>
       <ScreenHeader title={t('auth.createAccount')} subtitle={t('auth.subtitle')} />
       <div className="mt-6 space-y-3">
         <button

@@ -65,7 +65,7 @@ export default function PalateWrappedPage() {
 
   if (isWrappedLoading) {
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8 flex items-center justify-center">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8 flex items-center justify-center">
         <div className="text-center">
           <Spinner />
           <p className="text-sm text-cin-muted mt-3">Generating your Palate Wrapped...</p>
@@ -76,7 +76,7 @@ export default function PalateWrappedPage() {
 
   if (error) {
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
         <ScreenHeader title="Palate Wrapped" onBack={() => navigate('/palate/profile')} />
         <div className="mt-8 text-center">
           <p className="text-sm text-cin-muted">{error}</p>
@@ -94,7 +94,7 @@ export default function PalateWrappedPage() {
   const highlights = wrappedHighlights(wrapped);
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
       <ScreenHeader
         title="Palate Wrapped"
         onBack={() => navigate('/palate/profile')}

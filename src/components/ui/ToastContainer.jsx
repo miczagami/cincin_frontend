@@ -68,12 +68,12 @@ function Toast({ toast, onDismiss }) {
       `}
     >
       <Icon className={`w-5 h-5 mt-0.5 flex-shrink-0 ${colors.icon}`} />
-      <p className={`text-sm font-body flex-1 leading-relaxed ${colors.text}`}>
+      <p className={`text-sm font-body flex-1 leading-relaxed cin-wrap ${colors.text}`}>
         {message}
       </p>
       <button
         onClick={() => onDismiss(id)}
-        className="flex-shrink-0 mt-0.5 text-cin-muted hover:text-cin-cream transition-colors"
+        className="cin-hit flex-shrink-0 mt-0.5 text-cin-muted hover:text-cin-cream transition-colors"
         aria-label="Dismiss"
       >
         <X className="w-4 h-4" />
@@ -94,7 +94,7 @@ export default function ToastContainer() {
       className="fixed top-0 left-0 right-0 z-[9999] pointer-events-none"
       style={{ paddingTop: 'env(safe-area-inset-top, 12px)' }}
     >
-      <div className="max-w-[430px] mx-auto px-4 pt-3 space-y-2 pointer-events-auto">
+      <div className="max-w-[min(480px,100%)] mx-auto px-4 pt-3 space-y-2 pointer-events-auto">
         {toasts.map((toast) => (
           <Toast key={toast.id} toast={toast} onDismiss={dismissToast} />
         ))}

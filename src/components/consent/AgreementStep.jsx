@@ -26,7 +26,7 @@ function Summary({ title, points, url, children }) {
       <ul className="list-disc pl-5 space-y-1 text-xs text-cin-text font-body">
         {points.map((point) => <li key={point}>{point}</li>)}
       </ul>
-      <a href={url} target="_blank" rel="noopener noreferrer" className="inline-block text-xs text-cin-gold font-body font-semibold">
+      <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] text-xs text-cin-gold font-body font-semibold">
         {t('consent.readInFull', { document: title })} ›
       </a>
       {children}
@@ -36,14 +36,15 @@ function Summary({ title, points, url, children }) {
 
 function Tick({ checked, onChange, children }) {
   return (
-    <label className="flex items-start gap-3 pt-1 cursor-pointer">
+    // The whole row is the hit area, not only the box
+    <label className="flex items-start gap-3 py-2.5 min-h-[44px] cursor-pointer">
       <input
         type="checkbox"
         className="mt-0.5 w-5 h-5 shrink-0 accent-cin-gold"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
       />
-      <span className="text-sm text-cin-cream font-body">{children}</span>
+      <span className="text-sm text-cin-cream font-body cin-wrap">{children}</span>
     </label>
   );
 }
@@ -83,7 +84,7 @@ export default function AgreementStep({ updated = false, withMarketing = false, 
   const ready = terms && privacy && versions;
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-10 flex flex-col animate-fade-in">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-10 flex flex-col animate-fade-in">
       <ScreenHeader
         title={updated ? t('consent.updatedTitle') : t('consent.title')}
         subtitle={updated ? t('consent.updatedSubtitle') : t('consent.subtitle')}

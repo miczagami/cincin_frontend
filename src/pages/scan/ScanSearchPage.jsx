@@ -22,7 +22,7 @@ export default function ScanSearchPage() {
   };
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-3 pb-10 animate-fade-in">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-3 pb-10 animate-fade-in">
       <ScreenHeader title={t('scan.searchBottle')} back={t('common.back')} onBack={() => navigate('/scan')} />
       <div className="mt-4">
         <div className="relative">

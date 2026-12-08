@@ -19,7 +19,7 @@ export default function SeasonHistoryPage() {
   }, [clubId]);
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-24">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-24">
       <ScreenHeader title="Season History" onBack={() => navigate(`/clubs/${clubId}`)} />
       {seasonHistory.length === 0 && (
         <p className="text-cin-muted text-sm text-center py-12">No past seasons yet.</p>

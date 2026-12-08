@@ -14,10 +14,10 @@ import { isSoloInHistory } from '../../utils/soloGame';
 const GameHistoryCard = forwardRef(function GameHistoryCard({ game }, ref) {
   const { t } = useTranslation();
   return (
-    <Link ref={ref} to={`/game/results/${game.gameId}`} className="block">
-      <Card interactive className="mb-2 flex justify-between items-center">
-        <div>
-          <div className="text-sm font-semibold text-cin-cream font-body">{game.bottle?.name}</div>
+    <Link ref={ref} to={`/game/results/${game.gameId}`} className="block h-full">
+      <Card interactive className="h-full flex justify-between items-center gap-3">
+        <div className="min-w-0">
+          <div className="text-sm font-semibold text-cin-cream font-body cin-wrap">{game.bottle?.name}</div>
           <div className="text-xs text-cin-muted font-body mt-0.5">
             {new Date(game.playedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
             {isSoloInHistory(game) && <> · {t('home.solo')}</>}
@@ -26,7 +26,7 @@ const GameHistoryCard = forwardRef(function GameHistoryCard({ game }, ref) {
         {/* An expired game ended without results, so it has no score to show */}
         {isExpired(game.status)
           ? <Pill color="muted">{t('home.expired')}</Pill>
-          : <div className={`text-base font-display font-extrabold ${game.yourScore > 0 ? 'text-cin-green' : 'text-cin-red'}`}>{game.yourScore > 0 ? `+${game.yourScore}` : game.yourScore}</div>}
+          : <div className={`shrink-0 text-base font-display font-extrabold ${game.yourScore > 0 ? 'text-cin-green' : 'text-cin-red'}`}>{game.yourScore > 0 ? `+${game.yourScore}` : game.yourScore}</div>}
       </Card>
     </Link>
   );

@@ -255,7 +255,7 @@ export default function GameSetupPage() {
   const canStart = (hasGuests ? totalPlayers >= 2 : true) && bottle?.id;
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
       <ScreenHeader
         title="Game Setup"
         subtitle={bottle ? `${bottle.name} · ${bottle.vintage || ''}` : 'Configure your game'}
@@ -301,7 +301,7 @@ export default function GameSetupPage() {
                 key={opt.value}
                 onClick={() => !locked && chooseGameType(opt.value)}
                 aria-pressed={chosen}
-                className={`py-2.5 px-2 rounded-lg text-center transition-all
+                className={`min-h-[44px] min-w-0 cin-wrap py-2.5 px-2 rounded-lg text-center transition-all
                   ${chosen
                     ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
                     : 'bg-cin-surface border border-cin-border text-cin-muted'}
@@ -325,7 +325,7 @@ export default function GameSetupPage() {
               key={t}
               onClick={() => !locked && updateConfig({ roundTimer: t })}
               aria-disabled={locked}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all
+              className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all
                 ${(isPro ? config.roundTimer : limits.freeRoundTimerSecs) === t
                   ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
                   : 'bg-cin-surface border border-cin-border text-cin-muted'}
@@ -345,7 +345,7 @@ export default function GameSetupPage() {
             <button
               key={r}
               onClick={() => updateConfig({ maxRounds: r })}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all
+              className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all
                 ${config.maxRounds === r
                   ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
                   : 'bg-cin-surface border border-cin-border text-cin-muted'}`}
@@ -369,7 +369,7 @@ export default function GameSetupPage() {
                 role="radio"
                 aria-checked={chosen}
                 onClick={() => updateConfig({ tasteMode: level.value })}
-                className={`py-2.5 px-2 rounded-lg text-center transition-all
+                className={`min-h-[44px] min-w-0 cin-wrap py-2.5 px-2 rounded-lg text-center transition-all
                   ${chosen
                     ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
                     : 'bg-cin-surface border border-cin-border text-cin-muted'}`}
@@ -412,7 +412,7 @@ export default function GameSetupPage() {
               <button
                 key={opt.value}
                 onClick={() => updateConfig({ optOutTiming: opt.value })}
-                className={`flex-1 py-2 px-2 rounded-lg text-[11px] font-semibold text-center transition-all
+                className={`min-h-[44px] min-w-0 cin-wrap flex-1 py-2 px-2 rounded-lg text-[11px] font-semibold text-center transition-all
                   ${config.optOutTiming === opt.value
                     ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
                     : 'bg-cin-surface border border-cin-border text-cin-muted'}`}
@@ -452,7 +452,7 @@ export default function GameSetupPage() {
                 onKeyDown={(e) => e.key === 'Enter' && handleAddPlayer()}
                 className="flex-1"
               />
-              <Button variant="outline" onClick={handleAddPlayer} className="flex-shrink-0">Add</Button>
+              <Button variant="outline" onClick={handleAddPlayer} className="flex-shrink-0 !w-auto">Add</Button>
             </div>
           </section>
         )}
@@ -464,7 +464,7 @@ export default function GameSetupPage() {
             <div className="space-y-1.5">
               <button
                 onClick={() => setSelectedClubId(null)}
-                className={`w-full p-3 rounded-lg text-left text-xs transition-all
+                className={`w-full min-h-[44px] p-3 rounded-lg text-left text-xs transition-all
                   ${!selectedClubId
                     ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
                     : 'bg-cin-surface border border-cin-border text-cin-muted'}`}
@@ -510,7 +510,7 @@ export default function GameSetupPage() {
                     aria-checked={chosen}
                     aria-disabled={locked}
                     onClick={() => !locked && updateConfig({ visibility: opt.value })}
-                    className={`py-2.5 px-2 rounded-lg text-center transition-all
+                    className={`min-h-[44px] min-w-0 cin-wrap py-2.5 px-2 rounded-lg text-center transition-all
                       ${chosen
                         ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
                         : 'bg-cin-surface border border-cin-border text-cin-muted'}
@@ -549,7 +549,7 @@ export default function GameSetupPage() {
 
       {startOver && (
         <FocusTrap active onEscape={keepInProgress}>
-          <div className="fixed inset-0 bg-cin-espresso/80 flex items-center justify-center z-50 px-5" role="dialog" aria-modal="true" aria-labelledby="offline-replace-title">
+          <div className="fixed inset-0 bg-cin-espresso/80 cin-overlay-center z-50 cin-overlay-pad" role="dialog" aria-modal="true" aria-labelledby="offline-replace-title">
             <Card className="w-full max-w-sm">
               <h3 id="offline-replace-title" className="text-cin-cream font-semibold text-lg mb-2">Discard your game in progress?</h3>
               <p className="text-cin-muted text-sm mb-4">

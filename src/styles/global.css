@@ -101,6 +101,8 @@
   }
   /* The one place the page scrolls. Sideways never: nothing in it may be wider than the shell */
   .cin-scroll {
+    /* Positioned, so an absolutely placed element in a page (a hidden input) scrolls with the page */
+    position: relative;
     height: 100%;
     min-height: 0;
     min-width: 0;

@@ -325,7 +325,7 @@ export default function GameSetupPage() {
               key={t}
               onClick={() => !locked && updateConfig({ roundTimer: t })}
               aria-disabled={locked}
-              className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all
+              className={`min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all
                 ${(isPro ? config.roundTimer : limits.freeRoundTimerSecs) === t
                   ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
                   : 'bg-cin-surface border border-cin-border text-cin-muted'}
@@ -345,7 +345,7 @@ export default function GameSetupPage() {
             <button
               key={r}
               onClick={() => updateConfig({ maxRounds: r })}
-              className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all
+              className={`min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all
                 ${config.maxRounds === r
                   ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
                   : 'bg-cin-surface border border-cin-border text-cin-muted'}`}

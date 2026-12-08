@@ -100,6 +100,7 @@ export function openDB() {
       connection = db;
       opening = null;
       resolve(db);
+      sealGamesKeptBeforeSealing().catch(() => { /* left for the next time it opens, or its resume */ });
     };
     request.onerror = () => {
       clearTimeout(waiting);
@@ -145,6 +146,27 @@ export function deleteOfflineData() {
 /** A player is signing in: the database opens again, for them. */
 export function reopenOfflineData() {
   shut = false;
+}
+
+/**
+ * An earlier version of the app kept games in progress with their bottle's notes in plain text
+ * (before #76): each is sealed with its host's key, in place, as the device's storage opens, so none
+ * waits to be resumed with its notes readable. One played on or gone meanwhile (another tab) is left
+ * as it now is; keptAt stays, as it is still the game as it was kept.
+ */
+async function sealGamesKeptBeforeSealing() {
+  const unsealed = (await getGamesInProgress()).filter((kept) => kept.game?.bottle?.tastingNotes);
+  for (const kept of unsealed) {
+    const bottle = await sealBottle(await noteKeyFor(kept.hostId), kept.game.bottle);
+    const db = await openDB();
+    const tx = db.transaction(GAMES_IN_PROGRESS_STORE, 'readwrite');
+    const store = tx.objectStore(GAMES_IN_PROGRESS_STORE);
+    const req = store.get(kept.hostId);
+    req.onsuccess = () => {
+      if (req.result?.keptAt === kept.keptAt) store.put({ ...req.result, game: { ...req.result.game, bottle } });
+    };
+    await committed(tx);
+  }
 }
 
 /** Every offline game kept in progress on this device, whoever hosts it. */

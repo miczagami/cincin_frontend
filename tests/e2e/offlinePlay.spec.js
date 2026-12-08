@@ -1203,3 +1203,42 @@ test("a game in progress whose notes don't open with its host's key is not resum
   await expect(page.getByText('Pass the phone to')).toHaveCount(0);
   await expect(inProgress(page)).toBeVisible();
 });
+
+// An earlier version of the app kept a game in progress with its bottle's notes in plain text: the
+// notes still to find would be readable for as long as it waits to be resumed
+test('a game an earlier version of the app kept in progress, its notes in plain text, has none readable once the app opens again, and still resumes', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const notes = await anyNoteOf(page);
+  const { tastingNotes } = await api(page, 'GET', `/bottles/${BOTTLE_ID}/cache`);
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'banana');
+  await keptAtTurnOf(page, 'Sam');
+  // As the earlier version kept it: the bottle's notes as they came, unsealed
+  await page.evaluate((tastingNotes) => new Promise((resolve, reject) => {
+    const open = indexedDB.open('cincin-offline');
+    open.onsuccess = () => {
+      const tx = open.result.transaction('games-in-progress', 'readwrite');
+      const store = tx.objectStore('games-in-progress');
+      const all = store.getAll();
+      all.onsuccess = () => {
+        for (const kept of all.result) {
+          const { sealedNotes, ...bottle } = kept.game.bottle;
+          store.put({ ...kept, game: { ...kept.game, bottle: { ...bottle, tastingNotes } } });
+        }
+      };
+      tx.oncomplete = () => { open.result.close(); resolve(); };
+      tx.onerror = () => reject(tx.error);
+    };
+    open.onerror = () => reject(open.error);
+  }), tastingNotes);
+  expect(JSON.stringify((await offlineData(page))['games-in-progress'])).toMatch(notes);
+
+  await page.context().setOffline(false);
+  await page.reload();
+  await expect(inProgress(page)).toBeVisible();
+
+  await expect.poll(async () => JSON.stringify((await offlineData(page))['games-in-progress'])).not.toMatch(notes);
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+  await guess(page, 'Sam', 'vanilla');
+  await keptAtTurnOf(page, 'Test Host');
+});

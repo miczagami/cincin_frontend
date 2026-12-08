@@ -141,6 +141,12 @@ export default function JoinGamePage() {
         >
           {isLoading ? 'Joining…' : 'Join Game'}
         </Button>
+
+        {/* No code: the games listed open to join (miczagami/cincin_backend#78) */}
+        <p className="text-xs text-cin-muted text-center mt-6">
+          No code?{' '}
+          <button type="button" className="text-cin-gold underline" onClick={() => navigate('/game/open')}>Find an open game</button>
+        </p>
       </div>
     </div>
   );

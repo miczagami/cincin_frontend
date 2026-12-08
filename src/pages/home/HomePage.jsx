@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Bell, ScanLine, ChevronRight } from 'lucide-react';
+import { Bell, ScanLine, ChevronRight, Search, KeyRound } from 'lucide-react';
 import { Button, Card, Pill } from '../../components/ui';
 import FocusTrap from '../../components/ui/FocusTrap';
 import useAuthStore from '../../context/authStore';
@@ -153,6 +153,12 @@ export default function HomePage() {
         </Card>
       </div>
 
+      {/* Someone else's game: one listed open to join (miczagami/cincin_backend#78), or one by its code */}
+      <nav aria-label={t('home.joinAGame')} className="px-5 mt-3 grid grid-cols-2 gap-3">
+        <HomeAction to="/game/open" icon={Search} title={t('home.findGame')} subtitle={t('home.findGameSubtitle')} />
+        <HomeAction to="/game/join" icon={KeyRound} title={t('home.joinWithCode')} subtitle={t('home.joinWithCodeSubtitle')} />
+      </nav>
+
       {/* An offline game left in progress (#74): game setup, where it is played, resumes it */}
       <OfflineGameInProgress
         hostId={user?.id}
@@ -285,6 +291,20 @@ function MyClubCard({ club }) {
           )}
         </div>
       </Card>
+    </Link>
+  );
+}
+
+function HomeAction({ to, icon: Icon, title, subtitle }) {
+  return (
+    <Link to={to} className="cin-card-interactive flex items-center gap-3 p-3">
+      <div className="w-9 h-9 rounded-full bg-cin-gold/10 flex items-center justify-center flex-shrink-0">
+        <Icon className="w-4 h-4 text-cin-gold" aria-hidden="true" />
+      </div>
+      <div className="min-w-0">
+        <div className="text-sm font-bold text-cin-cream font-body truncate">{title}</div>
+        <div className="text-[11px] text-cin-muted font-body truncate">{subtitle}</div>
+      </div>
     </Link>
   );
 }

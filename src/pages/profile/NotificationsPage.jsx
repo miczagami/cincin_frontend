@@ -17,6 +17,7 @@ import { notificationAppPath, NOTIFICATIONS_PATH } from '../../utils/notificatio
 
 const NOTIF_ICONS = {
   game_invite: '🎮',
+  club_game_open: '🍷',
   club_game_approved: '✅',
   club_game_rejected: '❌',
   season_ending: '⏰',

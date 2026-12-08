@@ -272,6 +272,8 @@ export const users = {
 export const games = {
   create: (data) => api.post('/games', data),
   join: (data) => api.post('/games/join', data),
+  // The open lobbies the player can find (miczagami/cincin_backend#78): { games, total, limit, offset }
+  open: (params) => api.get('/games/open', { params }),
   getState: (gameId) => api.get(`/games/${gameId}/state`),
   start: (gameId) => api.post(`/games/${gameId}/start`),
   addGuest: (gameId, data) => api.post(`/games/${gameId}/guests`, data),

@@ -38,6 +38,7 @@ import { offlineBottle, startOfflineGame, resumeOfflineGame } from '../../utils/
 import OfflineGamePlay from './OfflineGamePlay';
 import OfflineGameInProgress from './OfflineGameInProgress';
 import { SOLO } from '../../utils/soloGame';
+import { VISIBILITY, canBeListed, canListForClub, visibilityFor } from '../../utils/openGames';
 import FocusTrap from '../../components/ui/FocusTrap';
 import BottlePhoto from '../../components/ui/BottlePhoto';
 import {
@@ -55,6 +56,13 @@ const GAME_TYPES = [
   { value: 'MULTI_DEVICE', label: 'Multi-Device', desc: 'Same room, own devices' },
   { value: 'REMOTE', label: 'Remote', desc: 'Different locations' },
   { value: SOLO, label: 'Solo', desc: 'Just you' },
+];
+
+// Who can find the game to join it, without its code (utils/openGames.js)
+const VISIBILITY_OPTIONS = [
+  { value: VISIBILITY.PRIVATE, label: 'Private', desc: 'Code only' },
+  { value: VISIBILITY.CLUB, label: 'My club', desc: 'Club members' },
+  { value: VISIBILITY.PUBLIC, label: 'Public', desc: 'Any player' },
 ];
 
 // Free players get pass-the-phone and solo games; the others are Pro
@@ -127,6 +135,10 @@ export default function GameSetupPage() {
       .catch(() => { /* not saved: offline, the guess is typed */ });
   }, [bottle?.category, tasteMode]);
 
+  const selectedClub = clubs.find((c) => c.id === selectedClubId) || null;
+  // What the game is created with: the choice, unless the game type or club can't have it
+  const visibility = visibilityFor(config.visibility, { multiplayerType: config.multiplayerType, club: selectedClub });
+
   const handleAddPlayer = () => {
     const name = newPlayerName.trim();
     if (!name || guestPlayerNames.includes(name)) return;
@@ -143,7 +155,7 @@ export default function GameSetupPage() {
     if (!bottle?.id) return;
     if (!solo && config.multiplayerType === 'PASS_THE_PHONE' && guestPlayerNames.length < 1) return;
 
-    const result = await createGame(bottle.id, { clubId: selectedClubId, solo });
+    const result = await createGame(bottle.id, { clubId: selectedClubId, club: selectedClub, solo });
     if (result.success && solo) {
       // No one to wait for: started at once, it skips the lobby
       const started = await startGame();
@@ -481,6 +493,40 @@ export default function GameSetupPage() {
             </div>
           </section>
         )}
+
+        {/* Who can find the game (miczagami/cincin_backend#78): only one players join on their own devices */}
+        {canBeListed(config.multiplayerType) && (
+          <section className="mb-6">
+            <label id="visibility-label" className="text-xs text-cin-muted mb-2 block">Who Can Find This Game</label>
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-labelledby="visibility-label">
+              {VISIBILITY_OPTIONS.map((opt) => {
+                const locked = opt.value === VISIBILITY.CLUB && !canListForClub(selectedClub);
+                const chosen = visibility === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={chosen}
+                    aria-disabled={locked}
+                    onClick={() => !locked && updateConfig({ visibility: opt.value })}
+                    className={`py-2.5 px-2 rounded-lg text-center transition-all
+                      ${chosen
+                        ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
+                        : 'bg-cin-surface border border-cin-border text-cin-muted'}
+                      ${locked ? 'opacity-40 cursor-not-allowed' : ''}`}
+                  >
+                    <span className="text-[11px] font-semibold block">{opt.label}</span>
+                    <span className="text-[10px] opacity-70">{opt.desc}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[10px] text-cin-muted mt-1.5">
+              {visibilityHint(visibility, selectedClub, clubs.length > 0)}
+            </p>
+          </section>
+        )}
       </>)}
 
       {/* Inline error (kept as secondary — toast fires on failure too) */}
@@ -519,4 +565,13 @@ export default function GameSetupPage() {
       )}
     </div>
   );
+}
+
+// What the visibility chosen means for the game, under the choice
+function visibilityHint(visibility, club, hasClubs) {
+  if (visibility === VISIBILITY.CLUB) return `${club.name}'s members can find it in Find a Game, and are told it's open.`;
+  if (visibility === VISIBILITY.PUBLIC) return 'Any player can find it in Find a Game while the lobby is open.';
+  if (club && !canListForClub(club)) return `${club.name} has no season running, so the game can't be listed for its members.`;
+  if (!club && hasClubs) return 'Players join with the game code. Tag a club with a season running to list it for its members.';
+  return 'Players join with the game code.';
 }

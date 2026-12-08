@@ -301,6 +301,12 @@ export default function ClubDetailPage() {
             Approve Games ({pendingGames.length})
           </Button>
         )}
+        {/* The games members listed for the club, which need a season running (miczagami/cincin_backend#78) */}
+        {currentSeason && (
+          <Button variant="outline" className="flex-1" onClick={() => navigate(`/game/open?club=${encodeURIComponent(clubId)}`)}>
+            Open Games
+          </Button>
+        )}
         <Button variant="outline" className="flex-1" onClick={handleShare}>Invite</Button>
       </div>
 

@@ -49,6 +49,7 @@ const GameLobbyPage = lazy(() => import('./pages/game/GameLobbyPage'));
 const GamePlayPage = lazy(() => import('./pages/game/GamePlayPage'));
 const GameResultsPage = lazy(() => import('./pages/game/GameResultsPage'));
 const JoinGamePage = lazy(() => import('./pages/game/JoinGamePage'));
+const OpenGamesPage = lazy(() => import('./pages/game/OpenGamesPage'));
 const GameHistoryPage = lazy(() => import('./pages/game/GameHistoryPage'));
 
 // Club pages
@@ -146,6 +147,7 @@ const router = createBrowserRouter([
         children: [
           { path: 'setup', element: <RequireAuth><S><GameSetupPage /></S></RequireAuth> },
           { path: 'join', element: <RequireAuth><S><JoinGamePage /></S></RequireAuth> },
+          { path: 'open', element: <RequireAuth><S><OpenGamesPage /></S></RequireAuth> },
           { path: 'lobby/:gameId', element: <RequireAuth><S><GameLobbyPage /></S></RequireAuth> },
           { path: 'play/:gameId', element: <RequireAuth><S><GamePlayPage /></S></RequireAuth> },
           { path: 'results/:gameId', element: <RequireAuth><S><GameResultsPage /></S></RequireAuth> },

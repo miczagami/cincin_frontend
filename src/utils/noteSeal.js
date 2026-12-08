@@ -65,16 +65,6 @@ export function notesUnsealed(bottle) {
   return Boolean(bottle) && !bottle.sealedNotes;
 }
 
-/**
- * The game in progress `current`, as the device now keeps it, with `bottle` (its bottle sealed) in
- * place of its own: null if it is no longer `sealedFrom`, the game as it was read to seal (gone, or
- * kept again since, by another tab say). keptAt stays, as it is still the game as it was kept.
- */
-export function withSealedBottle(current, sealedFrom, bottle) {
-  if (current?.keptAt !== sealedFrom.keptAt) return null;
-  return { ...current, game: { ...current.game, bottle } };
-}
-
 /** The bottle `kept` (one sealBottle made), with its notes opened with `key`, to play. Rejects as openNotes does. */
 export async function openBottle(key, kept) {
   return { ...kept, tastingNotes: await openNotes(key, kept.sealedNotes) };

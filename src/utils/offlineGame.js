@@ -22,7 +22,7 @@ import { withinGameLimits, DEFAULT_ROUNDS, DEFAULT_GUESS_TIMER } from './gameLim
 import { appSettings } from '../context/appConfigStore.js';
 import { matchWheelPick } from './wheelTree.js';
 import {
-  newNoteKey, sealBottle, openBottle, notesUnsealed, withSealedBottle,
+  newNoteKey, sealBottle, openBottle, notesUnsealed,
 } from './noteSeal.js';
 
 const DB_NAME = 'cincin-offline';
@@ -148,6 +148,16 @@ export function deleteOfflineData() {
 /** A player is signing in: the database opens again, for them. */
 export function reopenOfflineData() {
   shut = false;
+}
+
+/**
+ * The game in progress `current`, as the device now keeps it, with `bottle` (its bottle sealed) in
+ * place of its own: null if it is no longer `sealedFrom`, the game as it was read to seal (gone, or
+ * kept again since, by another tab say). keptAt stays, as it is still the game as it was kept.
+ */
+export function withSealedBottle(current, sealedFrom, bottle) {
+  if (current?.keptAt !== sealedFrom.keptAt) return null;
+  return { ...current, game: { ...current.game, bottle } };
 }
 
 /**

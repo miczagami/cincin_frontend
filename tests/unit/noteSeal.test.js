@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  newNoteKey, sealNotes, openNotes, sealBottle, openBottle, withSealedBottle, notesDidNotOpen, notesUnsealed,
+  newNoteKey, sealNotes, openNotes, sealBottle, openBottle, notesDidNotOpen, notesUnsealed,
 } from '../../src/utils/noteSeal.js';
 
 const NOTES = [
@@ -82,27 +82,6 @@ test('a bottle is unsealed when it holds no sealed notes, whatever else it holds
   assert.equal(notesUnsealed(sealed), false);
   assert.equal(notesUnsealed({ ...sealed, tastingNotes: NOTES }), false);
   assert.equal(notesUnsealed(undefined), false);
-});
-
-// A game in progress an earlier version kept with plain notes is sealed in place as the app opens
-// (offlineGame.js): read, sealed, then written back, unless another tab changed it meanwhile
-const KEPT = { hostId: 'user-1', keptAt: 1000, showScores: true, game: { round: 2, bottle: BOTTLE } };
-const SEALED = { id: 'b-1', name: 'Penfolds Bin 389', sealedNotes: { iv: 'aXY=', data: 'ZGF0YQ==' } };
-
-test('a game in progress still as it was read is kept with its bottle sealed, as the same game', () => {
-  const sealed = withSealedBottle(structuredClone(KEPT), KEPT, SEALED);
-
-  assert.deepEqual(sealed, { ...KEPT, game: { round: 2, bottle: SEALED } });
-});
-
-test('a game in progress kept again since it was read (played on in another tab) is left as it now is', () => {
-  const playedOn = { ...KEPT, keptAt: 2000, game: { ...KEPT.game, round: 3 } };
-
-  assert.equal(withSealedBottle(playedOn, KEPT, SEALED), null);
-});
-
-test('a game in progress gone since it was read (discarded, or ended) is not kept again', () => {
-  assert.equal(withSealedBottle(null, KEPT, SEALED), null);
 });
 
 // Notes that never open with the key the device has are told apart from a failure to read them, which

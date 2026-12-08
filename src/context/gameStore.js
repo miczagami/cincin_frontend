@@ -21,6 +21,7 @@ import { isNoConnection } from '../utils/offlinePlay';
 import { toStatus } from '../utils/gameStatus';
 import { SOLO_MODE } from '../utils/soloGame';
 import { TREE_DRINKS } from '../utils/wheelTree';
+import { VISIBILITY, visibilityFor } from '../utils/openGames';
 
 // ─── Backend → UI normalisers ───
 
@@ -109,6 +110,8 @@ const useGameStore = create((set, get) => ({
     // Priority 10: how much of the flavour taxonomy the wheel and autocomplete offer
     tasteMode: 'CASUAL', // 'CASUAL' | 'ENTHUSIAST' | 'EXPERT'
     cellarClubId: null, // Phase 3: tag game to club
+    // Who can find the game to join it: utils/openGames.js
+    visibility: VISIBILITY.PRIVATE,
   },
   guestPlayerNames: [],
 
@@ -159,12 +162,14 @@ const useGameStore = create((set, get) => ({
 
   // ── Create game ──
   // A `solo` game (#97) is a pass-the-phone game with only the host: no guests, and no club, which
-  // the server refuses for one
-  createGame: async (bottleId, { clubId, solo = false } = {}) => {
+  // the server refuses for one. `club` is the club the game is tagged to, if any: a game listed for
+  // its members needs one with a season running
+  createGame: async (bottleId, { clubId, club = null, solo = false } = {}) => {
     set({ isLoading: true, error: null });
     try {
       const { config, guestPlayerNames } = get();
       const cellarClubId = solo ? null : clubId || config.cellarClubId;
+      const visibility = visibilityFor(config.visibility, { multiplayerType: config.multiplayerType, club: cellarClubId ? club : null });
       const payload = {
         bottleId,
         multiplayerType: solo ? 'PASS_THE_PHONE' : config.multiplayerType,
@@ -175,6 +180,7 @@ const useGameStore = create((set, get) => ({
         scoreboardVisible: config.scoreboardVisible,
         tasteMode: config.tasteMode,
         ...(cellarClubId ? { cellarClubId } : {}),
+        ...(visibility !== VISIBILITY.PRIVATE ? { visibility } : {}),
         ...(config.multiplayerType === 'PASS_THE_PHONE' && !solo ? { guestPlayerNames } : {}),
       };
       const game = await gamesApi.create(payload);
@@ -388,7 +394,7 @@ const useGameStore = create((set, get) => ({
     claimedNotes: [], scores: {}, lastGuessResult: null, roundResults: null,
     submittedPlayers: [], waitingForResults: false, disconnectedPlayers: [], gamePaused: false, endFailedGameId: null,
     guestPlayerNames: [],
-    config: { multiplayerType: 'PASS_THE_PHONE', gameMode: 'PARALLEL', ...defaultGameSetup(appSettings()), optOutTiming: 'START_OF_ROUND', scoreboardVisible: true, tasteMode: 'CASUAL', cellarClubId: null },
+    config: { multiplayerType: 'PASS_THE_PHONE', gameMode: 'PARALLEL', ...defaultGameSetup(appSettings()), optOutTiming: 'START_OF_ROUND', scoreboardVisible: true, tasteMode: 'CASUAL', cellarClubId: null, visibility: VISIBILITY.PRIVATE },
     isLoading: false, error: null,
     });
   },

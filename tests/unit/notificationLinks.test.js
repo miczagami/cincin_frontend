@@ -29,6 +29,7 @@ const SENT = [
   ['club_game_submitted', { clubId: 'club-1', gameId: 'g-1' }, '/clubs/club-1'],
   ['club_game_approved', { clubId: 'club-1', gameId: 'g-1' }, '/clubs/club-1'],
   ['season_ended', { clubId: 'club-1', seasonId: 's-1' }, '/clubs/club-1/season-end/s-1'],
+  ['club_game_open', { clubId: 'club-1', gameId: 'g-1', gameCode: 'ABC123' }, '/game/join?code=ABC123'],
 ];
 
 for (const [type, data, path] of SENT) {

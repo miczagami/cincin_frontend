@@ -29,6 +29,7 @@ const enc = encodeURIComponent;
 function pathForType(type, data) {
   switch (type) {
     case 'game_invite':
+    case 'club_game_open': // a game opened for the player's club: joined before its lobby closes
       return data.gameCode ? `/game/join?code=${enc(data.gameCode)}` : '/game/join';
     case 'season_ended': // that season's final standings and awards
       if (data.clubId && data.seasonId) return `/clubs/${enc(data.clubId)}/season-end/${enc(data.seasonId)}`;

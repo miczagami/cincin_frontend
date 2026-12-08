@@ -57,9 +57,12 @@ export function notesDidNotOpen(err) {
   return err?.name === 'OperationError';
 }
 
-/** Whether `bottle`, as the device keeps it, has its notes as they came, unsealed: kept by the app before #76. */
+/**
+ * Whether `bottle`, as the device keeps it, is not sealed: kept by the app before #76, with its notes
+ * as they came. Any bottle that holds no sealed notes, whatever else it holds.
+ */
 export function notesUnsealed(bottle) {
-  return Boolean(bottle?.tastingNotes);
+  return Boolean(bottle) && !bottle.sealedNotes;
 }
 
 /**

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  newNoteKey, sealNotes, openNotes, sealBottle, openBottle, withSealedBottle, notesDidNotOpen,
+  newNoteKey, sealNotes, openNotes, sealBottle, openBottle, withSealedBottle, notesDidNotOpen, notesUnsealed,
 } from '../../src/utils/noteSeal.js';
 
 const NOTES = [
@@ -67,6 +67,21 @@ test('a bottle kept on the device opens with its notes, to play', async () => {
   const key = await newNoteKey();
 
   assert.deepEqual((await openBottle(key, await sealBottle(key, BOTTLE))).tastingNotes, NOTES);
+});
+
+// A bottle kept before #76 has its notes as they came; one kept since, sealed only. A bottle is
+// unsealed exactly when it holds no sealed notes, whatever else it holds
+test('a bottle is unsealed when it holds no sealed notes, whatever else it holds', async () => {
+  const key = await newNoteKey();
+  const sealed = await sealBottle(key, BOTTLE);
+
+  assert.equal(notesUnsealed(BOTTLE), true);
+  assert.equal(notesUnsealed({ ...BOTTLE, tastingNotes: [] }), true);
+  assert.equal(notesUnsealed({ ...BOTTLE, tastingNotes: null }), true);
+  assert.equal(notesUnsealed({ id: 'b-1', name: 'Penfolds Bin 389' }), true);
+  assert.equal(notesUnsealed(sealed), false);
+  assert.equal(notesUnsealed({ ...sealed, tastingNotes: NOTES }), false);
+  assert.equal(notesUnsealed(undefined), false);
 });
 
 // A game in progress an earlier version kept with plain notes is sealed in place as the app opens

@@ -54,3 +54,17 @@ test("index.html changes with the policy, so an installed app's worker re-fetche
   const fingerprint = createHash('sha256').update(`${header.name}: ${header.value}`).digest('base64');
   expect(fs.readFileSync(path.join(PWA_OUT_DIR, 'index.html'), 'utf8')).toContain(fingerprint);
 });
+
+test("the policy allows the built index.html's inline styles as built, not only as written", () => {
+  // The policy hashes index.html's source; the build runs its <style> through PostCSS, and a
+  // vendor prefix autoprefixer adds there would leave the shipped block unallowed
+  const policy = headerRules().flatMap((rule) => rule.headers)
+    .find((header) => header.name === 'Content-Security-Policy-Report-Only').value;
+  const styleSrc = policy.split(';').map((d) => d.trim()).find((d) => d.startsWith('style-src '));
+  const html = fs.readFileSync(path.join(PWA_OUT_DIR, 'index.html'), 'utf8');
+  const blocks = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(([, css]) => css);
+  expect(blocks.length).toBeGreaterThan(0);
+  for (const css of blocks) {
+    expect(styleSrc).toContain(`'sha256-${createHash('sha256').update(css).digest('base64')}'`);
+  }
+});

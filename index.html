@@ -32,8 +32,11 @@
     <!-- Priority 6: Critical inline CSS for above-the-fold rendering
          Prevents FOUC and gives Lighthouse a styled FCP -->
     <style>
-      /* The app shell fits the visible screen exactly and never scrolls itself (global.css) */
-      html { height: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; overflow-x: clip; background: #241C18; }
+      /* The app shell fits the visible screen exactly and never scrolls itself (global.css).
+         Only properties autoprefixer leaves alone: the policy allows this block by the hash of
+         its source text, and a prefix added at build time would change it (text-size-adjust
+         is set in global.css). */
+      html { height: 100%; overflow-x: clip; background: #241C18; }
       body {
         margin: 0;
         padding: 0;

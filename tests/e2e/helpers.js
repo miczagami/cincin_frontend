@@ -15,6 +15,33 @@ export function api(page, method, apiPath, body) {
   })).json(), { method, apiPath, body });
 }
 
+/**
+ * Stands in for Google's and Apple's sign-in scripts (src/services/socialSignIn.js), so sign-in
+ * runs without either provider: Google's button gives `google-id-token`, Apple's popup gives
+ * `apple-id-token` and, as Apple does on a first sign-in, the name `appleName`. The dev server
+ * offers both providers (VITE_GOOGLE_CLIENT_ID, VITE_APPLE_SERVICES_ID in playwright.config.js).
+ */
+export async function standInForSignInProviders(page, { appleName = { firstName: 'Apple', lastName: 'Player' } } = {}) {
+  const script = (body) => (route) => route.fulfill({ contentType: 'application/javascript', body });
+  await page.route('https://accounts.google.com/gsi/client', script(`
+    window.google = { accounts: { id: {
+      initialize(config) { window.__googleConfig = config; },
+      renderButton(element) {
+        const button = document.createElement('button');
+        button.textContent = 'Continue with Google';
+        button.onclick = () => window.__googleConfig.callback({ credential: 'google-id-token' });
+        element.replaceChildren(button);
+      },
+    } } };
+  `));
+  await page.route('https://appleid.cdn-apple.com/appleauth/**', script(`
+    window.AppleID = { auth: {
+      init(config) { window.__appleConfig = config; },
+      signIn: () => Promise.resolve({ authorization: { id_token: 'apple-id-token' }, user: { name: ${JSON.stringify(appleName)} } }),
+    } };
+  `));
+}
+
 /** The toasts on the page that carry `message`. */
 export const toast = (page, message) => page.getByRole('alert').filter({ hasText: message });
 

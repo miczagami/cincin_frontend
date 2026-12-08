@@ -25,10 +25,11 @@ function parseUrl(name, url) {
 
 /**
  * The policy for a build whose API is at `apiUrl` and socket at `wsUrl` (VITE_API_URL,
- * VITE_WS_URL), that reports errors to `sentryDsn` (VITE_SENTRY_DSN), and whose index.html
- * carries the `inlineStyles` (the text of each <style>).
+ * VITE_WS_URL), that reports errors to `sentryDsn` (VITE_SENTRY_DSN), that offers Google and Apple
+ * sign-in when `googleClientId` and `appleServicesId` are set (VITE_GOOGLE_CLIENT_ID,
+ * VITE_APPLE_SERVICES_ID), and whose index.html carries the `inlineStyles` (the text of each <style>).
  */
-export function contentSecurityPolicy({ apiUrl, wsUrl, sentryDsn, inlineStyles = [] } = {}) {
+export function contentSecurityPolicy({ apiUrl, wsUrl, sentryDsn, googleClientId, appleServicesId, inlineStyles = [] } = {}) {
   // Firebase Cloud Messaging: registering for push (installations, then the token)
   const connect = ["'self'", 'https://firebaseinstallations.googleapis.com', 'https://fcmregistrations.googleapis.com'];
   // Unset, the app calls its own origin ('self'): VITE_API_URL's /api, or the page's own
@@ -44,13 +45,28 @@ export function contentSecurityPolicy({ apiUrl, wsUrl, sentryDsn, inlineStyles =
     const { host, protocol } = parseUrl('VITE_SENTRY_DSN', sentryDsn);
     connect.push(`${protocol}//${host}`);
   }
+  // Sign in with Google and Apple (src/services/socialSignIn.js): each provider's script, and for
+  // Google the button it draws in a frame, its stylesheet and its calls
+  const scripts = ["'self'"];
+  const styles = ["'self'", 'https://fonts.googleapis.com'];
+  const frames = [];
+  if (googleClientId) {
+    scripts.push('https://accounts.google.com/gsi/client');
+    styles.push('https://accounts.google.com/gsi/style');
+    frames.push('https://accounts.google.com/gsi/');
+    connect.push('https://accounts.google.com/gsi/');
+  }
+  if (appleServicesId) scripts.push('https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/');
   // Only these exact <style> blocks, so an injected one is reported
   const styleHashes = inlineStyles.map((css) => `'sha256-${createHash('sha256').update(css).digest('base64')}'`);
   return [
     "default-src 'self'",
+    // Without sign-in, scripts and frames fall back to default-src
+    ...(scripts.length > 1 ? [`script-src ${scripts.join(' ')}`] : []),
+    ...(frames.length ? [`frame-src ${frames.join(' ')}`] : []),
     `connect-src ${[...new Set(connect)].join(' ')}`,
     // Google Fonts: the stylesheet in index.html, and the font files it loads
-    ['style-src', "'self'", 'https://fonts.googleapis.com', ...styleHashes].join(' '),
+    ['style-src', ...styles, ...styleHashes].join(' '),
     "font-src 'self' https://fonts.gstatic.com",
     // Bottle and avatar images are URLs from the API, on hosts it doesn't fix; scan previews and
     // share cards are the app's own data: and blob: URLs
@@ -62,5 +78,12 @@ export function contentSecurityPolicy({ apiUrl, wsUrl, sentryDsn, inlineStyles =
 export function policyForBuild(env, indexHtml) {
   // The critical CSS inlined in index.html, allowed by its hash
   const inlineStyles = [...indexHtml.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(([, css]) => css);
-  return contentSecurityPolicy({ apiUrl: env.VITE_API_URL, wsUrl: env.VITE_WS_URL, sentryDsn: env.VITE_SENTRY_DSN, inlineStyles });
+  return contentSecurityPolicy({
+    apiUrl: env.VITE_API_URL,
+    wsUrl: env.VITE_WS_URL,
+    sentryDsn: env.VITE_SENTRY_DSN,
+    googleClientId: env.VITE_GOOGLE_CLIENT_ID,
+    appleServicesId: env.VITE_APPLE_SERVICES_ID,
+    inlineStyles,
+  });
 }

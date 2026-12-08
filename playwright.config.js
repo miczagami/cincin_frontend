@@ -43,6 +43,9 @@ export default defineConfig({
     {
       command: 'npm run dev -- --port 3000 --strictPort',
       url: 'http://localhost:3000',
+      // Offers Apple and Google sign-in; the tests stand in for both providers' scripts
+      // (standInForSignInProviders in tests/e2e/helpers.js)
+      env: { VITE_GOOGLE_CLIENT_ID: 'test-client.apps.googleusercontent.com', VITE_APPLE_SERVICES_ID: 'com.playcincin.test' },
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
     },

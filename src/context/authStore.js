@@ -119,11 +119,13 @@ const useAuthStore = create((set, get) => {
     /**
      * Sign in with Apple or Google. A new identity gets no account yet (backend#46, #55): resolves to
      * `{ success: true, needsConsent: true }`, and the agreement step finishes the sign-up.
+     * `providerToken` is the ID token the provider gave. `displayName` is the name Apple gives
+     * outside its token, on a player's first sign-in; without one the backend takes the token's.
      */
-    socialLogin: async (provider, providerToken) => {
+    socialLogin: async (provider, providerToken, displayName) => {
       set({ isSubmitting: true });
       try {
-        const result = await authApi.socialLogin({ provider: provider.toUpperCase(), token: providerToken });
+        const result = await authApi.socialLogin({ provider: provider.toUpperCase(), token: providerToken, ...(displayName && { displayName }) });
         if (result.needsConsent) {
           set({ isSubmitting: false, pendingSignUp: { kind: 'social', provider, signupToken: result.signupToken } });
           return { success: true, needsConsent: true };

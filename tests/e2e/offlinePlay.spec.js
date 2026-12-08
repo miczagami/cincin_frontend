@@ -6,7 +6,7 @@
 import { test, expect } from '@playwright/test';
 import {
   rememberGuessBy, signIn as signInAs, fillLogin, pickBottle, api, toast, currentUserId, expireAccessToken, offlineGames, keepOfflineGames,
-  BOTTLE, BOTTLE_ID,
+  BOTTLE, BOTTLE_ID, OFFLINE_DB_VERSION,
 } from './helpers';
 
 /** These games are guessed by typing (the flavour wheel, the default, has its own spec). */
@@ -722,12 +722,12 @@ test('an open tab of the app gives way to a newer version of the app upgrading t
 
   const newer = await page.context().newPage();
   await newer.goto('/favicon.svg');
-  const upgrade = await newer.evaluate(() => new Promise((resolve) => {
-    const open = indexedDB.open('cincin-offline', 6);
+  const upgrade = await newer.evaluate((version) => new Promise((resolve) => {
+    const open = indexedDB.open('cincin-offline', version);
     open.onsuccess = () => { open.result.close(); resolve('upgraded'); };
     open.onblocked = () => resolve('blocked');
     open.onerror = () => resolve('failed');
-  }));
+  }), OFFLINE_DB_VERSION + 1); // a newer version than this one
 
   expect(upgrade).toBe('upgraded');
 });

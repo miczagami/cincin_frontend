@@ -188,23 +188,26 @@ export async function signUp(page, { name, email, marketingEmail = false }) {
   await expect(page).toHaveURL(/\/auth\/age-verify/);
 }
 
+/** The version of the device's storage the app opens (utils/offlineGame.js DB_VERSION). */
+export const OFFLINE_DB_VERSION = 5;
+
 /** The games played offline that this device keeps (utils/offlineGame.js), each with whether it is refused. */
 export function offlineGames(page) {
-  return page.evaluate(() => new Promise((resolve, reject) => {
-    const open = indexedDB.open('cincin-offline', 5);
+  return page.evaluate((version) => new Promise((resolve, reject) => {
+    const open = indexedDB.open('cincin-offline', version);
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const all = open.result.transaction('pending-games').objectStore('pending-games').getAll();
       all.onsuccess = () => { open.result.close(); resolve(all.result.map((g) => ({ localId: g.localId, hostId: g.hostId, refused: Boolean(g.refused) }))); };
       all.onerror = () => { open.result.close(); reject(all.error); };
     };
-  }));
+  }), OFFLINE_DB_VERSION);
 }
 
 /** Keep `games` on the device as games played offline, waiting to sync unless one says otherwise. */
 export function keepOfflineGames(page, games) {
-  return page.evaluate((games) => new Promise((resolve, reject) => {
-    const open = indexedDB.open('cincin-offline', 5);
+  return page.evaluate(({ games, version }) => new Promise((resolve, reject) => {
+    const open = indexedDB.open('cincin-offline', version);
     open.onupgradeneeded = () => {
       open.result.createObjectStore('bottles', { keyPath: 'id' }).createIndex('lastUsed', 'lastUsed');
       open.result.createObjectStore('pending-games', { keyPath: 'localId' });
@@ -223,5 +226,5 @@ export function keepOfflineGames(page, games) {
       tx.oncomplete = () => { open.result.close(); resolve(); };
       tx.onerror = () => { open.result.close(); reject(tx.error); };
     };
-  }), games);
+  }), { games, version: OFFLINE_DB_VERSION });
 }

@@ -235,7 +235,7 @@ test('a game kept in progress before notes were sealed, once resumed, is kept wi
 
 // One whose bottle was kept with no notes (none the app keeps, but storage takes any shape) is sealed
 // as one with none (noteSeal.js sealBottle): it plays as that, as it resumes now as it will again
-test('a game kept in progress before notes were sealed, its bottle with no notes, resumes as it resumes again', async () => {
+test('a game kept in progress before notes were sealed, its bottle with no notes, resumes with none, as it does when resumed again', async () => {
   const kept = keptBeforeSealing(startFrom(OPENED));
   const { tastingNotes: _dropped, ...noNotes } = kept.game.bottle;
   const first = await resumeOfflineGame({ ...kept, game: { ...kept.game, bottle: noNotes } }, KEY);

@@ -74,10 +74,10 @@ export function gameInProgress(game, { hostId, showScores }) {
  */
 export async function resumeOfflineGame(kept, key) {
   const { bottle } = kept.game;
-  if (!keptUnsealed(bottle)) return OfflineGameEngine.restore(kept.game, (await openBottle(key, bottle)).tastingNotes);
-  // One kept before #76 has them as they came: sealed now, so that it keeps them, sealed, as it plays on.
-  // It plays with the notes it is sealed with (none, for one kept with none), as it will once resumed again
-  return OfflineGameEngine.restore({ ...kept.game, bottle: await sealBottle(key, bottle) }, bottle.tastingNotes ?? []);
+  // One kept before #76 has them as they came: sealed now, so that it keeps them, sealed, as it plays on,
+  // and plays with the notes it is sealed with, as it will once resumed again
+  const game = keptUnsealed(bottle) ? { ...kept.game, bottle: await sealBottle(key, bottle) } : kept.game;
+  return OfflineGameEngine.restore(game, (await openBottle(key, game.bottle)).tastingNotes);
 }
 
 /** Whether `game`, an OfflineGameEngine, is a solo game (#97): one played by its host alone. */

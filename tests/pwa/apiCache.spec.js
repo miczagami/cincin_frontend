@@ -54,8 +54,26 @@ async function cachesHolding(page, url) {
   }, url);
 }
 
-test('a bottle fetched for offline play is kept in the bottle cache', async ({ app: page }) => {
-  expect(await cachesHolding(page, `${API}/api/bottles/b1/cache`)).toEqual(['bottle-cache']);
+// #76: its tasting notes come in plain text, readable in the cache; game setup keeps them sealed
+test('a bottle fetched for offline play is kept in no cache', async ({ app: page }) => {
+  expect(await cachesHolding(page, `${API}/api/bottles/b1/cache`)).toEqual([]);
+});
+
+test('the bottle cache an earlier version of the worker kept, notes and all, is gone once this one takes over', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: `http://localhost:${port}` });
+  const page = await context.newPage();
+  // Before any worker of the app's: as an earlier one left it
+  await page.goto('/favicon.svg');
+  await page.evaluate(async (url) => {
+    const cache = await caches.open('bottle-cache');
+    await cache.put(url, new Response(JSON.stringify({ tastingNotes: [{ note: 'Rainier cherry' }] })));
+  }, `${API}/api/bottles/b1/cache`);
+
+  await page.goto('/');
+  await expect.poll(() => controllingWorker(page)).toBe('/sw.js');
+
+  await expect.poll(() => page.evaluate(() => caches.keys())).not.toContain('bottle-cache');
+  await context.close();
 });
 
 test('taxonomy data is kept in the taxonomy cache', async ({ app: page }) => {

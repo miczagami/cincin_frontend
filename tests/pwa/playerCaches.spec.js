@@ -25,10 +25,11 @@ test("after a player logs out, the worker serves none of their API responses off
   await expect.poll(() => servedOffline(page, theirs)).toEqual([]);
 });
 
-// Published bottles and the taxonomy belong to no player
-const SHARED = [`/api/bottles/${BOTTLE_ID}/cache`, '/api/scan/taxonomy'];
+// The taxonomy belongs to no player. (Bottles fetched for offline play the worker keeps in no
+// cache, #76: tests/pwa/apiCache.spec.js)
+const SHARED = ['/api/scan/taxonomy'];
 
-test('logging out keeps the bottles and taxonomy fetched for offline play', async ({ player: page }) => {
+test('logging out keeps the taxonomy fetched for offline play', async ({ player: page }) => {
   await fetchAndCache(page, SHARED);
 
   await logOut(page);

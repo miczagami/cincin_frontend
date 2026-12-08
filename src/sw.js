@@ -12,7 +12,9 @@
 /* eslint-env serviceworker */
 import { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } from 'workbox-precaching';
 import { registerRoute, NavigationRoute } from 'workbox-routing';
-import { StaleWhileRevalidate, CacheFirst, NetworkFirst } from 'workbox-strategies';
+import {
+  StaleWhileRevalidate, CacheFirst, NetworkFirst, NetworkOnly,
+} from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import { clientsClaim } from 'workbox-core';
@@ -71,11 +73,14 @@ registerRoute(apiRoute(/^\/(scan\/taxonomy|taxonomy\/wheel)/i), new StaleWhileRe
   plugins: [new ExpirationPlugin({ maxEntries: 10, maxAgeSeconds: 7 * DAY }), new CacheableResponsePlugin({ statuses: [0, 200] })],
 }));
 
-// Bottles fetched for offline play; their tasting notes don't change once published
-registerRoute(apiRoute(/^\/bottles\/[^/]+\/cache/i), new CacheFirst({
-  cacheName: WORKER_CACHES.bottles,
-  plugins: [new ExpirationPlugin({ maxEntries: 60, maxAgeSeconds: 30 * DAY }), new CacheableResponsePlugin({ statuses: [0, 200] })],
-}));
+// Bottles fetched for offline play are kept in no cache (#76): their tasting notes come in plain
+// text, and game setup keeps them on the device sealed (utils/offlineGame.js cacheBottle). Nor in
+// the general API cache below, which would otherwise take them
+registerRoute(apiRoute(/^\/bottles\/[^/]+\/cache/i), new NetworkOnly());
+// The bottle cache earlier versions of the worker kept them in goes as this one takes over
+self.addEventListener('activate', (event) => {
+  event.waitUntil(caches.delete(WORKER_CACHES.bottles));
+});
 
 // Profile and palate: fresh when online, cached copy when offline. Only the profile itself: the
 // player's data export and other /users/me/... calls stay in the shorter-lived API cache.

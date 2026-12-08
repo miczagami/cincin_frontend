@@ -11,7 +11,7 @@
  *     bottom action bar stay in view
  *   - interactive elements are at least 44x44px
  *   - no style sets a fixed width over 320px; no negative margin pushes past the edge
- * and a screenshot goes to test-results/viewports/<browser>/<viewport>/<route>.png.
+ * and a screenshot goes to viewport-results/<browser>/<viewport>/<route>.png.
  */
 import fs from 'node:fs';
 import path from 'node:path';

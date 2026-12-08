@@ -42,7 +42,8 @@ another.
 
 ## Results
 
-`test-results/viewports/`:
+`viewport-results/` (outside `test-results/`, which every Playwright run empties as it starts,
+so the grid survives a later `npm run test:e2e`):
 
 - `index.html`: the screenshot grid, every route × viewport per browser, shots with findings
   outlined in red and the findings listed under them

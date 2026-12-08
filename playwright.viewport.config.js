@@ -2,14 +2,14 @@
 //
 // Every route at every viewport in Chromium and WebKit: no horizontal overflow, no zoom on input
 // focus, the primary action reachable, touch targets of 44px. Screenshots go to
-// test-results/viewports/, with an index.html grid to eyeball them.
+// viewport-results/, with an index.html grid to eyeball them.
 //
 // Like the smoke tests, it needs the backend on :4000 against a freshly seeded database.
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests/viewport',
-  // Kept apart from test-results/viewports/, which Playwright would otherwise empty on each run
+  // Traces and the like; the screenshots go to viewport-results/ (tests/viewport/paths.js)
   outputDir: 'test-results/viewport-artifacts',
   globalSetup: './tests/viewport/globalSetup.js',
   globalTeardown: './tests/viewport/globalTeardown.js',

@@ -1,5 +1,5 @@
 /**
- * Builds test-results/viewports/index.html (a grid of every route × viewport, per browser, with
+ * Builds viewport-results/index.html (a grid of every route × viewport, per browser, with
  * each screen's findings) and report.md (the findings alone) from what the tests wrote.
  */
 import fs from 'node:fs';

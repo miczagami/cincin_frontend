@@ -1,7 +1,7 @@
 /**
  * Signs in the seeded host over the API and makes the games, club and season the routes need,
- * then writes them, with the session, to test-results/viewport-fixtures.json for the tests.
- * Also empties test-results/viewports/, so the screenshot grid holds only this run.
+ * then writes them, with the session, to viewport-results/fixtures.json for the tests. It first
+ * empties viewport-results/, so the screenshot grid holds only this run.
  */
 import fs from 'node:fs';
 import { API, FIXTURES_FILE, SHOTS_DIR } from './paths.js';

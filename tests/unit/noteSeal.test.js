@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  newNoteKey, sealNotes, openNotes, sealBottle, openBottle, notesDidNotOpen, notesUnsealed,
+  newNoteKey, sealNotes, openNotes, sealBottle, openBottle, notesDidNotOpen, keptUnsealed,
 } from '../../src/utils/noteSeal.js';
 
 const NOTES = [
@@ -85,13 +85,13 @@ test('a bottle is unsealed when it holds no sealed notes, whatever else it holds
   const key = await newNoteKey();
   const sealed = await sealBottle(key, BOTTLE);
 
-  assert.equal(notesUnsealed(BOTTLE), true);
-  assert.equal(notesUnsealed({ ...BOTTLE, tastingNotes: [] }), true);
-  assert.equal(notesUnsealed({ ...BOTTLE, tastingNotes: null }), true);
-  assert.equal(notesUnsealed({ id: 'b-1', name: 'Penfolds Bin 389' }), true);
-  assert.equal(notesUnsealed(sealed), false);
-  assert.equal(notesUnsealed({ ...sealed, tastingNotes: NOTES }), false);
-  assert.equal(notesUnsealed(undefined), false);
+  assert.equal(keptUnsealed(BOTTLE), true);
+  assert.equal(keptUnsealed({ ...BOTTLE, tastingNotes: [] }), true);
+  assert.equal(keptUnsealed({ ...BOTTLE, tastingNotes: null }), true);
+  assert.equal(keptUnsealed({ id: 'b-1', name: 'Penfolds Bin 389' }), true);
+  assert.equal(keptUnsealed(sealed), false);
+  assert.equal(keptUnsealed({ ...sealed, tastingNotes: NOTES }), false);
+  assert.equal(keptUnsealed(undefined), false);
 });
 
 // Notes that never open with the key the device has are told apart from a failure to read them, which

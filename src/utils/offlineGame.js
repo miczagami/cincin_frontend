@@ -22,7 +22,7 @@ import { withinGameLimits, DEFAULT_ROUNDS, DEFAULT_GUESS_TIMER } from './gameLim
 import { appSettings } from '../context/appConfigStore.js';
 import { matchWheelPick } from './wheelTree.js';
 import {
-  newNoteKey, sealBottle, openBottle, notesUnsealed,
+  newNoteKey, sealBottle, openBottle, keptUnsealed,
 } from './noteSeal.js';
 
 const DB_NAME = 'cincin-offline';
@@ -167,7 +167,7 @@ export function withSealedBottle(current, sealedFrom, bottle) {
  * as it now is (withSealedBottle).
  */
 async function sealGamesKeptBeforeSealing() {
-  const unsealed = (await getGamesInProgress()).filter((kept) => notesUnsealed(kept.game?.bottle));
+  const unsealed = (await getGamesInProgress()).filter((kept) => keptUnsealed(kept.game?.bottle));
   for (const kept of unsealed) {
     const bottle = await sealBottle(await noteKeyFor(kept.hostId), kept.game.bottle);
     const db = await openDB();

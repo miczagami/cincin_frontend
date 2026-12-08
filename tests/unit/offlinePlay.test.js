@@ -7,6 +7,7 @@ import {
   offlineBottle, startOfflineGame, offlineGameRecord, isNoConnection, gameInProgress, resumeOfflineGame,
   isSoloOfflineGame, foundNotes,
 } from '../../src/utils/offlinePlay.js';
+import { newNoteKey, sealBottle, openBottle } from '../../src/utils/noteSeal.js';
 
 // GET /api/bottles/:bottleId/cache, as the server answers it
 const CACHE_ANSWER = {
@@ -20,36 +21,41 @@ const CACHE_ANSWER = {
   cachedAt: '2026-12-01T10:00:00.000Z',
 };
 
+// The host's key, which the device seals their bottles' notes with (#76)
+const KEY = await newNoteKey();
+// The bottle as game setup opens it from the device to play (#76): saved with its notes sealed
+const OPENED = await openBottle(KEY, await sealBottle(KEY, offlineBottle(CACHE_ANSWER)));
+
 const SETUP = { gameMode: 'PARALLEL', roundTimer: 60, maxRounds: 5, optOutTiming: 'START_OF_ROUND' };
 
-const startFrom = (cacheAnswer, guestPlayerNames = ['Sam']) => startOfflineGame({
-  bottle: offlineBottle(cacheAnswer),
+const startFrom = (bottle, guestPlayerNames = ['Sam']) => startOfflineGame({
+  bottle,
   hostName: 'Test Host',
   guestPlayerNames,
   config: SETUP,
 });
 
 test("a game started from a bottle saved for offline play scores a guess of the bottle's notes", () => {
-  const game = startFrom(CACHE_ANSWER);
+  const game = startFrom(OPENED);
 
   assert.equal(game.submitGuess('Rainier cherry').points, 3);
 });
 
 test('a bottle saved for offline play is kept under its own ID, which its game syncs under', () => {
   assert.equal(offlineBottle(CACHE_ANSWER).id, 'b-1');
-  assert.equal(startFrom(CACHE_ANSWER).toSyncPayload().bottleId, 'b-1');
+  assert.equal(startFrom(OPENED).toSyncPayload().bottleId, 'b-1');
 });
 
 // The server makes the host the first player and the guests after, in the order sent
 test('an offline game is played by the host first, then each guest in the order they were added', () => {
-  const game = startFrom(CACHE_ANSWER, ['Sam', 'Alex']);
+  const game = startFrom(OPENED, ['Sam', 'Alex']);
 
   assert.deepEqual(game.players.map((p) => p.name), ['Test Host', 'Sam', 'Alex']);
   assert.deepEqual(game.toSyncPayload().guestPlayerNames, ['Sam', 'Alex']);
 });
 
 test("an offline game is played with the setup's mode, rounds and guess timer", () => {
-  const payload = startFrom(CACHE_ANSWER).toSyncPayload();
+  const payload = startFrom(OPENED).toSyncPayload();
 
   assert.equal(payload.mode, 'PARALLEL');
   assert.equal(payload.maxRounds, 5);
@@ -59,7 +65,7 @@ test("an offline game is played with the setup's mode, rounds and guess timer", 
 // What is kept on the device until the game syncs: the turns the server replays, and who played it,
 // so that it syncs as that player's game whoever is signed in when the device is back online
 test("a finished offline game is kept with its turns, its host's ID and its bottle's name", () => {
-  const game = startFrom(CACHE_ANSWER, ['Sam']);
+  const game = startFrom(OPENED, ['Sam']);
   game.submitGuess('Rainier cherry');
   game.advanceTurn();
   game.optOut();
@@ -75,7 +81,7 @@ test("a finished offline game is kept with its turns, its host's ID and its bott
 
 // The server refuses a game with no turns to replay, so it would never sync
 test('an offline game ended before anyone took a turn is not kept', () => {
-  assert.equal(offlineGameRecord(startFrom(CACHE_ANSWER), 'user-1'), null);
+  assert.equal(offlineGameRecord(startFrom(OPENED), 'user-1'), null);
 });
 
 // With no connection, creating the game on the server gets no answer: the host can play offline.
@@ -103,10 +109,10 @@ test("an error that isn't a call's is not a lack of connection", () => {
 
 // A game in progress is kept on the device after each turn (#74), and the device keeps a copy of
 // what it is given (IndexedDB's structured clone, which structuredClone does too)
-const keptAndResumed = (game, hostId = 'user-1') => resumeOfflineGame(structuredClone(gameInProgress(game, { hostId, showScores: true })));
+const keptAndResumed = (game, hostId = 'user-1') => resumeOfflineGame(structuredClone(gameInProgress(game, { hostId, showScores: true })), KEY);
 
-test('a game in progress resumed from the device carries on at the same round and turn, with the same scores and opt-outs', () => {
-  const game = startFrom(CACHE_ANSWER, ['Sam', 'Alex']);
+test('a game in progress resumed from the device carries on at the same round and turn, with the same scores and opt-outs', async () => {
+  const game = startFrom(OPENED, ['Sam', 'Alex']);
   game.submitGuess('Rainier cherry'); // 3
   game.advanceTurn();
   game.submitGuess('plum'); // -1
@@ -114,7 +120,7 @@ test('a game in progress resumed from the device carries on at the same round an
   game.optOut();
   game.advanceTurn();
 
-  const resumed = keptAndResumed(game);
+  const resumed = await keptAndResumed(game);
 
   assert.equal(resumed.round, 2);
   assert.equal(resumed.currentPlayer.name, 'Test Host');
@@ -123,9 +129,9 @@ test('a game in progress resumed from the device carries on at the same round an
   ]);
 });
 
-test("a resumed game syncs every turn, those before it was kept and after, with the setup's mode, rounds, timer and taste level", () => {
+test("a resumed game syncs every turn, those before it was kept and after, with the setup's mode, rounds, timer and taste level", async () => {
   const game = startOfflineGame({
-    bottle: offlineBottle(CACHE_ANSWER),
+    bottle: OPENED,
     hostName: 'Test Host',
     guestPlayerNames: ['Sam'],
     config: { gameMode: 'COMPETITIVE', roundTimer: 90, maxRounds: 10, tasteMode: 'ENTHUSIAST' },
@@ -133,7 +139,7 @@ test("a resumed game syncs every turn, those before it was kept and after, with 
   game.submitGuess('Rainier cherry');
   game.advanceTurn();
 
-  const resumed = keptAndResumed(game);
+  const resumed = await keptAndResumed(game);
   resumed.optOut();
   resumed.advanceTurn();
   resumed.submitGuess('vanilla');
@@ -150,16 +156,16 @@ test("a resumed game syncs every turn, those before it was kept and after, with 
   });
 });
 
-test("a resumed game scores a guess against the bottle's notes", () => {
-  const resumed = keptAndResumed(startFrom(CACHE_ANSWER));
+test("a resumed game scores a guess against the bottle's notes", async () => {
+  const resumed = await keptAndResumed(startFrom(OPENED));
 
   assert.equal(resumed.submitGuess('vanilla').points, 2);
 });
 
 // In competitive mode a note found is no one else's to find
-test('a note found before a competitive game was kept is not found again once it is resumed', () => {
+test('a note found before a competitive game was kept is not found again once it is resumed', async () => {
   const game = startOfflineGame({
-    bottle: offlineBottle(CACHE_ANSWER),
+    bottle: OPENED,
     hostName: 'Test Host',
     guestPlayerNames: ['Sam'],
     config: { gameMode: 'COMPETITIVE', roundTimer: 60, maxRounds: 5 },
@@ -167,37 +173,70 @@ test('a note found before a competitive game was kept is not found again once it
   game.submitGuess('Rainier cherry');
   game.advanceTurn();
 
-  const resumed = keptAndResumed(game);
+  const resumed = await keptAndResumed(game);
 
   assert.equal(resumed.submitGuess('cherry').isCorrect, false);
 });
 
 // The device keeps a game in progress after a write that waits its turn: a turn played meanwhile
 // mustn't change what it keeps
-test('what is kept of a game in progress is the game as it was then, not as it is played after', () => {
-  const game = startFrom(CACHE_ANSWER);
+test('what is kept of a game in progress is the game as it was then, not as it is played after', async () => {
+  const game = startFrom(OPENED);
   const kept = gameInProgress(game, { hostId: 'user-1', showScores: true });
   game.submitGuess('Rainier cherry');
   game.advanceTurn();
 
-  const resumed = resumeOfflineGame(structuredClone(kept));
+  const resumed = await resumeOfflineGame(structuredClone(kept), KEY);
 
   assert.equal(resumed.currentPlayer.name, 'Test Host');
   assert.equal(resumed.players[0].score, 0);
 });
 
 test("a game in progress is kept as its host's, with its bottle's name and whether its scoreboard shows", () => {
-  const kept = gameInProgress(startFrom(CACHE_ANSWER), { hostId: 'user-1', showScores: false });
+  const kept = gameInProgress(startFrom(OPENED), { hostId: 'user-1', showScores: false });
 
   assert.equal(kept.hostId, 'user-1');
   assert.equal(kept.bottleName, 'Penfolds Bin 389');
   assert.equal(kept.showScores, false);
 });
 
+// #76: anyone with the device could otherwise read every note of the bottle before playing it
+test("a game in progress is kept with none of its bottle's notes readable", () => {
+  const kept = gameInProgress(startFrom(OPENED), { hostId: 'user-1', showScores: true });
+
+  assert.doesNotMatch(JSON.stringify(kept), /Rainier cherry|vanilla/);
+});
+
+// A game kept in progress by the app before #76 has its bottle's notes as they came (offlineBottle's)
+const keptBeforeSealing = (game) => {
+  const kept = gameInProgress(game, { hostId: 'user-1', showScores: true });
+  return { ...kept, game: { ...kept.game, bottle: offlineBottle(CACHE_ANSWER) } };
+};
+
+test('a game kept in progress before notes were sealed still resumes, and scores against its notes', async () => {
+  const game = startFrom(OPENED);
+  game.submitGuess('Rainier cherry');
+  game.advanceTurn();
+
+  const resumed = await resumeOfflineGame(keptBeforeSealing(game), KEY).catch(() => null);
+
+  assert.equal(resumed?.submitGuess('vanilla').points, 2);
+});
+
+// Kept again as it plays on, it must not take its notes with it, nor keep them readable
+test('a game kept in progress before notes were sealed, once resumed, is kept with its notes sealed, and resumes again', async () => {
+  const resumed = await resumeOfflineGame(keptBeforeSealing(startFrom(OPENED)), KEY);
+  const keptAgain = gameInProgress(resumed, { hostId: 'user-1', showScores: true });
+
+  assert.doesNotMatch(JSON.stringify(keptAgain), /Rainier cherry|vanilla/);
+  const resumedAgain = await resumeOfflineGame(structuredClone(keptAgain), KEY).catch(() => null);
+  assert.equal(resumedAgain?.submitGuess('vanilla').points, 2);
+});
+
 // Safari before 15.4 has no structuredClone, and the app is built for Safari 14 too: a game played
 // there is kept, and resumed, all the same
-test('a game in progress is kept, and resumes, on a browser with no structuredClone', (t) => {
-  const game = startFrom(CACHE_ANSWER, ['Sam']);
+test('a game in progress is kept, and resumes, on a browser with no structuredClone', async (t) => {
+  const game = startFrom(OPENED, ['Sam']);
   game.submitGuess('Rainier cherry');
   game.advanceTurn();
   const { structuredClone: deviceCopy } = globalThis;
@@ -206,7 +245,7 @@ test('a game in progress is kept, and resumes, on a browser with no structuredCl
 
   let kept;
   assert.doesNotThrow(() => { kept = gameInProgress(game, { hostId: 'user-1', showScores: true }); });
-  const resumed = resumeOfflineGame(deviceCopy(kept));
+  const resumed = await resumeOfflineGame(deviceCopy(kept), KEY);
 
   assert.equal(resumed.currentPlayer.name, 'Sam');
   assert.equal(resumed.players[0].score, 3);
@@ -216,7 +255,7 @@ test('a game in progress is kept, and resumes, on a browser with no structuredCl
 // A solo game (#97): the host alone, which the server replays in COMPETITIVE mode whatever mode it is
 // sent with, so the score the player saw on the device is the one it syncs with
 const startSolo = (config = SETUP) => startOfflineGame({
-  bottle: offlineBottle(CACHE_ANSWER),
+  bottle: OPENED,
   hostName: 'Test Host',
   guestPlayerNames: [],
   config,
@@ -224,7 +263,7 @@ const startSolo = (config = SETUP) => startOfflineGame({
 
 test('an offline game with no guests is solo, and one with guests is not', () => {
   assert.equal(isSoloOfflineGame(startSolo()), true);
-  assert.equal(isSoloOfflineGame(startFrom(CACHE_ANSWER, ['Sam'])), false);
+  assert.equal(isSoloOfflineGame(startFrom(OPENED, ['Sam'])), false);
 });
 
 test("a solo offline game is played in competitive mode, whatever the setup's mode, and syncs so", () => {
@@ -271,12 +310,12 @@ test('a solo offline game ends once every note is found, before its rounds are u
   assert.deepEqual(foundNotes(game), ['Rainier cherry', 'vanilla']);
 });
 
-test('a solo offline game resumed from the device is still played in competitive mode', () => {
+test('a solo offline game resumed from the device is still played in competitive mode', async () => {
   const game = startSolo({ ...SETUP, gameMode: 'PARALLEL' });
   game.submitGuess('vanilla');
   game.advanceTurn();
 
-  const resumed = keptAndResumed(game);
+  const resumed = await keptAndResumed(game);
 
   assert.equal(isSoloOfflineGame(resumed), true);
   assert.equal(resumed.submitGuess('vanilla').isCorrect, false);
@@ -286,7 +325,7 @@ test('a solo offline game resumed from the device is still played in competitive
 // Priority 10: an offline game is played at the taste level chosen, Casual unless one was
 test('an offline game keeps the taste level set up, and is Casual without one', () => {
   const start = (config) => startOfflineGame({
-    bottle: offlineBottle(CACHE_ANSWER), hostName: 'Test Host', guestPlayerNames: [], config: { maxRounds: 5, roundTimer: 60, ...config },
+    bottle: OPENED, hostName: 'Test Host', guestPlayerNames: [], config: { maxRounds: 5, roundTimer: 60, ...config },
   });
   assert.equal(start({ tasteMode: 'EXPERT' }).config.tasteMode, 'EXPERT');
   assert.equal(start({}).config.tasteMode, 'CASUAL');

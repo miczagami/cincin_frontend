@@ -191,7 +191,7 @@ export async function signUp(page, { name, email, marketingEmail = false }) {
 /** The games played offline that this device keeps (utils/offlineGame.js), each with whether it is refused. */
 export function offlineGames(page) {
   return page.evaluate(() => new Promise((resolve, reject) => {
-    const open = indexedDB.open('cincin-offline', 4);
+    const open = indexedDB.open('cincin-offline', 5);
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const all = open.result.transaction('pending-games').objectStore('pending-games').getAll();
@@ -204,12 +204,13 @@ export function offlineGames(page) {
 /** Keep `games` on the device as games played offline, waiting to sync unless one says otherwise. */
 export function keepOfflineGames(page, games) {
   return page.evaluate((games) => new Promise((resolve, reject) => {
-    const open = indexedDB.open('cincin-offline', 4);
+    const open = indexedDB.open('cincin-offline', 5);
     open.onupgradeneeded = () => {
       open.result.createObjectStore('bottles', { keyPath: 'id' }).createIndex('lastUsed', 'lastUsed');
       open.result.createObjectStore('pending-games', { keyPath: 'localId' });
       open.result.createObjectStore('cached-data', { keyPath: 'key' });
       open.result.createObjectStore('games-in-progress', { keyPath: 'hostId' });
+      open.result.createObjectStore('note-keys', { keyPath: 'userId' });
     };
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {

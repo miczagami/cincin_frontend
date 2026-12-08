@@ -40,3 +40,16 @@ export async function openNotes(key, sealed) {
   const plain = await crypto.subtle.decrypt({ name: ALGORITHM, iv: fromBase64(sealed.iv) }, key, fromBase64(sealed.data));
   return JSON.parse(new TextDecoder().decode(plain));
 }
+
+/**
+ * `bottle` (offlinePlay.js offlineBottle's) as the device keeps it: its notes sealed with `key`
+ * (sealedNotes), the rest (its name, image, note range) readable, for lists to show.
+ */
+export async function sealBottle(key, { tastingNotes, ...bottle }) {
+  return { ...bottle, sealedNotes: await sealNotes(key, tastingNotes) };
+}
+
+/** The bottle `kept` (one sealBottle made), with its notes opened with `key`, to play. Rejects as openNotes does. */
+export async function openBottle(key, kept) {
+  return { ...kept, tastingNotes: await openNotes(key, kept.sealedNotes) };
+}

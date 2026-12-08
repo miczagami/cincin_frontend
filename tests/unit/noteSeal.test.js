@@ -3,7 +3,7 @@
 // but never read out, so they can't be read from the device's storage before the game is played.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newNoteKey, sealNotes, openNotes } from '../../src/utils/noteSeal.js';
+import { newNoteKey, sealNotes, openNotes, sealBottle, openBottle } from '../../src/utils/noteSeal.js';
 
 const NOTES = [
   { id: 'n-1', note: 'Rainier cherry', genericNote: 'cherry', sourceTier: 'PRODUCER' },
@@ -44,4 +44,25 @@ test('the same notes sealed twice read differently', async () => {
   const key = await newNoteKey();
 
   assert.notDeepEqual(await sealNotes(key, NOTES), await sealNotes(key, NOTES));
+});
+
+// A bottle saved for offline play, as offlinePlay.js offlineBottle makes it
+const BOTTLE = {
+  id: 'b-1', name: 'Penfolds Bin 389', imageUrl: 'https://img.example/b-1.jpg', noteRange: { low: 3, high: 7 }, tastingNotes: NOTES,
+};
+
+// The cached bottles list shows them (CachedBottlesPage)
+test('a bottle kept on the device shows its name, image and note range, and none of its notes', async () => {
+  const kept = await sealBottle(await newNoteKey(), BOTTLE);
+
+  assert.equal(kept.name, 'Penfolds Bin 389');
+  assert.equal(kept.imageUrl, 'https://img.example/b-1.jpg');
+  assert.deepEqual(kept.noteRange, { low: 3, high: 7 });
+  assert.doesNotMatch(JSON.stringify(kept), /cherry|vanilla/i);
+});
+
+test('a bottle kept on the device opens with its notes, to play', async () => {
+  const key = await newNoteKey();
+
+  assert.deepEqual((await openBottle(key, await sealBottle(key, BOTTLE))).tastingNotes, NOTES);
 });

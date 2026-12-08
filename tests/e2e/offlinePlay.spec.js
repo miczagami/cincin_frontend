@@ -12,7 +12,7 @@ import {
 /** These games are guessed by typing (the flavour wheel, the default, has its own spec). */
 const signIn = (browser, email) => signInAs(browser, email, { guessBy: 'type' });
 
-/** Wait until game setup has saved the bottle `id`, with its tasting notes, for offline play. */
+/** Wait until game setup has saved the bottle `id`, with its tasting notes (sealed, #76), for offline play. */
 async function savedForOffline(page, id) {
   await expect.poll(() => page.evaluate((id) => new Promise((resolve) => {
     const open = indexedDB.open('cincin-offline');
@@ -23,7 +23,7 @@ async function savedForOffline(page, id) {
       const done = (n) => { db.close(); resolve(n); };
       if (!db.objectStoreNames.contains('bottles')) return done(0);
       const get = db.transaction('bottles').objectStore('bottles').get(id);
-      get.onsuccess = () => done(get.result?.tastingNotes?.length || 0);
+      get.onsuccess = () => done(get.result ? 1 : 0);
       get.onerror = () => done(0);
     };
   }), id)).toBeGreaterThan(0);
@@ -522,11 +522,12 @@ function gameInProgressOf(page) {
  */
 async function keptAtTurnOf(page, player) {
   await expect.poll(() => page.evaluate(async () => {
-    const [{ default: useAuthStore }, { getGameInProgress }, { resumeOfflineGame }] = await Promise.all([
+    const [{ default: useAuthStore }, { getGameInProgress, noteKeyFor }, { resumeOfflineGame }] = await Promise.all([
       import('/src/context/authStore.js'), import('/src/utils/offlineGame.js'), import('/src/utils/offlinePlay.js'),
     ]);
-    const kept = await getGameInProgress(useAuthStore.getState().user.id);
-    return kept && resumeOfflineGame(kept).currentPlayer.name;
+    const host = useAuthStore.getState().user.id;
+    const kept = await getGameInProgress(host);
+    return kept && (await resumeOfflineGame(kept, await noteKeyFor(host))).currentPlayer.name;
   })).toBe(player);
 }
 
@@ -722,7 +723,7 @@ test('an open tab of the app gives way to a newer version of the app upgrading t
   const newer = await page.context().newPage();
   await newer.goto('/favicon.svg');
   const upgrade = await newer.evaluate(() => new Promise((resolve) => {
-    const open = indexedDB.open('cincin-offline', 5);
+    const open = indexedDB.open('cincin-offline', 6);
     open.onsuccess = () => { open.result.close(); resolve('upgraded'); };
     open.onblocked = () => resolve('blocked');
     open.onerror = () => resolve('failed');
@@ -770,7 +771,11 @@ test('while a tab of an older version of the app holds the device\'s storage, of
   await expect(page.getByText('Pass the phone to')).toHaveCount(0);
 
   await older.close();
-  await page.getByRole('button', { name: /create game/i }).click();
+  // What the older version saved, its notes in plain text, goes as this one upgrades the storage
+  // (#76): game setup saves the bottle again, online
+  await page.context().setOffline(false);
+  await pickBottle(page);
+  await createWithNoConnection(page, ['Sam'], { bottlePicked: true });
   await guess(page, 'Test Host', 'Rainier cherry');
   await keptAtTurnOf(page, 'Sam');
 });
@@ -1036,7 +1041,7 @@ test("logging out asks before discarding games played offline that haven't synce
   await expect(page.getByText('Welcome back,')).toBeVisible();
   await page.context().setOffline(true);
   const kept = await offlineData(page);
-  for (const store of ['bottles', 'pending-games', 'games-in-progress']) expect(kept?.[store] ?? []).toEqual([]);
+  for (const store of ['bottles', 'pending-games', 'games-in-progress', 'note-keys']) expect(kept?.[store] ?? []).toEqual([]);
   expect(JSON.stringify(kept)).not.toMatch(new RegExp(`${host}|host@test\\.com|Test Host`));
 });
 
@@ -1098,4 +1103,103 @@ test("a session the server won't renew deletes what the device kept for offline 
 
   await expect(page.getByRole('button', { name: 'Get Started' })).toBeVisible();
   expect(await offlineData(page)).toBeNull();
+});
+
+// ── Tasting notes kept sealed on the device (#76) ──
+// Anyone with the device (DevTools, a browser extension) could otherwise read every note of a bottle
+// before playing it
+
+/** A pattern matching the text of any of the seeded bottle's tasting notes, as the server has them. */
+async function anyNoteOf(page) {
+  const { tastingNotes } = await api(page, 'GET', `/bottles/${BOTTLE_ID}/cache`);
+  const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(tastingNotes.map((n) => escape(n.note)).join('|'), 'i');
+}
+
+test('game setup saves the bottle on the device with its name, and none of its tasting notes readable', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await pickBottle(page);
+  await savedForOffline(page, BOTTLE_ID);
+
+  const saved = (await offlineData(page)).bottles.find((b) => b.id === BOTTLE_ID);
+
+  expect(saved.name).toContain(BOTTLE);
+  expect(JSON.stringify(saved)).not.toMatch(await anyNoteOf(page));
+});
+
+test('an offline game in progress is kept on the device with none of its tasting notes readable', async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  const notes = await anyNoteOf(page);
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'banana'); // wrong: no note found, so none shown
+  await keptAtTurnOf(page, 'Sam');
+
+  const { 'games-in-progress': kept } = await offlineData(page);
+
+  expect(kept).toHaveLength(1);
+  expect(JSON.stringify(kept)).not.toMatch(notes);
+});
+
+test('a bottle an earlier version of the app saved with its notes in plain text is gone once this one opens the device\'s storage', async ({ browser }) => {
+  const context = await browser.newContext();
+  const older = await context.newPage();
+  await older.goto('/favicon.svg');
+  await older.evaluate((bottle) => new Promise((resolve, reject) => {
+    const open = indexedDB.open('cincin-offline', 4);
+    open.onupgradeneeded = () => {
+      open.result.createObjectStore('bottles', { keyPath: 'id' }).createIndex('lastUsed', 'lastUsed');
+      open.result.createObjectStore('pending-games', { keyPath: 'localId' });
+      open.result.createObjectStore('cached-data', { keyPath: 'key' });
+      open.result.createObjectStore('games-in-progress', { keyPath: 'hostId' });
+    };
+    open.onsuccess = () => {
+      const tx = open.result.transaction('bottles', 'readwrite');
+      tx.objectStore('bottles').put(bottle);
+      tx.oncomplete = () => { open.result.close(); resolve(); };
+      tx.onerror = () => reject(tx.error);
+    };
+    open.onerror = () => reject(open.error);
+  }), {
+    id: 'saved-by-an-earlier-version', name: 'An earlier bottle', lastUsed: Date.now(), cachedAt: Date.now(),
+    tastingNotes: [{ id: 'n-1', note: 'Rainier cherry', sourceTier: 'PRODUCER' }],
+  });
+  await older.close();
+  const page = await context.newPage();
+  await page.goto('/auth/login');
+  await fillLogin(page, 'host@test.com');
+  await expect(page.getByText('Welcome back,')).toBeVisible();
+
+  expect(await gameInProgressOf(page)).toBeNull(); // the app has opened the device's storage
+
+  expect((await offlineData(page)).bottles).toEqual([]);
+});
+
+test("a game in progress whose notes don't open with its host's key is not resumed, and the host is told", async ({ browser }) => {
+  const page = await signIn(browser, 'host@test.com');
+  await createWithNoConnection(page, ['Sam']);
+  await guess(page, 'Test Host', 'Rainier cherry');
+  await keptAtTurnOf(page, 'Sam');
+  // The host's key replaced, by one the notes weren't sealed with
+  await page.evaluate(async () => {
+    const { default: useAuthStore } = await import('/src/context/authStore.js');
+    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    await new Promise((resolve, reject) => {
+      const open = indexedDB.open('cincin-offline');
+      open.onsuccess = () => {
+        const tx = open.result.transaction('note-keys', 'readwrite');
+        tx.objectStore('note-keys').put({ userId: useAuthStore.getState().user.id, key });
+        tx.oncomplete = () => { open.result.close(); resolve(); };
+        tx.onerror = () => reject(tx.error);
+      };
+      open.onerror = () => reject(open.error);
+    });
+  });
+  await page.context().setOffline(false);
+  await page.reload();
+
+  await inProgress(page).getByRole('button', { name: 'Resume' }).click();
+
+  await expect(toast(page, "couldn't be read on this device")).toHaveCount(1);
+  await expect(page.getByText('Pass the phone to')).toHaveCount(0);
+  await expect(inProgress(page)).toBeVisible();
 });

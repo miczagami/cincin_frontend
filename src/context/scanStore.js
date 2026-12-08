@@ -55,7 +55,15 @@ const useScanStore = create((set, get) => ({
     dropLabelPhoto();
     set({ isScanning: true, scanError: null, scanResult: null });
     try {
-      const image = await prepareScanImage(imageFile);
+      let image;
+      try {
+        image = await prepareScanImage(imageFile);
+      } catch {
+        // Not an image this browser can open (e.g. a HEIC photo on some browsers)
+        const error = "We couldn't open that photo. Try a JPEG or PNG, or take one with the camera.";
+        set({ isScanning: false, scanError: error });
+        return { success: false, error };
+      }
       const imageBase64 = await fileToBase64(image);
       const data = toScanResult(await scanApi.label({ imageBase64, mimeType: image.type }));
       if (!data.topCandidate) {

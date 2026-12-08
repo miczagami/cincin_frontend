@@ -10,7 +10,7 @@
 import { test, expect } from '@playwright/test';
 import {
   PASSWORD, signIn, signUp, fillSignUp, agreeToTerms, declareAge, deviceTokens, api, currentUserId,
-  offlineGames, keepOfflineGames, BOTTLE,
+  offlineGames, keepOfflineGames, BOTTLE, standInForSignInProviders,
 } from './helpers';
 
 const newEmail = (label) => `${label}${Date.now()}@test.com`;
@@ -96,10 +96,13 @@ test('documents that changed while the player read them are shown again, to agre
 
 for (const provider of ['Apple', 'Google']) {
   test(`a new ${provider} player goes through the agreement step, and their account is made only once they agree`, async ({ page }) => {
+    await standInForSignInProviders(page);
     // The API knows nothing of this identity: it answers with a sign-up token (backend#46, #55)
     let signedIn = 0;
+    let sent;
     await page.route('**/api/auth/social', (route) => {
       signedIn += 1;
+      sent = route.request().postDataJSON();
       return route.fulfill({ json: { needsConsent: true, signupToken: `${provider}-signup-token` } });
     });
     // Finishing the sign-up makes a real account, so the app signs in as it would
@@ -118,6 +121,12 @@ for (const provider of ['Apple', 'Google']) {
 
     await expect(page).toHaveURL(/\/auth\/agree/);
     expect(signedIn).toBe(1);
+    // The provider's own ID token, and the name Apple gives outside it (Google's is in its token)
+    expect(sent).toEqual({
+      provider: provider.toUpperCase(),
+      token: `${provider.toLowerCase()}-id-token`,
+      ...(provider === 'Apple' && { displayName: 'Apple Player' }),
+    });
     expect(await deviceTokens(page)).toEqual([null, null]);
     await expect(page.getByRole('button', { name: 'Agree and create account' })).toBeDisabled();
     await agreeToTerms(page);
@@ -131,6 +140,7 @@ for (const provider of ['Apple', 'Google']) {
 }
 
 test("a new Google player who signs in from the login screen goes through the agreement step too", async ({ page }) => {
+  await standInForSignInProviders(page);
   await page.route('**/api/auth/social', (route) => route.fulfill({ json: { needsConsent: true, signupToken: 'login-signup-token' } }));
   await page.goto('/auth/login');
 
@@ -141,6 +151,7 @@ test("a new Google player who signs in from the login screen goes through the ag
 });
 
 test('an Apple sign-up whose token has run out says so, and goes back to sign up again', async ({ page }) => {
+  await standInForSignInProviders(page);
   await page.route('**/api/auth/social', (route) => route.fulfill({ json: { needsConsent: true, signupToken: 'old-token' } }));
   await page.route('**/api/auth/social/complete', (route) => route.fulfill({ status: 401, json: { error: 'This sign-up has expired. Please sign in again.' } }));
   await page.goto('/auth/signup');

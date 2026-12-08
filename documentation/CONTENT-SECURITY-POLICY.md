@@ -7,7 +7,8 @@ for, how to check it after a deploy, and how to move it to enforcing mode.
 ## Where it is set
 
 - **The policy:** `build/contentSecurityPolicy.js` builds it from the same build variables as the
-  app: `VITE_API_URL`, `VITE_WS_URL` and `VITE_SENTRY_DSN`, plus the `<style>` blocks in `index.html`, which it allows
+  app: `VITE_API_URL`, `VITE_WS_URL`, `VITE_SENTRY_DSN`, `VITE_GOOGLE_CLIENT_ID` and
+  `VITE_APPLE_SERVICES_ID`, plus the `<style>` blocks in `index.html`, which it allows
   by their SHA-256 hash. So a build whose API is somewhere else, such as a Sevalla preview, allows
   that API and nothing more.
 - **The header:** `vite.config.js` appends it to the built `_headers` file as the
@@ -52,10 +53,13 @@ Both should print the policy.
 | Directive | Sources | For |
 | --- | --- | --- |
 | `default-src` | `'self'` | Everything not listed below: the app's own scripts, its service worker, the manifest. |
+| `script-src` | `'self'`, and only in a build that offers it: `https://accounts.google.com/gsi/client` (`VITE_GOOGLE_CLIENT_ID`), `https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/` (`VITE_APPLE_SERVICES_ID`) | Google's and Apple's sign-in scripts (`src/services/socialSignIn.js`), loaded only on the sign-up and login pages. A build with neither has no `script-src`, so scripts fall back to `default-src`. A unit test checks the policy allows the exact script URLs the app loads. |
+| `frame-src` | `https://accounts.google.com/gsi/`, with `VITE_GOOGLE_CLIENT_ID` | Google draws its "Continue with Google" button in a frame. Apple's sign-in opens a popup, which needs no source. |
 | `connect-src` | `'self'`, the API's origin from `VITE_API_URL`, and the socket's `https`/`wss` origins from `VITE_WS_URL` | API calls and Socket.io (polling, then the WebSocket upgrade). |
 | | The ingest host of `VITE_SENTRY_DSN` (`https://o<org id>.ingest.de.sentry.io`), when it is set | Error reports to Sentry (`src/services/errorMonitoring.js`). Only this organisation's host, not `*.ingest.de.sentry.io`, so the policy flags data sent to any other Sentry organisation. |
+| | `https://accounts.google.com/gsi/`, with `VITE_GOOGLE_CLIENT_ID` | Google sign-in's own calls. |
 | | `https://firebaseinstallations.googleapis.com`, `https://fcmregistrations.googleapis.com` | Registering for push with Firebase Cloud Messaging. A unit test reads these from the installed Firebase SDK, so an upgrade that moves them fails it. |
-| `style-src` | `'self'`, `https://fonts.googleapis.com`, and the hash of each `<style>` block in `index.html` | The app's CSS, the Google Fonts stylesheet, and the critical CSS inlined for the first paint. Editing that CSS changes the hash, and the build follows it. The hash is of the source text, but the build runs the block through autoprefixer: keep to properties it adds no prefix to (`tests/pwa/build.spec.js` checks the built blocks against the policy). |
+| `style-src` | `'self'`, `https://fonts.googleapis.com`, `https://accounts.google.com/gsi/style` (with `VITE_GOOGLE_CLIENT_ID`, for Google's button), and the hash of each `<style>` block in `index.html` | The app's CSS, the Google Fonts stylesheet, and the critical CSS inlined for the first paint. Editing that CSS changes the hash, and the build follows it. The hash is of the source text, but the build runs the block through autoprefixer: keep to properties it adds no prefix to (`tests/pwa/build.spec.js` checks the built blocks against the policy). |
 | `font-src` | `'self'`, `https://fonts.gstatic.com` | The Poppins font files. |
 | `img-src` | `'self'`, `https:`, `data:`, `blob:` | Bottle and avatar images are URLs from the API, on hosts nothing fixes. Scan previews and share cards are the app's own `blob:` and `data:` URLs. |
 
@@ -89,15 +93,25 @@ to see real players' reports: at least a few weeks after launch.
    any `blob:`/`data:` media its camera capture uses. Then run the age-verification flow under the
    report-only policy until it raises no reports. An enforcing policy without them would break age
    verification, and with it sign-up.
-3. Add the directives that only matter when enforcing:
+3. **Settle Google sign-in's inline styles first**, in a build with `VITE_GOOGLE_CLIENT_ID`.
+   Google's script draws its button in the page with a `<style>` block it injects
+   (`googleidentityservice_button_styles`) and `style` attributes, and its sizes depend on the
+   page's width. So hashes can't cover them, and the policy reports three of them on the sign-up and
+   login pages. Under an enforcing policy as it stands, the button breaks: it shows as one huge
+   "G" logo (checked in Chromium for cincin_frontend#113). With `'unsafe-inline'` in `style-src` it
+   draws properly. A hash in `style-src` turns `'unsafe-inline'` off, so allowing them means
+   dropping the hashes of `index.html`'s critical CSS in builds that offer Google. Decide that,
+   or drop Google's own button, before enforcing. Check Apple's sign-in under the policy too: its
+   real script hasn't been run under it yet.
+4. Add the directives that only matter when enforcing:
    - `object-src 'none'`
    - `base-uri 'self'`
    - `form-action 'self'`
    - `frame-ancestors 'none'`
 
    Consider narrowing `img-src` to the image hosts the reports show.
-4. In `vite.config.js`, change `CSP_HEADER` to `Content-Security-Policy`. Deploy, check the two
+5. In `vite.config.js`, change `CSP_HEADER` to `Content-Security-Policy`. Deploy, check the two
    `curl` lines above, and run the main flows on the deployed app. Installed apps pick the change
    up when their worker updates, usually on their next visit or the one after (see "Installed apps").
-5. If something breaks, change it back to report-only and redeploy. Sevalla's **Rollback** of the
+6. If something breaks, change it back to report-only and redeploy. Sevalla's **Rollback** of the
    static site does the same.

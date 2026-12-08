@@ -11,8 +11,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Apple, Chrome } from 'lucide-react';
-import { Button, Input, ScreenHeader, Divider } from '../../components/ui';
+import { Button, Input, ScreenHeader } from '../../components/ui';
+import SocialSignIn from '../../components/auth/SocialSignIn';
 import useAuthStore from '../../context/authStore';
 import { takeReturnPath } from '../../services/returnPath';
 import useToast from '../../hooks/useToast';
@@ -21,7 +21,7 @@ import Logo from '../../components/brand/Logo';
 export default function LoginPage() {
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const { login, socialLogin, isSubmitting } = useAuthStore();
+  const { login, isSubmitting } = useAuthStore();
   const toast = useToast();
 
   const [email, setEmail] = useState('');
@@ -50,8 +50,7 @@ export default function LoginPage() {
     }
   };
 
-  const handleSocial = async (provider) => {
-    const result = await socialLogin(provider, 'PLACEHOLDER');
+  const handleSocial = (result, provider) => {
     // A new Apple or Google identity: no account yet, until the player agrees (frontend #73)
     if (result.needsConsent) {
       navigate('/auth/agree');
@@ -67,19 +66,7 @@ export default function LoginPage() {
       <div className="px-gutter pt-2 pb-2"><Logo variant="mark" width={64} /></div>
       <ScreenHeader title={t('auth.signIn')} subtitle="Welcome back. Your table's waiting." />
       <div className="mt-6 space-y-3">
-        <button
-          onClick={() => handleSocial('apple')}
-          className="cin-btn-outline"
-        >
-          <Apple className="w-5 h-5" /> {t('auth.continueApple')}
-        </button>
-        <button
-          onClick={() => handleSocial('google')}
-          className="cin-btn-outline"
-        >
-          <Chrome className="w-5 h-5" /> {t('auth.continueGoogle')}
-        </button>
-        <Divider text={t('common.or')} />
+        <SocialSignIn onResult={handleSocial} />
         <Input
           label={t('auth.email')}
           type="email"

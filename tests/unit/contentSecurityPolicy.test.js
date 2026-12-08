@@ -103,3 +103,37 @@ test('a VITE_SENTRY_DSN that is not a URL stops the build with an error that nam
   assert.throws(() => policyForBuild({ VITE_SENTRY_DSN: 'o123.ingest.de.sentry.io/4567' }, '<html></html>'),
     (error) => error.message.includes('VITE_SENTRY_DSN'));
 });
+
+test('a build without Apple or Google sign-in allows neither, and keeps scripts and frames to the app itself', () => {
+  const policy = contentSecurityPolicy(PRODUCTION);
+  assert.equal(sources(policy, 'script-src'), undefined);
+  assert.equal(sources(policy, 'frame-src'), undefined);
+  assert.ok(!policy.includes('accounts.google.com') && !policy.includes('apple'), policy);
+});
+
+test("a build with Google sign-in allows Google's script, its button's frame and stylesheet, and its calls", () => {
+  const policy = policyForBuild({ VITE_GOOGLE_CLIENT_ID: '123-abc.apps.googleusercontent.com' }, '<html></html>');
+  assert.deepEqual(sources(policy, 'script-src'), ["'self'", 'https://accounts.google.com/gsi/client']);
+  assert.deepEqual(sources(policy, 'frame-src'), ['https://accounts.google.com/gsi/']);
+  assert.ok(sources(policy, 'style-src')?.includes('https://accounts.google.com/gsi/style'), `style-src: ${sources(policy, 'style-src')}`);
+  assert.ok(sources(policy, 'connect-src')?.includes('https://accounts.google.com/gsi/'), `connect-src: ${sources(policy, 'connect-src')}`);
+  assert.ok(!policy.includes('apple'), policy);
+});
+
+test("a build with Apple sign-in allows Apple's script, and nothing of Google's", () => {
+  const policy = policyForBuild({ VITE_APPLE_SERVICES_ID: 'com.playcincin.web' }, '<html></html>');
+  assert.deepEqual(sources(policy, 'script-src'), ["'self'", 'https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/']);
+  assert.equal(sources(policy, 'frame-src'), undefined);
+  assert.ok(!policy.includes('accounts.google.com'), policy);
+});
+
+test("the policy allows the exact scripts the app loads for sign-in", () => {
+  // Read from the app, so a change of script URL shows up here
+  const app = fs.readFileSync('src/services/socialSignIn.js', 'utf8');
+  const [google, apple] = ['GOOGLE_SCRIPT', 'APPLE_SCRIPT'].map((name) => app.match(new RegExp(`${name} = '([^']+)'`))[1]);
+  const allowed = sources(contentSecurityPolicy({ googleClientId: 'id', appleServicesId: 'id' }), 'script-src');
+  // A source that ends in / allows every path under it; one that doesn't, only that path
+  const allows = (url) => allowed.some((source) => (source.endsWith('/') ? url.startsWith(source) : url === source));
+  assert.ok(allows(google), `script-src ${allowed} doesn't allow ${google}`);
+  assert.ok(allows(apple), `script-src ${allowed} doesn't allow ${apple}`);
+});

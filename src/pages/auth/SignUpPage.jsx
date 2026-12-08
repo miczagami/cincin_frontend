@@ -11,8 +11,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Apple, Chrome } from 'lucide-react';
-import { Button, Input, ScreenHeader, Divider } from '../../components/ui';
+import { Button, Input, ScreenHeader } from '../../components/ui';
+import SocialSignIn from '../../components/auth/SocialSignIn';
 import useAuthStore from '../../context/authStore';
 import useToast from '../../hooks/useToast';
 import Logo from '../../components/brand/Logo';
@@ -20,7 +20,7 @@ import Logo from '../../components/brand/Logo';
 export default function SignUpPage() {
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const { startSignUp, socialLogin } = useAuthStore();
+  const { startSignUp } = useAuthStore();
   const toast = useToast();
 
   // Back from the agreement step: the form as the player left it, with what the server said was wrong
@@ -52,8 +52,7 @@ export default function SignUpPage() {
     navigate('/auth/agree');
   };
 
-  const handleSocial = async (provider) => {
-    const result = await socialLogin(provider, 'PLACEHOLDER_TOKEN');
+  const handleSocial = (result, provider) => {
     if (result.needsConsent) {
       navigate('/auth/agree');
     } else if (result.success) {
@@ -68,19 +67,7 @@ export default function SignUpPage() {
       <div className="px-gutter pt-2 pb-2"><Logo variant="mark" width={64} /></div>
       <ScreenHeader title={t('auth.createAccount')} subtitle={t('auth.subtitle')} />
       <div className="mt-6 space-y-3">
-        <button
-          onClick={() => handleSocial('apple')}
-          className="cin-btn-outline"
-        >
-          <Apple className="w-5 h-5" /> {t('auth.continueApple')}
-        </button>
-        <button
-          onClick={() => handleSocial('google')}
-          className="cin-btn-outline"
-        >
-          <Chrome className="w-5 h-5" /> {t('auth.continueGoogle')}
-        </button>
-        <Divider text={t('common.or')} />
+        <SocialSignIn onResult={handleSocial} />
         <Input
           label={t('auth.displayName')}
           placeholder="Your name"

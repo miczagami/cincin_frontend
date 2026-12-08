@@ -14,18 +14,29 @@
    is up: src/utils/viewportLock.js) and holds the app shell (.cin-stage > .cin-shell). Only the
    shell's scroll area (.cin-scroll) and the boxes inside it scroll.
 
-   Widths (min-width, mobile first): mobile < 600px, tablet 600–1023px, desktop >= 1024px. From
-   tablet up the shell is capped and centred over a darker backdrop: 480px for game screens,
-   720px for content screens, 1080px for wide multi-column ones (data-width on .cin-shell, from the
-   route's handle in AppRouter.jsx). Never 100vh alone, never 100vw for a width. */
+   The shell fills the browser window at every width; the arrangement changes with it (min-width,
+   mobile first): mobile < 600px, tablet 600–1023px, desktop >= 1024px.
+     app screens (.cin-shell[data-mode="app"], AppShell.jsx)
+       mobile   the page, a tab bar below it
+       tablet   a navigation rail on the left, the page beside it
+       desktop  a sidebar on the left, the page beside it
+       The page sits in one container (.cin-page) of the same width on every screen.
+     focused flows (data-mode="focus": signing in, scanning, a game), no navigation
+       mobile   the full screen
+       tablet+  one centred column (.cin-focus), the same width for every flow
+   Never 100vh alone, never 100vw for a width. */
 :root {
-  /* Page gutter and the shell's widths; the gutter grows with the screen instead of jumping */
+  /* Page gutter; it grows with the screen instead of jumping */
   --cin-gutter: clamp(1.25rem, 0.9rem + 1.5vw, 2rem);
-  --cin-shell-game: 480px;
-  --cin-shell-content: 720px;
-  --cin-shell-wide: 1080px;
-  /* The bottom nav's height above the home indicator */
+  /* The navigation: the bottom tab bar's height above the home indicator, the rail's and the
+     sidebar's widths */
   --cin-nav-h: 4.5rem;
+  --cin-rail-w: 5.5rem;
+  --cin-sidebar-w: 15rem;
+  /* The page container, a readable width for settings and rows, and a focused flow's column */
+  --cin-page-max: 72rem;
+  --cin-narrow-max: 46rem;
+  --cin-focus-max: 35rem;
 }
 @media (max-height: 500px) {
   :root { --cin-nav-h: 3.5rem; }
@@ -63,42 +74,34 @@
   /* Under 16px, iOS zooms into a field as it takes the focus */
   input, select, textarea { font-size: max(16px, 1rem); }
   ::selection { background: rgba(203,161,53,0.35); color: theme('colors.cin-cream'); }
-
-  @media (min-width: 600px) {
-    html, body { background: #17110E; }
-  }
 }
 
 @layer components {
   /* ── App shell (see "Viewport lock" above) ── */
-  .cin-stage {
-    height: 100%;
-    display: flex;
-    justify-content: center;
-    /* Clear of the notch and the rounded corners in landscape; the shell's own bars pad the top and bottom */
-    padding-left: env(safe-area-inset-left);
-    padding-right: env(safe-area-inset-right);
-  }
+  .cin-stage { height: 100%; }
   .cin-shell {
     position: relative;
     display: grid;
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);
     width: 100%;
-    max-width: 100%;
     height: 100%;
     min-width: 0;
     padding-top: env(safe-area-inset-top);
     @apply bg-cin-espresso;
   }
+  /* App screens on a phone: the page, then the tab bar. The nav comes first in the page's order
+     (for a keyboard and a screen reader, as on a desktop), so the grid places it */
+  .cin-shell[data-mode="app"] { grid-template-rows: minmax(0, 1fr) auto; }
+  .cin-shell[data-mode="app"] > :not(.cin-nav) { grid-row: 1; grid-column: 1; }
+  .cin-shell[data-mode="app"] > .cin-nav { grid-row: 2; grid-column: 1; }
   @media (min-width: 600px) {
-    .cin-shell {
-      max-width: min(100%, var(--cin-shell-game));
-      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 24px 80px -24px rgba(0, 0, 0, 0.7);
-    }
-    .cin-shell[data-width="content"] { max-width: min(100%, var(--cin-shell-content)); }
-    .cin-shell[data-width="wide"] { max-width: min(100%, var(--cin-shell-wide)); }
+    /* The rail or sidebar on the left, the page beside it */
+    .cin-shell[data-mode="app"] { grid-template-rows: minmax(0, 1fr); grid-template-columns: auto minmax(0, 1fr); }
+    .cin-shell[data-mode="app"] > :not(.cin-nav) { grid-row: 1; grid-column: 2; }
+    .cin-shell[data-mode="app"] > .cin-nav { grid-row: 1; grid-column: 1; }
   }
+
   /* The one place the page scrolls. Sideways never: nothing in it may be wider than the shell */
   .cin-scroll {
     /* Positioned, so an absolutely placed element in a page (a hidden input) scrolls with the page */
@@ -110,10 +113,181 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    /* The last thing in it clears the home indicator when no nav sits below */
+    /* A desktop's scrollbar (Windows, Linux) keeps its room on every screen, so a page that scrolls
+       sits at the same place and width as one that doesn't */
+    scrollbar-gutter: stable;
+    /* Clear of the notch and the rounded corners in landscape; the last thing in it clears the
+       home indicator when no tab bar sits below */
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
     padding-bottom: env(safe-area-inset-bottom);
   }
-  .cin-shell:has(> nav) .cin-scroll { padding-bottom: 0; }
+  .cin-shell:has(> .cin-nav:not([data-secondary])) .cin-scroll { padding-bottom: 0; }
+  @media (min-width: 600px) {
+    .cin-shell[data-mode="app"] .cin-scroll { padding-left: 0; padding-bottom: env(safe-area-inset-bottom); }
+  }
+
+  /* An app screen's page: one container, the same width on every screen and centred beside the
+     navigation, so nothing jumps between screens. A narrow page (settings, rows) keeps the same
+     left edge and stops at a readable width. Definite height: a page's min-h-full fills it */
+  .cin-page { height: 100%; width: 100%; margin-inline: auto; }
+  @media (min-width: 600px) {
+    .cin-page { max-width: var(--cin-page-max); }
+    .cin-page[data-narrow] > * { max-width: var(--cin-narrow-max); }
+  }
+  @media (min-width: 1024px) {
+    .cin-page { padding: 1rem 1rem 0; }
+  }
+
+  /* A focused flow (signing in, scanning, a game): the full screen on a phone, one centred column
+     from a tablet up, the same width for every flow */
+  .cin-focus { height: 100%; width: 100%; margin-inline: auto; }
+  @media (min-width: 600px) {
+    .cin-focus { max-width: var(--cin-focus-max); }
+    /* A short form (signing in): centred top to bottom too, instead of a form at the top of an empty
+       screen. Safe: a form taller than the screen still starts at its top */
+    .cin-focus[data-center] {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      justify-content: safe center;
+      height: auto;
+      min-height: 100%;
+    }
+    .cin-focus[data-center] > * { min-height: 0; }
+  }
+
+  /* ── App navigation (AppNav.jsx) ──
+     mobile: a bottom tab bar, Scan raised in the middle. tablet: a rail on the left, icons over
+     labels, Scan on top (Material's navigation rail). desktop: a sidebar with the wordmark, a
+     "Scan a bottle" button and the tabs as rows. */
+  .cin-nav {
+    position: relative;
+    z-index: 40;
+    min-height: calc(var(--cin-nav-h) + env(safe-area-inset-bottom));
+    padding: 0.375rem env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    @apply bg-cin-surface border-t border-cin-border;
+  }
+  /* A secondary screen has its own Back on a phone */
+  .cin-nav[data-secondary] { display: none; }
+  .cin-nav-brand { display: none; }
+  .cin-nav-list { display: flex; align-items: flex-start; list-style: none; margin: 0; padding: 0; }
+  .cin-nav-list > li { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; }
+  .cin-nav-item, .cin-nav-scan {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    width: 100%;
+    min-width: 44px;
+    min-height: 44px;
+    text-decoration: none;
+    @apply text-cin-muted transition-colors;
+  }
+  .cin-nav-item[aria-current="page"], .cin-nav-scan[aria-current="page"] { @apply text-cin-gold; }
+  .cin-nav-icon { display: flex; align-items: center; justify-content: center; }
+  .cin-nav-icon svg { width: 1.25rem; height: 1.25rem; }
+  .cin-nav-label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    @apply font-display font-semibold text-[10px] tracking-[0.04em] uppercase;
+  }
+  .cin-nav-label-long { display: none; }
+  .cin-nav-scan .cin-nav-icon {
+    width: 3rem;
+    height: 3rem;
+    margin-top: -1.25rem;
+    border-radius: 9999px;
+    box-shadow: 0 6px 20px rgba(203, 161, 53, 0.35);
+    @apply bg-cin-gold text-cin-espresso;
+  }
+  @media (max-height: 500px) {
+    .cin-nav { padding-top: 0.25rem; }
+    .cin-nav-item, .cin-nav-scan { gap: 0.125rem; }
+    .cin-nav-scan .cin-nav-icon { width: 2.5rem; height: 2.5rem; margin-top: -0.75rem; }
+  }
+
+  @media (min-width: 600px) {
+    .cin-nav, .cin-nav[data-secondary] {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.25rem;
+      width: var(--cin-rail-w);
+      min-height: 0;
+      /* Up under the status bar, as the page's own top padding isn't the rail's */
+      height: calc(100% + env(safe-area-inset-top));
+      margin-top: calc(-1 * env(safe-area-inset-top));
+      padding: calc(env(safe-area-inset-top) + 1rem) 0.5rem calc(env(safe-area-inset-bottom) + 1rem) calc(env(safe-area-inset-left) + 0.5rem);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      border-top: 0;
+      @apply border-r border-cin-border;
+    }
+    .cin-nav-brand { display: flex; justify-content: center; }
+    .cin-nav-wordmark { display: none; }
+    .cin-nav-list { flex-direction: column; align-items: stretch; gap: 0.75rem; width: 100%; }
+    .cin-nav-list > li { flex: none; }
+    .cin-nav-scan-slot { order: -1; margin-bottom: 0.5rem; }
+    .cin-nav-item { padding: 0.25rem 0; }
+    /* The active tab's pill behind its icon */
+    .cin-nav-item .cin-nav-icon { width: 3.5rem; height: 2rem; border-radius: 9999px; @apply transition-colors; }
+    .cin-nav-item[aria-current="page"] .cin-nav-icon { @apply bg-cin-gold/15; }
+    .cin-nav-scan .cin-nav-icon { width: 3.5rem; height: 3.5rem; margin-top: 0; border-radius: 1rem; }
+    .cin-nav-label { font-size: 11px; }
+  }
+  @media (min-width: 600px) and (max-height: 500px) {
+    .cin-nav, .cin-nav[data-secondary] { gap: 0.5rem; padding-top: calc(env(safe-area-inset-top) + 0.5rem); padding-bottom: calc(env(safe-area-inset-bottom) + 0.5rem); }
+    .cin-nav-brand { display: none; }
+    .cin-nav-list { gap: 0.25rem; }
+    .cin-nav-scan-slot { margin-bottom: 0.25rem; }
+    .cin-nav-scan .cin-nav-icon { width: 2.75rem; height: 2.75rem; margin-top: 0; }
+  }
+
+  @media (min-width: 1024px) {
+    .cin-nav, .cin-nav[data-secondary] {
+      align-items: stretch;
+      gap: 1.75rem;
+      width: var(--cin-sidebar-w);
+      padding: calc(env(safe-area-inset-top) + 1.5rem) 1rem calc(env(safe-area-inset-bottom) + 1.5rem) calc(env(safe-area-inset-left) + 1rem);
+    }
+    .cin-nav-brand { justify-content: flex-start; padding: 0 0.75rem; }
+    .cin-nav-wordmark { display: block; }
+    .cin-nav-mark { display: none; }
+    .cin-nav-list { gap: 0.25rem; }
+    .cin-nav-scan-slot { margin-bottom: 1rem; }
+    .cin-nav-item, .cin-nav-scan {
+      flex-direction: row;
+      justify-content: flex-start;
+      gap: 0.75rem;
+      padding: 0 0.75rem;
+      border-radius: 0.75rem;
+    }
+    .cin-nav-item .cin-nav-icon { width: auto; height: auto; background: none !important; }
+    .cin-nav-item[aria-current="page"] { @apply bg-cin-gold/10; }
+    .cin-nav-label { @apply font-body text-[15px] font-medium tracking-normal normal-case; }
+    .cin-nav-item[aria-current="page"] .cin-nav-label { @apply font-semibold; }
+    /* Scan: the sidebar's one primary button */
+    .cin-nav-scan, .cin-nav-scan[aria-current="page"] {
+      justify-content: center;
+      min-height: 48px;
+      border-radius: 9999px;
+      box-shadow: 0 6px 20px rgba(203, 161, 53, 0.25);
+      @apply bg-cin-gold text-cin-espresso;
+    }
+    .cin-nav-scan .cin-nav-icon { width: auto; height: auto; border-radius: 0; box-shadow: none; background: none; }
+    .cin-nav-scan .cin-nav-label { @apply font-display font-bold; }
+    .cin-nav-label-long { display: inline; }
+    .cin-nav-label-short { display: none; }
+  }
+  @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+    .cin-nav-item:hover { @apply bg-white/5 text-cin-cream; }
+    .cin-nav-item[aria-current="page"]:hover { @apply bg-cin-gold/15 text-cin-gold; }
+    .cin-nav-scan:hover { @apply brightness-110; }
+  }
+
   /* Fixed overlays (dialogs, sheets): clear of the notch and home indicator */
   .cin-overlay-pad {
     padding: max(1.25rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(1.25rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
@@ -134,10 +308,16 @@
   /* Text that may hold long words or URLs wraps inside its box */
   .cin-wrap { overflow-wrap: anywhere; min-width: 0; }
 
-  /* Multi-column lists on wide screens (data-width="wide" shells) */
-  .cin-grid-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
-  @media (min-width: 1024px) {
-    .cin-grid-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+  /* Lists of cards: one column on a phone, then as many of at least 20rem as fit: two on a
+     tablet, two or three on a desktop */
+  .cin-grid-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; list-style: none; margin: 0; padding: 0; }
+  @media (min-width: 600px) {
+    .cin-grid-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 0.75rem; }
+  }
+  /* Bigger cards (the Cellar's): one column on a tablet in portrait, two beside a desktop's sidebar */
+  .cin-grid-list-lg { gap: 0.75rem; }
+  @media (min-width: 600px) {
+    .cin-grid-list-lg { grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); align-items: start; }
   }
 
   /* A hit area of 44x44 for a control drawn smaller (a switch, a close ×): a ::before widens it */

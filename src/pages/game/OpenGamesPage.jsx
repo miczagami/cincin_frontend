@@ -119,12 +119,14 @@ export default function OpenGamesPage() {
 
   return (
     <div className="min-h-full bg-cin-espresso pb-8">
-      <ScreenHeader
-        title="Find a Game"
-        subtitle="Open games from your clubs, and games anyone can join."
-        back="Back"
-        onBack={goBack}
-      />
+      <div className="tablet:px-gutter">
+        <ScreenHeader
+          title="Find a Game"
+          subtitle="Open games from your clubs, and games anyone can join."
+          back="Back"
+          onBack={goBack}
+        />
+      </div>
 
       <div className="px-gutter space-y-3">
         <div className="relative">

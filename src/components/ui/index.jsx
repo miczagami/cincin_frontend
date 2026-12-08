@@ -90,7 +90,8 @@ export function Divider({ text }) {
 
 export function ScreenHeader({ title, subtitle, back, onBack }) {
   return (
-    <div className="px-gutter pt-2 pb-3">
+    // Pages pad their own sides; from a tablet up the title lines up with the content under it
+    <div className="px-gutter tablet:px-0 pt-2 pb-3">
       {back && (
         <button onClick={onBack} className="cin-btn-ghost mb-2 text-sm">
           ← {back}

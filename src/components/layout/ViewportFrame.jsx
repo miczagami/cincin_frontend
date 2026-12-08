@@ -1,12 +1,14 @@
 /**
- * ViewportFrame: the app shell every route renders in (see "Viewport lock" in src/styles/global.css).
+ * ViewportFrame: the frame every route renders in (see "Viewport lock" in src/styles/global.css).
+ * It fills the browser window at every width; what changes with the width is the arrangement:
  *
- *   .cin-stage   fills the visible screen, clear of the notch at the sides
- *   .cin-shell   the app: full width on a phone; from 600px wide, capped and centred. Its width
- *                class comes from the deepest matched route's handle.width: 'game' (480px, the
- *                default), 'content' (720px) or 'wide' (1080px, multi-column)
- *   ScrollArea   the one scrolling box, unless the route's layout (AppShell, handle.nav) brings
- *                its own with the bottom nav below it
+ *   .cin-stage   fills the visible screen
+ *   .cin-shell   data-mode="app": the app's screens (AppShell.jsx: the navigation, and the page in
+ *                its container), from the route's handle.layout
+ *                data-mode="focus": a flow with no navigation (signing in, scanning, a game), in
+ *                one centred column (.cin-focus) from a tablet up; a short form
+ *                (handle.center: signing in) also centred top to bottom
+ *   ScrollArea   the one scrolling box
  */
 
 import { useEffect, useRef } from 'react';
@@ -38,12 +40,16 @@ export function PassToAppBoundary() {
 
 export default function ViewportFrame() {
   const matches = useMatches();
-  const width = [...matches].reverse().find((m) => m.handle?.width)?.handle.width ?? 'game';
-  const ownLayout = matches.some((m) => m.handle?.nav);
+  const app = matches.some((m) => m.handle?.layout === 'app');
+  const center = matches.some((m) => m.handle?.center);
   return (
     <div className="cin-stage">
-      <div className="cin-shell" data-width={width}>
-        {ownLayout ? <Outlet /> : <ScrollArea><Outlet /></ScrollArea>}
+      <div className="cin-shell" data-mode={app ? 'app' : 'focus'}>
+        {app ? <Outlet /> : (
+          <ScrollArea>
+            <div className="cin-focus" data-center={center || undefined}><Outlet /></div>
+          </ScrollArea>
+        )}
       </div>
     </div>
   );

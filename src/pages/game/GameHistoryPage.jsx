@@ -37,7 +37,7 @@ export default function GameHistoryPage() {
 
   return (
     <div className="min-h-full bg-cin-espresso pt-5 pb-8">
-      <ScreenHeader title={t('history.title')} back={t('common.back')} onBack={() => navigate('/')} />
+      <div className="tablet:px-gutter"><ScreenHeader title={t('history.title')} back={t('common.back')} onBack={() => navigate('/')} /></div>
 
       <div className="px-gutter">
         {firstLoad && loading && (

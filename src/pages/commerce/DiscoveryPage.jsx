@@ -113,7 +113,7 @@ export default function DiscoveryPage() {
 
         {/* Load more */}
         {feedHasMore && (
-          <div className="text-center py-4 desktop:col-span-2">
+          <div className="text-center py-4 col-span-full">
             <Button variant="outline" onClick={handleLoadMore} disabled={isFeedLoading}>
               {isFeedLoading ? 'Loading...' : 'Load More'}
             </Button>
@@ -121,7 +121,7 @@ export default function DiscoveryPage() {
         )}
 
         {!isFeedLoading && feed.length === 0 && (
-          <div className="text-center py-12 desktop:col-span-2">
+          <div className="text-center py-12 col-span-full">
             <p className="text-3xl mb-3">🔍</p>
             <p className="text-sm text-cin-muted">No discoveries yet. Check back soon!</p>
           </div>

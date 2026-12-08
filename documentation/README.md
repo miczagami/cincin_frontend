@@ -7,7 +7,7 @@ The foundation-phase frontend for the CinCin AI tasting game, built to match the
 ### Design System
 - Brand tokens (colours, typography, spacing, shadows, animations)
 - Reusable component library: Button, Card, Input, Toggle, Pill, ConfidenceBadge, Divider, SocialButton
-- Layout components: BottomNav, ScreenHeader, OfflineBanner, InstallPrompt
+- Layout components: AppNav (tab bar, rail or sidebar by width), ScreenHeader, OfflineBanner, InstallPrompt
 - CSS custom properties for consistent theming
 
 ### Auth & Age Verification Flow

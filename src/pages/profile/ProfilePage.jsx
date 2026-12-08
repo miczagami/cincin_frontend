@@ -98,8 +98,11 @@ export default function ProfilePage() {
         <ScreenHeader title="Profile" />
       </div>
 
+      {/* On a desktop: who you are on the left, where to go and the account on the right */}
+      <div className="desktop:grid desktop:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] desktop:gap-6 desktop:items-start desktop:px-gutter">
+      <div className="min-w-0 desktop:bg-cin-card desktop:border desktop:border-cin-border/60 desktop:rounded-cin desktop:py-6">
       {/* Avatar + Name */}
-      <div className="px-gutter text-center">
+      <div className="px-gutter desktop:px-5 text-center">
         <div className="w-20 h-20 rounded-full bg-cin-gold mx-auto mb-3 flex items-center justify-center text-3xl font-black text-cin-espresso">
           {p.avatarUrl ? (
             <img src={p.avatarUrl} alt="" className="w-full h-full rounded-full object-cover" />
@@ -149,7 +152,7 @@ export default function ProfilePage() {
 
       {/* Stats */}
       {!isEditing && (
-        <div className="px-gutter mt-6">
+        <div className="px-gutter desktop:px-5 mt-6">
           <div className="grid grid-cols-3 gap-3">
             {[
               { label: 'Games', value: stats.gamesPlayed ?? 0 },
@@ -165,9 +168,11 @@ export default function ProfilePage() {
         </div>
       )}
 
+      </div>
+      <div className="min-w-0">
       {/* Navigation links */}
       {!isEditing && (
-        <div className="px-gutter mt-5 space-y-2">
+        <div className="px-gutter desktop:px-0 mt-5 desktop:mt-0 space-y-2">
           <Card
             className="flex items-center gap-3 cursor-pointer hover:border-cin-gold/30 transition-colors"
             onClick={() => navigate(isPro?.() ? '/palate/profile' : '/palate')}
@@ -210,9 +215,9 @@ export default function ProfilePage() {
 
       {/* Account: lets someone else at the table sign in on this phone */}
       {!isEditing && (
-        <div className="px-gutter mt-6">
+        <div className="px-gutter desktop:px-0 mt-6">
           {p.email && (
-            <p className="text-xs text-cin-muted text-center mb-3">
+            <p className="text-xs text-cin-muted text-center desktop:text-left mb-3">
               Signed in as <span className="text-cin-cream">{p.email}</span>
             </p>
           )}
@@ -238,6 +243,8 @@ export default function ProfilePage() {
           </div>
         </div>
       )}
+      </div>
+      </div>
       <LogOutDiscardDialog prompt={discardPrompt} />
     </div>
   );

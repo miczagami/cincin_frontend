@@ -18,11 +18,16 @@ On each screen (`viewport.spec.js`):
 - every text-entry control is 16px or more, and focusing it leaves `visualViewport.scale` at 1
 - the primary action (`cta` in `routes.js`) is on screen, or reachable by scrolling, and uncovered
 - touch viewports: with the keyboard up (emulated by shrinking the layout viewport, as
-  `interactive-widget=resizes-content` does), the focused field, the bottom nav and any
+  `interactive-widget=resizes-content` does), the focused field, the main navigation and any
   `data-bottom-bar` stay in view
 - interactive elements are at least 44x44px (links and buttons inside running text, and the
   flavour wheel's arcs, are left out)
 - no style sets a fixed width over 320px; no negative margin pushes past the edge
+
+And at each viewport (`frame.spec.js`), moving between screens doesn't move the page: every app
+screen has its page container at the same left edge and width and the main navigation in the same
+place, and every focused flow (scanning, joining a game) has its column at the same left edge and
+width.
 
 The source rules (no `100vh` alone, no `vw` widths) are unit tests: `tests/unit/viewportRules.test.js`.
 

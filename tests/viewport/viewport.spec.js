@@ -7,7 +7,7 @@
  *   - every text-entry control is 16px or more, and focusing it leaves visualViewport.scale at 1
  *   - the primary action is on screen, or reachable by scrolling, and not covered
  *   - with the on-screen keyboard up (touch viewports; emulated as the layout viewport shrinking,
- *     as interactive-widget=resizes-content does), the focused field, the bottom nav and any
+ *     as interactive-widget=resizes-content does), the focused field, the main navigation and any
  *     bottom action bar stay in view
  *   - interactive elements are at least 44x44px
  *   - no style sets a fixed width over 320px; no negative margin pushes past the edge
@@ -42,7 +42,7 @@ async function settle(page) {
   await page.waitForTimeout(300);
 }
 
-/** The bottom nav and any bar pinned to the bottom of the screen ([data-bottom-bar]). */
+/** The main navigation (a tab bar on a phone) and any bar pinned to the bottom of the screen ([data-bottom-bar]). */
 const bottomBars = (page) => page.locator('nav[aria-label="Main"], [data-bottom-bar]');
 
 for (const vp of VIEWPORTS) {
@@ -117,7 +117,7 @@ for (const vp of VIEWPORTS) {
             // Unnamed, it is the screen's primary button or, on a screen with none, the nav's Scan
             const cta = route.cta
               ? route.cta(page).first()
-              : page.locator('.cin-btn-primary').or(page.locator('nav').getByRole('button', { name: /scan/i })).first();
+              : page.locator('.cin-btn-primary').or(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /scan/i })).first();
             const found = await cta.count() > 0;
             expect.soft(found, 'the screen has its primary action').toBe(true);
             if (found) {

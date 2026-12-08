@@ -48,8 +48,8 @@ export const ROUTES = [
   },
   { name: 'auth-notifications', path: '/auth/notifications', cta: button(/^next$/i) },
 
-  // ── With the bottom nav ──
-  { name: 'home', path: '/', cta: (page) => page.getByText('Scan a Bottle') },
+  // ── App screens: the tabs (with the navigation) ──
+  { name: 'home', path: '/', cta: (page) => page.getByRole('main').getByText('Scan a Bottle') },
   { name: 'clubs', path: '/clubs', cta: button(/create club/i) },
   { name: 'clubs-join', path: '/clubs/join?code=ABC123', cta: button(/create club/i) },
   { name: 'cellar', path: '/cellar' },

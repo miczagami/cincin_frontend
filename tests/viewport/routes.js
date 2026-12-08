@@ -52,7 +52,7 @@ export const ROUTES = [
   { name: 'home', path: '/', cta: (page) => page.getByText('Scan a Bottle') },
   { name: 'clubs', path: '/clubs', cta: button(/create club/i) },
   { name: 'clubs-join', path: '/clubs/join?code=ABC123', cta: button(/create club/i) },
-  { name: 'buy', path: '/buy' },
+  { name: 'cellar', path: '/cellar' },
   // A Pro player (the seeded host) is sent on to their Palate Profile, which has no primary action
   { name: 'palate', path: '/palate', noCta: true },
   { name: 'profile', path: '/profile', noCta: true },

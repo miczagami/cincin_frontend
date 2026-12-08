@@ -21,7 +21,9 @@
 import { withinGameLimits, DEFAULT_ROUNDS, DEFAULT_GUESS_TIMER } from './gameLimits.js';
 import { appSettings } from '../context/appConfigStore.js';
 import { matchWheelPick } from './wheelTree.js';
-import { newNoteKey, sealBottle, openBottle } from './noteSeal.js';
+import {
+  newNoteKey, sealBottle, openBottle, notesUnsealed, withSealedBottle,
+} from './noteSeal.js';
 
 const DB_NAME = 'cincin-offline';
 const DB_VERSION = 5; // #76: bumped from 4 to add 'note-keys', and drop bottles saved with plain notes
@@ -152,10 +154,10 @@ export function reopenOfflineData() {
  * An earlier version of the app kept games in progress with their bottle's notes in plain text
  * (before #76): each is sealed with its host's key, in place, as the device's storage opens, so none
  * waits to be resumed with its notes readable. One played on or gone meanwhile (another tab) is left
- * as it now is; keptAt stays, as it is still the game as it was kept.
+ * as it now is (withSealedBottle).
  */
 async function sealGamesKeptBeforeSealing() {
-  const unsealed = (await getGamesInProgress()).filter((kept) => kept.game?.bottle?.tastingNotes);
+  const unsealed = (await getGamesInProgress()).filter((kept) => notesUnsealed(kept.game?.bottle));
   for (const kept of unsealed) {
     const bottle = await sealBottle(await noteKeyFor(kept.hostId), kept.game.bottle);
     const db = await openDB();
@@ -163,7 +165,8 @@ async function sealGamesKeptBeforeSealing() {
     const store = tx.objectStore(GAMES_IN_PROGRESS_STORE);
     const req = store.get(kept.hostId);
     req.onsuccess = () => {
-      if (req.result?.keptAt === kept.keptAt) store.put({ ...req.result, game: { ...req.result.game, bottle } });
+      const sealed = withSealedBottle(req.result, kept, bottle);
+      if (sealed) store.put(sealed);
     };
     await committed(tx);
   }
@@ -469,10 +472,10 @@ export class OfflineGameEngine {
    * The game as it stands, as plain data the device can keep (#74): restore() makes the same game
    * of it, to carry on where it was. A copy, so turns played after it was taken don't change it.
    * Copied through JSON, as the game is plain data: structuredClone is missing before Safari 15.4.
+   *
+   * The bottle is kept with its notes sealed only (#76: noteSeal.js), as it was saved on the device:
+   * restore() is given them opened again.
    */
-  //
-  // The bottle is kept with its notes sealed only (#76: noteSeal.js), as it was saved on the device:
-  // restore() is given them opened again.
   toSaved() {
     const { tastingNotes, ...bottle } = this.bottle;
     return JSON.parse(JSON.stringify({

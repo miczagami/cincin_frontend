@@ -118,7 +118,7 @@ export default function OpenGamesPage() {
   const filtered = Boolean(q || category || clubId);
 
   return (
-    <div className="min-h-dvh bg-cin-espresso pb-8">
+    <div className="min-h-full bg-cin-espresso pb-8">
       <ScreenHeader
         title="Find a Game"
         subtitle="Open games from your clubs, and games anyone can join."
@@ -126,7 +126,7 @@ export default function OpenGamesPage() {
         onBack={goBack}
       />
 
-      <div className="px-5 space-y-3">
+      <div className="px-gutter space-y-3">
         <div className="relative">
           <Search className="w-4 h-4 text-cin-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
           <Input
@@ -157,7 +157,7 @@ export default function OpenGamesPage() {
         )}
       </div>
 
-      <section aria-label="Open games" aria-busy={status === 'loading'} className="px-5 mt-5">
+      <section aria-label="Open games" aria-busy={status === 'loading'} className="px-gutter mt-5">
         {status === 'loading' && (
           <div className="flex justify-center py-12"><Spinner /></div>
         )}
@@ -202,7 +202,7 @@ export default function OpenGamesPage() {
             <p className="text-xs text-cin-muted mb-2" aria-live="polite">
               {total === 1 ? '1 open game' : `${total} open games`}
             </p>
-            <ul className="space-y-2.5">
+            <ul className="cin-grid-list">
               {games.map((game) => (
                 <li key={game.id}>
                   <OpenGameCard game={game} joining={joiningId === game.id} disabled={Boolean(joiningId)} onJoin={() => join(game)} />
@@ -228,7 +228,8 @@ export default function OpenGamesPage() {
 
 function FilterRow({ label, children }) {
   return (
-    <div role="group" aria-label={label} className="flex gap-2 overflow-x-auto -mx-5 px-5 pb-1">
+    // Scrolls sideways on purpose: more chips than fit (data-scroll-x, for the viewport tests)
+    <div role="group" aria-label={label} data-scroll-x className="flex gap-2 overflow-x-auto overscroll-x-contain -mx-gutter px-gutter pb-1">
       {children}
     </div>
   );
@@ -240,7 +241,7 @@ function Chip({ chosen, onClick, children }) {
       type="button"
       aria-pressed={chosen}
       onClick={onClick}
-      className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap
+      className={`min-h-[44px] flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap
         ${chosen
           ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
           : 'bg-cin-surface border border-cin-border text-cin-muted'}`}

@@ -36,10 +36,10 @@ export default function GameHistoryPage() {
   const firstLoad = games.length === 0 && hasMore;
 
   return (
-    <div className="min-h-dvh bg-cin-espresso pt-5 pb-8">
+    <div className="min-h-full bg-cin-espresso pt-5 pb-8">
       <ScreenHeader title={t('history.title')} back={t('common.back')} onBack={() => navigate('/')} />
 
-      <div className="px-5">
+      <div className="px-gutter">
         {firstLoad && loading && (
           <div role="status" aria-label={t('common.loading')} className="flex justify-center py-12"><Spinner /></div>
         )}
@@ -58,7 +58,7 @@ export default function GameHistoryPage() {
         )}
 
         {games.length > 0 && (
-          <ul aria-label={t('history.title')}>
+          <ul aria-label={t('history.title')} className="cin-grid-list">
             {games.map((g, i) => (
               <li key={g.gameId}>
                 <GameHistoryCard game={g} ref={(el) => { cards.current[i] = el; }} />

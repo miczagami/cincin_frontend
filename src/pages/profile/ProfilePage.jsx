@@ -82,7 +82,7 @@ export default function ProfilePage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-24 flex items-center justify-center">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-24 flex items-center justify-center">
         <Spinner />
       </div>
     );
@@ -93,13 +93,13 @@ export default function ProfilePage() {
   const initial = (p.displayName || 'U').charAt(0).toUpperCase();
 
   return (
-    <div className="min-h-dvh bg-cin-espresso pb-24">
-      <div className="px-5 pt-5">
+    <div className="min-h-full bg-cin-espresso pb-24">
+      <div className="px-gutter pt-5">
         <ScreenHeader title="Profile" />
       </div>
 
       {/* Avatar + Name */}
-      <div className="px-5 text-center">
+      <div className="px-gutter text-center">
         <div className="w-20 h-20 rounded-full bg-cin-gold mx-auto mb-3 flex items-center justify-center text-3xl font-black text-cin-espresso">
           {p.avatarUrl ? (
             <img src={p.avatarUrl} alt="" className="w-full h-full rounded-full object-cover" />
@@ -140,7 +140,7 @@ export default function ProfilePage() {
               {isPro?.() && <Pill color="gold">PRO</Pill>}
               {p.emailVerified && <Pill color="green">Verified</Pill>}
             </div>
-            <button onClick={() => setIsEditing(true)} className="mt-3 text-xs text-cin-gold font-semibold">
+            <button onClick={() => setIsEditing(true)} className="mt-1 min-h-[44px] px-3 text-xs text-cin-gold font-semibold">
               Edit Profile
             </button>
           </>
@@ -149,7 +149,7 @@ export default function ProfilePage() {
 
       {/* Stats */}
       {!isEditing && (
-        <div className="px-5 mt-6">
+        <div className="px-gutter mt-6">
           <div className="grid grid-cols-3 gap-3">
             {[
               { label: 'Games', value: stats.gamesPlayed ?? 0 },
@@ -167,7 +167,7 @@ export default function ProfilePage() {
 
       {/* Navigation links */}
       {!isEditing && (
-        <div className="px-5 mt-5 space-y-2">
+        <div className="px-gutter mt-5 space-y-2">
           <Card
             className="flex items-center gap-3 cursor-pointer hover:border-cin-gold/30 transition-colors"
             onClick={() => navigate(isPro?.() ? '/palate/profile' : '/palate')}
@@ -210,7 +210,7 @@ export default function ProfilePage() {
 
       {/* Account: lets someone else at the table sign in on this phone */}
       {!isEditing && (
-        <div className="px-5 mt-6">
+        <div className="px-gutter mt-6">
           {p.email && (
             <p className="text-xs text-cin-muted text-center mb-3">
               Signed in as <span className="text-cin-cream">{p.email}</span>

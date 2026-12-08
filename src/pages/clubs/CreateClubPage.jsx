@@ -31,7 +31,7 @@ export default function CreateClubPage() {
 
   if (!user?.emailVerified) {
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-5">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-5">
         <ScreenHeader title="Create Club" onBack={() => navigate('/clubs')} />
         <Card className="mt-8">
           <p className="text-cin-cream text-center mb-4">Verify your email to create a Cellar Club.</p>
@@ -56,7 +56,7 @@ export default function CreateClubPage() {
   };
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
       <ScreenHeader title="Create Club" onBack={() => navigate('/clubs')} />
       <Card className="mb-4">
         <label className="text-cin-muted text-xs uppercase tracking-wider mb-2 block">Club Name</label>

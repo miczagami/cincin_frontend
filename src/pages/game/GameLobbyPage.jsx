@@ -78,7 +78,7 @@ export default function GameLobbyPage() {
   const canStart = isHost && allPlayers.length >= 2;
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
       <ScreenHeader
         title="Game Lobby"
         subtitle={bottle ? `${bottle.name} ${bottle.vintage || ''}`.trim() : ''}

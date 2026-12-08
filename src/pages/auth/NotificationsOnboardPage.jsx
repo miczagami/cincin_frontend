@@ -94,7 +94,7 @@ export default function NotificationsOnboardPage() {
   ));
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-10 animate-fade-in">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-10 animate-fade-in">
       <ScreenHeader title={t('notifications.title')} subtitle={t('notifications.subtitle')} />
       <h2 className="text-[11px] font-bold text-cin-muted uppercase tracking-wider mt-5 mb-2">{t('notifications.gamesAndClubs')}</h2>
       <div className="space-y-2.5">{group(GAMES_AND_CLUBS)}</div>

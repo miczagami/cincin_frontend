@@ -42,7 +42,7 @@ function GuessInputSwitch({ value, onChange }) {
           role="radio"
           aria-checked={value === key}
           onClick={() => onChange(key)}
-          className={`flex-1 rounded-full py-2 text-sm font-medium transition-colors ${value === key ? 'bg-cin-gold text-cin-espresso' : 'text-cin-muted'}`}
+          className={`min-h-[44px] flex-1 rounded-full py-2 text-sm font-medium transition-colors ${value === key ? 'bg-cin-gold text-cin-espresso' : 'text-cin-muted'}`}
         >
           {text}
         </button>
@@ -183,7 +183,7 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
   if (phase === PHASE.ENDED) {
     const { players } = game.getResults();
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-8 pb-8">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-8 pb-8">
         <h2 className="text-cin-cream text-xl font-bold text-center mb-2">Game Over</h2>
         <p className="text-cin-muted text-sm text-center mb-6" role="status">
           {kept === 'saved' && "Saved on this device. It's added to your history once you're back online."}
@@ -212,7 +212,7 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
 
   if (phase === PHASE.INTERSTITIAL) {
     return (
-      <div className="min-h-dvh bg-cin-espresso flex flex-col items-center justify-center px-5">
+      <div className="min-h-full bg-cin-espresso flex flex-col items-center justify-center px-gutter">
         <span className="text-5xl mb-6">📱</span>
         <h2 className="text-cin-cream text-xl font-bold mb-2">Pass the phone to</h2>
         <p className="text-cin-gold text-2xl font-bold mb-8">{player?.name}</p>
@@ -228,7 +228,7 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
 
   if (phase === PHASE.FEEDBACK) {
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
         <div className="text-center mt-8">
           <p className="text-cin-muted text-sm mb-2">Round {lastResult?.round}</p>
           {lastResult && (
@@ -264,7 +264,7 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
 
   // ── Guessing ──
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
       <div className="mb-4">
         <p className="text-cin-muted text-xs">Round {game.round} · Offline</p>
         {!solo && <p className="text-cin-cream text-sm font-medium">{player?.name}'s turn</p>}
@@ -302,7 +302,8 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
             onSelect={setPendingNode}
             fallbackAction={{ label: 'Guess by typing', onClick: () => setGuessInput('type') }}
           />
-          <div className="sticky bottom-0 z-20 -mx-5 px-5 pt-3 pb-4 mt-3 bg-cin-espresso/95 backdrop-blur border-t border-cin-border">
+          {/* Pinned to the bottom of the scroll area, so it stays above the keyboard while the player types */}
+          <div data-bottom-bar className="sticky bottom-0 z-20 -mx-gutter px-gutter pt-3 pb-4 mt-3 bg-cin-espresso/95 backdrop-blur border-t border-cin-border">
             <p className="text-sm text-center mb-2 min-h-[1.25rem]" aria-live="polite">
               {pendingNode
                 ? <span className="text-cin-cream font-medium">{pendingNode.name} · {pendingNode.points} {pendingNode.points === 1 ? 'pt' : 'pts'}</span>
@@ -328,7 +329,7 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
 
       {/* Opt-out: alone, the player ends the game instead */}
       {solo ? null : !confirmOptOut ? (
-        <button className="w-full text-cin-muted text-sm py-2" onClick={() => setConfirmOptOut(true)}>
+        <button className="w-full min-h-[44px] text-cin-muted text-sm py-2" onClick={() => setConfirmOptOut(true)}>
           Opt Out (lock score)
         </button>
       ) : (
@@ -342,13 +343,13 @@ export default function OfflineGamePlay({ game, hostId, showScores, onDone }) {
       )}
 
       {/* The host holds the phone for every turn, so End Game is on each */}
-      <button className="w-full text-cin-red text-xs mt-4 py-2" onClick={() => setConfirmEndGame(true)}>
+      <button className="w-full min-h-[44px] text-cin-red text-xs mt-4 py-2" onClick={() => setConfirmEndGame(true)}>
         End Game
       </button>
 
       {confirmEndGame && (
         <FocusTrap active onEscape={closeEndGame}>
-          <div className="fixed inset-0 bg-cin-espresso/80 flex items-center justify-center z-50 px-5" role="dialog" aria-modal="true" aria-labelledby="offline-end-game-title">
+          <div className="fixed inset-0 bg-cin-espresso/80 cin-overlay-center z-50 cin-overlay-pad" role="dialog" aria-modal="true" aria-labelledby="offline-end-game-title">
             <Card className="w-full max-w-sm">
               <h3 id="offline-end-game-title" className="text-cin-cream font-semibold text-lg mb-2">End Game?</h3>
               <p className="text-cin-muted text-sm mb-4">The game ends with the scores as they are now.</p>

@@ -86,7 +86,7 @@ export default function CachedBottlesPage() {
   };
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-24">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-24">
       <ScreenHeader
         title={t('settings.cachedBottles', 'Cached Bottles')}
         onBack={() => navigate('/settings')}
@@ -259,7 +259,7 @@ function SwipeableBottleRow({ bottle, onDelete, formatDate, formatSize }) {
           <button
             onClick={handleDelete}
             disabled={isDeleting}
-            className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full text-cin-muted hover:text-cin-red hover:bg-red-400/10 transition-colors flex-shrink-0"
+            className="hidden can-hover:flex items-center justify-center w-11 h-11 rounded-full text-cin-muted hover:text-cin-red hover:bg-red-400/10 transition-colors flex-shrink-0"
             aria-label="Remove cached bottle"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

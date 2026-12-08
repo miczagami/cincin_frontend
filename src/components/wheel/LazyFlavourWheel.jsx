@@ -58,11 +58,11 @@ class WheelBoundary extends Component {
       <div role="status" className="rounded-2xl border border-cin-border bg-cin-surface px-4 py-6 text-center">
         <p className="text-cin-text text-sm mb-3">The flavour wheel couldn&apos;t load.</p>
         <div className="flex justify-center gap-2 flex-wrap">
-          <button type="button" onClick={this.retry} className="px-4 py-2 rounded-full border border-cin-border text-cin-cream text-sm">
+          <button type="button" onClick={this.retry} className="min-h-[44px] px-4 py-2 rounded-full border border-cin-border text-cin-cream text-sm">
             Try again
           </button>
           {fallbackAction && (
-            <button type="button" onClick={fallbackAction.onClick} className="px-4 py-2 rounded-full bg-cin-gold text-cin-espresso text-sm font-semibold">
+            <button type="button" onClick={fallbackAction.onClick} className="min-h-[44px] px-4 py-2 rounded-full bg-cin-gold text-cin-espresso text-sm font-semibold">
               {fallbackAction.label}
             </button>
           )}

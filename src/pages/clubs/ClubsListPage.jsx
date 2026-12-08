@@ -78,7 +78,7 @@ export default function ClubsListPage() {
   };
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-24">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-24">
       <ScreenHeader title="Cellar Clubs" subtitle="Your leagues & seasons" />
 
       <div className="flex gap-2 mt-4 mb-6">
@@ -100,7 +100,7 @@ export default function ClubsListPage() {
           <p className="text-xs text-cin-muted mb-2">Enter invite code</p>
           <div className="flex gap-2">
             <Input value={joinCode} onChange={(e) => setJoinCode(cleanJoinCode(e.target.value))} placeholder="e.g. A7K3M2" className="flex-1 uppercase tracking-widest text-center font-bold" autoFocus />
-            <Button variant="primary" onClick={handleJoin} loading={isJoining || checkingInvite} disabled={joinCode.length < 6 || checkingInvite}>Join</Button>
+            <Button variant="primary" onClick={handleJoin} loading={isJoining || checkingInvite} disabled={joinCode.length < 6 || checkingInvite} className="!w-auto shrink-0">Join</Button>
           </div>
           {joinError && <p className="text-xs text-cin-red mt-2">{joinError}</p>}
         </Card>

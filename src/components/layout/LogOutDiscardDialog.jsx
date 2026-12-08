@@ -19,7 +19,7 @@ export default function LogOutDiscardDialog({ prompt }) {
 
   return (
     <FocusTrap active onEscape={cancel}>
-      <div className="fixed inset-0 bg-cin-espresso/80 flex items-center justify-center z-50 px-5" role="dialog" aria-modal="true" aria-labelledby="log-out-discard-title" aria-describedby="log-out-discard-body">
+      <div className="fixed inset-0 bg-cin-espresso/80 cin-overlay-center z-50 cin-overlay-pad" role="dialog" aria-modal="true" aria-labelledby="log-out-discard-title" aria-describedby="log-out-discard-body">
         <Card className="w-full max-w-sm">
           <h3 id="log-out-discard-title" className="text-cin-cream font-semibold text-lg mb-2">{t('signOut.discardTitle', { count: prompt.count })}</h3>
           <p id="log-out-discard-body" className="text-cin-muted text-sm mb-4">{t('signOut.discardBody', { count: prompt.count })}</p>

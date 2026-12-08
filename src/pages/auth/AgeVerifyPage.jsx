@@ -81,7 +81,7 @@ export default function AgeVerifyPage() {
   const field = 'cin-input text-center';
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-10 flex flex-col animate-fade-in">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-10 flex flex-col animate-fade-in">
       <ScreenHeader title={t('ageVerify.title')} subtitle={step === 'proof' ? null : t('ageVerify.subtitle')} />
       <div className="flex-1 flex flex-col items-center justify-center gap-6 mt-6">
         <div className={`w-28 h-28 rounded-full flex items-center justify-center transition-all duration-500 ${
@@ -95,7 +95,7 @@ export default function AgeVerifyPage() {
         {step === 'declare' && (
           <div className="w-full">
             <p className="cin-label text-center">{t('ageVerify.dateOfBirth')}</p>
-            <div className="grid grid-cols-[1fr_2fr_1.4fr] gap-2">
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1.4fr)] gap-2">
               <input className={field} inputMode="numeric" maxLength={2} placeholder={t('ageVerify.day')}
                 aria-label={t('ageVerify.day')} value={day} onChange={(e) => setDay(e.target.value.replace(/\D/g, ''))} />
               <select className={field} aria-label={t('ageVerify.month')} value={month} onChange={(e) => setMonth(e.target.value)}>

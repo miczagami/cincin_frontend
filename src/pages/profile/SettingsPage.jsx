@@ -282,7 +282,7 @@ export default function SettingsPage() {
   // ═══════════════════════════════════════════
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
       <ScreenHeader title="Settings" onBack={() => navigate('/profile')} />
 
       {isExporting && (
@@ -516,7 +516,7 @@ export default function SettingsPage() {
 
       {/* ── Delete Account Confirmation Modal ── */}
       {showDeleteConfirm && (
-        <div className="fixed inset-0 bg-cin-espresso/80 z-50 flex items-center justify-center p-5">
+        <div className="fixed inset-0 bg-cin-espresso/80 z-50 cin-overlay-center cin-overlay-pad">
           <div className="cin-card max-w-sm w-full p-6">
             <h3 className="text-lg font-display font-bold text-cin-cream mb-2">Delete Account?</h3>
             <p className="text-sm text-cin-muted font-body mb-6 leading-relaxed">

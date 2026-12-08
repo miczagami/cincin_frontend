@@ -39,7 +39,7 @@ export default function ClubCreatePage() {
 
   if (!user?.emailVerified) {
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-5">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-5">
         <ScreenHeader title="Create Club" onBack={() => navigate('/clubs')} />
         <Card className="mt-8">
           <p className="text-cin-cream text-center mb-4">Verify your email to create a Cellar Club.</p>
@@ -73,7 +73,7 @@ export default function ClubCreatePage() {
   };
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
       <ScreenHeader title="Create Club" onBack={() => navigate('/clubs')} />
 
       {/* Club Name */}
@@ -143,7 +143,7 @@ export default function ClubCreatePage() {
                 <button
                   key={preset.value}
                   onClick={() => setLengthDays(preset.value)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all
+                  className={`min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all
                     ${lengthDays === preset.value
                       ? 'bg-cin-gold/15 border border-cin-gold text-cin-gold'
                       : 'bg-cin-surface border border-cin-border text-cin-muted'}`}

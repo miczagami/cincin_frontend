@@ -38,7 +38,7 @@ export default function PalateLockedPage() {
 
   if (!progress) {
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-24 flex items-center justify-center">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-24 flex items-center justify-center">
         <Spinner />
       </div>
     );
@@ -48,8 +48,8 @@ export default function PalateLockedPage() {
   const progressPct = Math.min(1, gamesPlayed / gamesRequired) * 100;
 
   return (
-    <div className="min-h-dvh bg-cin-espresso pb-24">
-      <div className="px-5 pt-5">
+    <div className="min-h-full bg-cin-espresso pb-24">
+      <div className="px-gutter pt-5">
         <ScreenHeader title="Palate Profile" />
       </div>
 

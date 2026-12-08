@@ -31,7 +31,7 @@ export function MaintenanceScreen({ message }) {
       aria-modal="true"
       aria-labelledby="maintenance-title"
       aria-describedby="maintenance-message"
-      className="fixed inset-0 z-[100] min-h-dvh bg-cin-espresso px-5 flex flex-col items-center justify-center text-center animate-fade-in"
+      className="fixed inset-0 z-[100] overflow-y-auto overscroll-contain bg-cin-espresso cin-overlay-pad flex flex-col items-center cin-center-safe text-center animate-fade-in"
     >
       <Logo variant="mark" width={64} aria-hidden="true" />
       <h1 id="maintenance-title" className="font-display font-bold text-xl text-cin-cream mt-6">

@@ -112,7 +112,7 @@ export default function SubscriptionPage() {
 
   if (isLoading && !status) {
     return (
-      <div className="min-h-dvh bg-cin-espresso flex items-center justify-center">
+      <div className="min-h-full bg-cin-espresso flex items-center justify-center">
         <Spinner />
       </div>
     );
@@ -124,7 +124,7 @@ export default function SubscriptionPage() {
   const isCompedState = isComped?.();
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
       <ScreenHeader title="Subscription" onBack={() => navigate('/profile')} />
 
       {/* Active subscription state */}
@@ -187,7 +187,7 @@ export default function SubscriptionPage() {
               ) : (
                 <button
                   onClick={() => setShowCancelConfirm(true)}
-                  className="w-full text-xs text-cin-muted text-center py-2"
+                  className="w-full min-h-[44px] text-xs text-cin-muted text-center py-2"
                 >
                   Cancel subscription
                 </button>

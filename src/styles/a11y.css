@@ -65,6 +65,9 @@
     transform: translateX(-50%);
     z-index: 99999;
     padding: 8px 16px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
     background: theme('colors.cin-gold');
     color: theme('colors.cin-espresso');
     font-size: 14px;

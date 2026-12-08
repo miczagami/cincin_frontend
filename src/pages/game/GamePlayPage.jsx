@@ -45,7 +45,7 @@ function GuessInputSwitch({ value, onChange }) {
           role="radio"
           aria-checked={value === key}
           onClick={() => onChange(key)}
-          className={`flex-1 rounded-full py-2 text-sm font-medium transition-colors ${value === key ? 'bg-cin-gold text-cin-espresso' : 'text-cin-muted'}`}
+          className={`min-h-[44px] flex-1 rounded-full py-2 text-sm font-medium transition-colors ${value === key ? 'bg-cin-gold text-cin-espresso' : 'text-cin-muted'}`}
         >
           {text}
         </button>
@@ -265,7 +265,7 @@ export default function GamePlayPage() {
   // ── End game confirmation modal ──
   const endGameDialog = confirmEndGame ? (
     <FocusTrap active onEscape={closeEndGame}>
-      <div className="fixed inset-0 bg-cin-espresso/80 flex items-center justify-center z-50 px-5" role="dialog" aria-modal="true" aria-labelledby="end-game-title">
+      <div className="fixed inset-0 bg-cin-espresso/80 cin-overlay-center z-50 cin-overlay-pad" role="dialog" aria-modal="true" aria-labelledby="end-game-title">
         <Card className="w-full max-w-sm">
           <h3 id="end-game-title" className="text-cin-cream font-semibold text-lg mb-2">End Game?</h3>
           <p className="text-cin-muted text-sm mb-4">All players will see results based on current scores.</p>
@@ -289,7 +289,7 @@ export default function GamePlayPage() {
   // ── Game paused overlay (Section 4.9: host disconnected) ──
   if (gamePaused) {
     return (
-      <div className="min-h-dvh bg-cin-espresso flex items-center justify-center px-5">
+      <div className="min-h-full bg-cin-espresso flex items-center justify-center px-gutter">
         <Card className="text-center">
           <span className="text-4xl mb-4 block">⏸️</span>
           <h3 className="text-cin-cream text-lg font-bold mb-2">Game Paused</h3>
@@ -305,7 +305,7 @@ export default function GamePlayPage() {
   // ── Interstitial (pass-the-phone only) ──
   if (phase === PHASE.INTERSTITIAL && !isMultiDevice && !solo) {
     return (
-      <div className="min-h-dvh bg-cin-espresso flex flex-col items-center justify-center px-5">
+      <div className="min-h-full bg-cin-espresso flex flex-col items-center justify-center px-gutter">
         <span className="text-5xl mb-6">📱</span>
         <h2 className="text-cin-cream text-xl font-bold mb-2">Pass the phone to</h2>
         <p className="text-cin-gold text-2xl font-bold mb-8">
@@ -332,7 +332,7 @@ export default function GamePlayPage() {
   // ── Waiting for other players (multi-device, Phase 3) ──
   if (phase === PHASE.WAITING) {
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
         {ConnectionBanner}
         <div className="text-center mt-12">
           <div className="animate-pulse text-5xl mb-6">⏳</div>
@@ -358,7 +358,7 @@ export default function GamePlayPage() {
     const result = isMultiDevice ? roundResults : lastGuessResult;
     const myResult = result?.myResult || result;
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
         {ConnectionBanner}
         <div className="text-center mt-8">
           <p className="text-cin-muted text-sm mb-2">Round {currentRound}</p>
@@ -416,7 +416,7 @@ export default function GamePlayPage() {
 
   // ── Guessing phase ──
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
       {ConnectionBanner}
       {EndFailedNotice}
 
@@ -470,7 +470,8 @@ export default function GamePlayPage() {
             onSelect={setPendingNode}
             fallbackAction={{ label: 'Guess by typing', onClick: () => setGuessInput('type') }}
           />
-          <div className="sticky bottom-0 z-20 -mx-5 px-5 pt-3 pb-4 mt-3 bg-cin-espresso/95 backdrop-blur border-t border-cin-border">
+          {/* Pinned to the bottom of the scroll area, so it stays above the keyboard while the player types */}
+          <div data-bottom-bar className="sticky bottom-0 z-20 -mx-gutter px-gutter pt-3 pb-4 mt-3 bg-cin-espresso/95 backdrop-blur border-t border-cin-border">
             <p className="text-sm text-center mb-2 min-h-[1.25rem]" aria-live="polite">
               {pendingNode
                 ? <span className="text-cin-cream font-medium">{pendingNode.name} · {pendingNode.points} {pendingNode.points === 1 ? 'pt' : 'pts'}</span>
@@ -492,7 +493,7 @@ export default function GamePlayPage() {
         {taxonomySuggestions.length > 0 && (
           <div className="mt-2 max-h-40 overflow-y-auto">
             {taxonomySuggestions.map((s, i) => (
-              <button key={i} className="w-full text-left px-3 py-2 text-cin-text text-sm hover:bg-cin-surface rounded"
+              <button key={i} className="min-h-[44px] w-full text-left px-3 py-2 text-cin-text text-sm hover:bg-cin-surface rounded"
                 onClick={() => { setGuessText(s.name); inputRef.current?.focus(); }}>
                 <span>{s.name}</span>
                 {s.isSpecific && <span className="text-cin-gold text-xs ml-2">+bonus</span>}
@@ -508,7 +509,7 @@ export default function GamePlayPage() {
 
       {/* Opt-out: alone, the player ends the game instead */}
       {solo ? null : !confirmOptOut ? (
-        <button className="w-full text-cin-muted text-sm py-2" onClick={() => setConfirmOptOut(true)}>
+        <button className="w-full min-h-[44px] text-cin-muted text-sm py-2" onClick={() => setConfirmOptOut(true)}>
           Opt Out (lock score)
         </button>
       ) : (
@@ -523,7 +524,7 @@ export default function GamePlayPage() {
 
       {/* Host end game (the notice offers it once the server has failed to end the game) */}
       {isHost && !endFailed?.canEnd && (
-        <button className="w-full text-cin-red text-xs mt-4 py-2" onClick={openEndGame}>
+        <button className="w-full min-h-[44px] text-cin-red text-xs mt-4 py-2" onClick={openEndGame}>
           End Game
         </button>
       )}

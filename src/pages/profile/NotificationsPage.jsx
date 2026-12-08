@@ -86,7 +86,7 @@ export default function NotificationsPage() {
   };
 
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
       <ScreenHeader title="Notifications" onBack={() => navigate('/')} />
 
       {/* Mark all read */}
@@ -94,7 +94,7 @@ export default function NotificationsPage() {
         <div className="flex justify-end mt-2">
           <button
             onClick={handleMarkAllRead}
-            className="text-xs text-cin-gold font-semibold"
+            className="min-h-[44px] px-1 text-xs text-cin-gold font-semibold"
           >
             Mark all as read ({unreadCount})
           </button>

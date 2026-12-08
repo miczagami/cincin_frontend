@@ -13,11 +13,14 @@ import ConsentGate from './components/layout/ConsentGate';
 import useAuthStore from './context/authStore';
 import useAppConfigStore from './context/appConfigStore';
 import { fetchAppConfig } from './services/appConfigApi';
+import { lockToVisualViewport } from './utils/viewportLock';
 
 // The limits and flags staff set (GET /api/app-config), read now and every so often after
 useAppConfigStore.getState().start({ load: fetchAppConfig });
 // Bootstrap auth session on app load
 useAuthStore.getState().init();
+// The app shell follows the visible screen while the iOS keyboard is up
+lockToVisualViewport();
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

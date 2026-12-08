@@ -114,7 +114,7 @@ export default function ForgotPasswordPage() {
   // ── Step 1 UI: Request ──
   if (step === STEPS.REQUEST) {
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-10 animate-fade-in">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-10 animate-fade-in">
         <ScreenHeader title="Reset Password" subtitle="Enter your email and we'll send you a reset link." />
 
         <div className="mt-8 flex justify-center">
@@ -155,7 +155,7 @@ export default function ForgotPasswordPage() {
   // ── Step 2 UI: Enter token + new password ──
   if (step === STEPS.RESET) {
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-10 animate-fade-in">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-10 animate-fade-in">
         <ScreenHeader
           title="New Password"
           subtitle="Check your email for the reset token, then enter your new password."
@@ -228,7 +228,7 @@ export default function ForgotPasswordPage() {
 
   // ── Step 3 UI: Success ──
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-10 animate-fade-in flex flex-col items-center justify-center text-center">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-10 animate-fade-in flex flex-col items-center justify-center text-center">
       <div className="w-20 h-20 rounded-full bg-cin-green/15 border border-cin-green/30 flex items-center justify-center mb-6">
         <ShieldCheck className="w-10 h-10 text-cin-green" />
       </div>

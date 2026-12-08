@@ -1,15 +1,16 @@
 /**
- * AppShell — Priority 4 (Updated)
- * Root authenticated layout wrapper.
+ * AppShell — the layout of the screens with the bottom nav: the scroll area, and the nav below it
+ * in the shell's last row (ViewportFrame.jsx), so the nav always sits at the bottom of the visible
+ * screen, above the keyboard too, and never covers the page.
  *
- * Changes from Phase 4:
- * - Initialises usePushNotifications — auto-registers push token if permission already granted (Priority 3)
+ * Initialises usePushNotifications — auto-registers push token if permission already granted.
  *
  * Toasts are rendered once for the whole app, in main.jsx, not here: most screens sit outside AppShell.
  */
 
 import { Outlet } from 'react-router-dom';
 import BottomNav from './BottomNav';
+import { ScrollArea } from './ViewportFrame';
 import usePushNotifications from '../../hooks/usePushNotifications';
 
 export default function AppShell() {
@@ -17,11 +18,11 @@ export default function AppShell() {
   usePushNotifications();
 
   return (
-    <div className="min-h-dvh bg-cin-espresso">
-      <main id="main-content" className="pb-24">
+    <>
+      <ScrollArea>
         <Outlet />
-      </main>
+      </ScrollArea>
       <BottomNav />
-    </div>
+    </>
   );
 }

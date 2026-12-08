@@ -123,17 +123,17 @@ export default function HomePage() {
 
   return (
     <div className="animate-fade-in">
-      <div className="px-5 pt-3 flex justify-between items-center">
+      <div className="px-gutter pt-3 flex justify-between items-center">
         <h1 ref={homeHeading} tabIndex={-1} className="m-0 focus:outline-none"><Logo variant="horizontal" height={30} /></h1>
-        <button onClick={() => navigate('/notifications')} className="relative w-9 h-9 rounded-full bg-cin-card border border-cin-border flex items-center justify-center">
+        <button onClick={() => navigate('/notifications')} aria-label="Notifications" className="relative w-11 h-11 rounded-full bg-cin-card border border-cin-border flex items-center justify-center">
           <Bell className="w-4 h-4 text-cin-text" />
           <div className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-cin-red border-2 border-cin-espresso" />
         </button>
       </div>
 
-      {user && <div className="px-5 mt-2"><p className="text-sm text-cin-muted font-body">Welcome back, <span className="text-cin-cream font-semibold">{user.displayName || 'taster'}</span></p></div>}
+      {user && <div className="px-gutter mt-2"><p className="text-sm text-cin-muted font-body">Welcome back, <span className="text-cin-cream font-semibold">{user.displayName || 'taster'}</span></p></div>}
 
-      <div className="px-5 mt-5">
+      <div className="px-gutter mt-5">
         <Card interactive gradient="hero" className="text-center py-7 px-5 border-cin-gold/20" onClick={() => navigate('/scan')}>
           <div className="flex justify-center mb-3">
             <div className="w-16 h-16 rounded-full bg-cin-gold/10 flex items-center justify-center">
@@ -154,26 +154,29 @@ export default function HomePage() {
       </div>
 
       {/* Someone else's game: one listed open to join (miczagami/cincin_backend#78), or one by its code */}
-      <nav aria-label={t('home.joinAGame')} className="px-5 mt-3 grid grid-cols-2 gap-3">
+      <nav aria-label={t('home.joinAGame')} className="px-gutter mt-3 grid grid-cols-2 gap-3">
         <HomeAction to="/game/open" icon={Search} title={t('home.findGame')} subtitle={t('home.findGameSubtitle')} />
         <HomeAction to="/game/join" icon={KeyRound} title={t('home.joinWithCode')} subtitle={t('home.joinWithCodeSubtitle')} />
       </nav>
 
+      {/* On a desktop, two columns: your games on the left, your club and Discover on the right */}
+      <div className="desktop:grid desktop:grid-cols-2 desktop:items-start">
+      <div className="min-w-0">
       {/* An offline game left in progress (#74): game setup, where it is played, resumes it */}
       <OfflineGameInProgress
         hostId={user?.id}
         onResume={() => navigate('/game/setup', { state: { resumeOfflineGame: true } })}
-        className="px-5 mt-6"
+        className="px-gutter mt-6"
       />
 
       {recentGames.length > 0 && (
-        <section aria-labelledby="home-recent-games" className="px-5 mt-6">
+        <section aria-labelledby="home-recent-games" className="px-gutter mt-6">
           <div className="flex justify-between items-center mb-3">
             <h2 id="home-recent-games" className="text-base font-display font-bold text-cin-cream">{t('home.recentGames')}</h2>
             {/* Every game, a page at a time (#80) */}
-            <Link to="/game/history" aria-label={t('home.seeAllGames')} className="text-xs text-cin-gold font-body flex items-center gap-0.5">{t('home.seeAll')} <ChevronRight className="w-3 h-3" /></Link>
+            <Link to="/game/history" aria-label={t('home.seeAllGames')} className="min-h-[44px] -my-3 text-xs text-cin-gold font-body flex items-center gap-0.5">{t('home.seeAll')} <ChevronRight className="w-3 h-3" /></Link>
           </div>
-          <ul>
+          <ul className="space-y-2">
             {recentGames.map((g) => (
               <li key={g.gameId}>
                 <GameHistoryCard game={g} />
@@ -184,7 +187,7 @@ export default function HomePage() {
       )}
 
       {notSynced.length > 0 && (
-        <section aria-labelledby="home-not-synced" className="px-5 mt-6">
+        <section aria-labelledby="home-not-synced" className="px-gutter mt-6">
           <h2 id="home-not-synced" ref={notSyncedHeading} tabIndex={-1} className="text-base font-display font-bold text-cin-cream focus:outline-none">{t('home.notSynced')}</h2>
           <p className="text-xs text-cin-muted font-body mt-1 mb-3">{t('home.notSyncedHint')}</p>
           <ul>
@@ -200,7 +203,7 @@ export default function HomePage() {
                     <button
                       type="button"
                       aria-label={t('home.dismissGame', { bottle: g.bottleName })}
-                      className="text-xs text-cin-muted font-body underline"
+                      className="min-h-[44px] px-1 text-xs text-cin-muted font-body underline"
                       onClick={() => setDismissing(g)}
                     >
                       {t('home.dismiss')}
@@ -215,7 +218,7 @@ export default function HomePage() {
 
       {dismissing && (
         <FocusTrap active onEscape={keepGame}>
-          <div className="fixed inset-0 bg-cin-espresso/80 flex items-center justify-center z-50 px-5" role="dialog" aria-modal="true" aria-labelledby="home-dismiss-title">
+          <div className="fixed inset-0 bg-cin-espresso/80 cin-overlay-center z-50 cin-overlay-pad" role="dialog" aria-modal="true" aria-labelledby="home-dismiss-title">
             <Card className="w-full max-w-sm">
               <h3 id="home-dismiss-title" className="text-cin-cream font-semibold text-lg mb-2">{t('home.dismissTitle')}</h3>
               <p className="text-cin-muted text-sm mb-4">{t('home.dismissBody')}</p>
@@ -229,8 +232,10 @@ export default function HomePage() {
         </FocusTrap>
       )}
 
+      </div>
+      <div className="min-w-0">
       {!clubFailed && club !== undefined && (
-        <section aria-labelledby="home-my-club" className="px-5 mt-6">
+        <section aria-labelledby="home-my-club" className="px-gutter mt-6">
           <h2 id="home-my-club" className="text-base font-display font-bold text-cin-cream mb-3">{t('home.myCellarClub')}</h2>
           {club ? <MyClubCard club={club} /> : (
             <Link to="/clubs" className="block">
@@ -243,10 +248,10 @@ export default function HomePage() {
         </section>
       )}
 
-      <section aria-labelledby="home-discover" className="px-5 mt-6 mb-4">
+      <section aria-labelledby="home-discover" className="px-gutter mt-6 mb-4">
         <div className="flex justify-between items-center mb-3">
           <h2 id="home-discover" className="text-base font-display font-bold text-cin-cream">{t('home.discover')}</h2>
-          <Link to="/discover" className="text-xs text-cin-gold font-body flex items-center gap-0.5">{t('home.browse')} <ChevronRight className="w-3 h-3" /></Link>
+          <Link to="/discover" className="min-h-[44px] -my-3 text-xs text-cin-gold font-body flex items-center gap-0.5">{t('home.browse')} <ChevronRight className="w-3 h-3" /></Link>
         </div>
         {discoverItems?.length === 0 && (
           <p className="text-sm text-cin-muted font-body">{t('home.discoverEmpty')}</p>
@@ -256,11 +261,13 @@ export default function HomePage() {
         {discoverItems?.map((item) => (
           <Card key={item.id} gradient={item.isSponsored ? 'sponsor' : undefined} className={`mb-2 ${item.isSponsored ? 'border-cin-orange/20' : ''}`}>
             {item.isSponsored && <Pill color="orange" className="mb-2">{t('home.sponsored')}</Pill>}
-            <div className="text-sm font-bold text-cin-cream font-body">{item.title}</div>
-            {item.subtitle && <div className="text-xs text-cin-text font-body mt-1">{item.subtitle}</div>}
+            <div className="text-sm font-bold text-cin-cream font-body cin-wrap">{item.title}</div>
+            {item.subtitle && <div className="text-xs text-cin-text font-body mt-1 cin-wrap">{item.subtitle}</div>}
           </Card>
         ))}
       </section>
+      </div>
+      </div>
     </div>
   );
 }

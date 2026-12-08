@@ -33,8 +33,8 @@ function SeasonConfigOverlay({ onConfirm, onClose }) {
   const [lengthDays, setLengthDays] = useState(90);
 
   return (
-    <div className="fixed inset-0 bg-cin-espresso/80 z-50 flex items-end">
-      <div className="w-full max-w-[430px] mx-auto bg-cin-surface rounded-t-2xl p-5 pb-8 border-t border-cin-border">
+    <div className="fixed inset-0 bg-cin-espresso/80 z-50 flex items-end pt-[env(safe-area-inset-top)]">
+      <div className="w-full max-w-[min(480px,100%)] max-h-full overflow-y-auto overscroll-contain mx-auto bg-cin-surface rounded-t-2xl p-5 pb-[max(2rem,env(safe-area-inset-bottom))] border-t border-cin-border">
         <div className="w-10 h-1 bg-cin-border rounded mx-auto mb-5" />
         <h3 className="text-cin-cream font-semibold text-lg mb-4">New Season Settings</h3>
 
@@ -61,7 +61,7 @@ function SeasonConfigOverlay({ onConfirm, onClose }) {
                 <button
                   key={d}
                   onClick={() => setLengthDays(d)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all
+                  className={`min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all
                     ${lengthDays === d
                       ? 'bg-cin-gold text-cin-espresso'
                       : 'bg-cin-card border border-cin-border text-cin-muted'}`}
@@ -192,7 +192,7 @@ export default function SeasonEndPage() {
   // Phase: confirm end
   if (phase === 'confirm') {
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
         <ScreenHeader title="End Season" back="Club" onBack={() => navigate(`/clubs/${clubId}`)} />
         <Card className="mt-4">
           <h3 className="text-cin-cream font-semibold text-lg mb-2">End Current Season?</h3>
@@ -212,12 +212,12 @@ export default function SeasonEndPage() {
   }
 
   if (phase === 'loading') {
-    return <div className="min-h-dvh bg-cin-espresso flex items-center justify-center"><Spinner size={32} /></div>;
+    return <div className="min-h-full bg-cin-espresso flex items-center justify-center"><Spinner size={32} /></div>;
   }
 
   if (phase === 'missing') {
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
         <ScreenHeader title="Season Results" back="Club" onBack={() => navigate(`/clubs/${clubId}`)} />
         <Card className="mt-6 text-center">
           <p className="text-sm text-cin-muted">We couldn't find that season's results.</p>
@@ -231,7 +231,7 @@ export default function SeasonEndPage() {
   if (phase === 'celebration') {
     const lb = seasonData?.leaderboard || leaderboard;
     return (
-      <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+      <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
         <ScreenHeader
           title="Season Complete! 🏆"
           // The season as its card heads it, so the two agree
@@ -292,7 +292,7 @@ export default function SeasonEndPage() {
 
   // Phase: decision (admin chooses next action)
   return (
-    <div className="min-h-dvh bg-cin-espresso px-5 pt-5 pb-8">
+    <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-8">
       <ScreenHeader title="What's Next?" back="Results" onBack={() => setPhase('celebration')} />
 
       <Card className="mb-4 cursor-pointer hover:border-cin-gold/40" onClick={() => handleNewSeason()}>
@@ -327,8 +327,8 @@ export default function SeasonEndPage() {
 
       {/* Archive confirm */}
       {showArchiveConfirm && (
-        <div className="fixed inset-0 bg-cin-espresso/80 z-50 flex items-end">
-          <div className="w-full max-w-[430px] mx-auto bg-cin-surface rounded-t-2xl p-5 pb-8 border-t border-cin-border">
+        <div className="fixed inset-0 bg-cin-espresso/80 z-50 flex items-end pt-[env(safe-area-inset-top)]">
+          <div className="w-full max-w-[min(480px,100%)] max-h-full overflow-y-auto overscroll-contain mx-auto bg-cin-surface rounded-t-2xl p-5 pb-[max(2rem,env(safe-area-inset-bottom))] border-t border-cin-border">
             <h3 className="text-cin-cream font-semibold text-lg mb-2">Archive {activeClub?.name}?</h3>
             <p className="text-cin-muted text-sm mb-4">
               The club will become read-only. Members can view history but no new games can be added.

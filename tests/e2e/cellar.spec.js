@@ -65,6 +65,18 @@ test('a played bottle shows its game, the notes found, and a rating and note tha
   await expect(card(page, PENFOLDS).getByText('“Dark plum, cassis and cedar. Decant it.”')).toBeVisible();
   await page.reload();
   await expect(card(page, PENFOLDS).getByText('“Dark plum, cassis and cedar. Decant it.”')).toBeVisible();
+
+  // Change it, then clear it: an empty note is no note
+  await card(page, PENFOLDS).getByRole('button', { name: `Edit your note on ${PENFOLDS.name}` }).click();
+  await card(page, PENFOLDS).getByLabel(`Your note on ${PENFOLDS.name}`).fill('Better with lamb.');
+  await card(page, PENFOLDS).getByRole('button', { name: 'Save note' }).click();
+  await expect(card(page, PENFOLDS).getByText('“Better with lamb.”')).toBeVisible();
+  await card(page, PENFOLDS).getByRole('button', { name: `Edit your note on ${PENFOLDS.name}` }).click();
+  await card(page, PENFOLDS).getByLabel(`Your note on ${PENFOLDS.name}`).fill('');
+  await card(page, PENFOLDS).getByRole('button', { name: 'Save note' }).click();
+  await page.reload();
+  await expect(card(page, PENFOLDS).getByRole('button', { name: `Add your note on ${PENFOLDS.name}` })).toBeVisible();
+  await expect(card(page, PENFOLDS).getByText('Better with lamb.')).toHaveCount(0);
 });
 
 test('a rating the server refuses goes back, and the player is told', async ({ page }) => {

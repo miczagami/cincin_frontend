@@ -73,6 +73,22 @@ test("a Discover bottle that can't be loaded tells the player and goes back to D
   await expect(page).toHaveURL(/\/discover$/);
 });
 
+test("Back from Discover after a bottle couldn't be loaded doesn't try to open that bottle again", async ({ browser }) => {
+  const page = await openDiscover(browser, [SPONSORED_SEEDED]);
+  let tries = 0;
+  await page.route('**/api/scan/confirm/**', (route) => { tries += 1; return route.fulfill({ status: 404, json: { error: 'Bottle not found' } }); });
+  await page.getByRole('button', { name: 'Play Now' }).click();
+  await expect(page.getByText(/couldn.t open this bottle/i)).toBeVisible();
+  await expect(page).toHaveURL(/\/discover$/);
+  const triesBeforeBack = tries;
+
+  await page.goBack();
+  // Back to a failed confirm screen would load the bottle again as it opens: give it time to
+  await page.waitForTimeout(1000);
+
+  expect(tries).toBe(triesBeforeBack);
+});
+
 test("while a Discover bottle loads, the confirm screen says so rather than showing nothing", async ({ browser }) => {
   const page = await openDiscover(browser, [SPONSORED_SEEDED]);
   const held = hold();

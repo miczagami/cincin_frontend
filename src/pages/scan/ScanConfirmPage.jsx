@@ -37,7 +37,8 @@ export default function ScanConfirmPage() {
     confirmBottle(bottleId).then((result) => {
       if (cancelled || result.success) return;
       toast.error("Couldn't open this bottle. Try another tasting.");
-      navigate('/discover');
+      // In place of this screen, so Back from Discover doesn't open the failed bottle again
+      navigate('/discover', { replace: true });
     });
     return () => { cancelled = true; };
     // toast is a new object each render: the load runs once per bottle, not on every render

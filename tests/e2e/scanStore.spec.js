@@ -164,62 +164,59 @@ test("an earlier bottle's tasting notes answering after another bottle was chose
   expect(bottle).toEqual({ id: 'cloudy', noteCount: null, noteRange: null, isSourcing: false });
 });
 
-// A scan still answering when the player moves on, such as opening a bottle from Discover, is dropped
-for (const [what, method, arg, path] of [
-  ['label', 'scanLabel', LABEL_BASE64, '**/api/scan/label'],
-  ['barcode', 'scanBarcode', '9300000000000', '**/api/scan/barcode'],
-]) {
-  /** Starts the scan with its answer held, resets the store, then lets the scan `answer` */
-  async function scanThenReset(page, answer) {
-    const scan = hold();
-    await page.route(path, async (route) => { await scan.promise; await answer(route); });
-    const earlier = inStore(page, method, arg);
-    await page.waitForRequest(path);
-    await inStore(page, 'reset');
-    scan.release();
-    await earlier;
-  }
+const LABEL_SCAN = { method: 'scanLabel', arg: LABEL_BASE64, path: '**/api/scan/label' };
+const BARCODE_SCAN = { method: 'scanBarcode', arg: '9300000000000', path: '**/api/scan/barcode' };
+const scanFinds = (bottle) => (route) => route.fulfill({ json: { scanId: 'scan-1', confidence: 0.9, bottle, alternatives: [] } });
+const scanFails = (route) => route.fulfill({ status: 500, json: { error: 'Something went wrong' } });
 
+/**
+ * Starts `scan` with its answer held, calls the store's `then` (a method and its argument) while it
+ * is still answering, then lets the scan `answer` and waits for it to land
+ */
+async function scanThen(page, scan, [method, arg], answer) {
+  const held = hold();
+  await page.route(scan.path, async (route) => { await held.promise; await answer(route); });
+  const earlier = inStore(page, scan.method, scan.arg);
+  await page.waitForRequest(scan.path);
+  await inStore(page, method, arg);
+  held.release();
+  await earlier;
+}
+
+/** Whether the scan screen shows a scan in progress, and its error */
+function scanState(page) {
+  return page.evaluate(async () => {
+    const { default: useScanStore } = await import('/src/context/scanStore.js');
+    const { isScanning, scanError } = useScanStore.getState();
+    return { isScanning, scanError };
+  });
+}
+
+// A scan still answering when the player moves on, such as opening a bottle from Discover, is dropped
+for (const [what, scan] of [['label', LABEL_SCAN], ['barcode', BARCODE_SCAN]]) {
   test(`a ${what} scan answering after the store is reset leaves no bottle`, async ({ page }) => {
-    await scanThenReset(page, (route) => route.fulfill({ json: { scanId: 'scan-1', confidence: 0.9, bottle: PENFOLDS, alternatives: [] } }));
+    await scanThen(page, scan, ['reset'], scanFinds(PENFOLDS));
 
     expect(await inStore(page)).toEqual({ confirmed: null, scanned: null, sourcing: false });
   });
 
   test(`a ${what} scan failing after the store is reset leaves no scan error`, async ({ page }) => {
-    await scanThenReset(page, (route) => route.fulfill({ status: 500, json: { error: 'Something went wrong' } }));
+    await scanThen(page, scan, ['reset'], scanFails);
 
-    const { scanError, isScanning } = await page.evaluate(async () => {
-      const { default: useScanStore } = await import('/src/context/scanStore.js');
-      return useScanStore.getState();
-    });
-    expect({ scanError, isScanning }).toEqual({ scanError: null, isScanning: false });
+    expect(await scanState(page)).toEqual({ isScanning: false, scanError: null });
   });
 }
 
 // A scan the player moves on from by choosing a bottle another way leaves the camera ready to scan again
-for (const [how, method, arg] of [
-  ['a bottle is picked from search', 'pickBottle', CLOUDY],
-  ['a bottle is asked for by its id', 'confirmBottle', 'cloudy'],
+for (const [how, choice] of [
+  ['a bottle is picked from search', ['pickBottle', CLOUDY]],
+  ['a bottle is asked for by its id', ['confirmBottle', 'cloudy']],
 ]) {
   test(`a label scan answering after ${how} leaves the scan screen ready`, async ({ page }) => {
     await answerConfirms(page);
-    const scan = hold();
-    await page.route('**/api/scan/label', async (route) => {
-      await scan.promise;
-      await route.fulfill({ json: { scanId: 'scan-1', confidence: 0.9, bottle: PENFOLDS, alternatives: [] } });
-    });
 
-    const earlier = inStore(page, 'scanLabel', LABEL_BASE64);
-    await page.waitForRequest('**/api/scan/label');
-    await inStore(page, method, arg);
-    scan.release();
-    await earlier;
+    await scanThen(page, LABEL_SCAN, choice, scanFinds(PENFOLDS));
 
-    const isScanning = await page.evaluate(async () => {
-      const { default: useScanStore } = await import('/src/context/scanStore.js');
-      return useScanStore.getState().isScanning;
-    });
-    expect(isScanning).toBe(false);
+    expect((await scanState(page)).isScanning).toBe(false);
   });
 }

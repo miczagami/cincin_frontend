@@ -88,15 +88,22 @@ export function Divider({ text }) {
   );
 }
 
-export function ScreenHeader({ title, subtitle, back, onBack }) {
+/** `action`: a control at the right of the Back row, such as Close */
+export function ScreenHeader({ title, subtitle, back, onBack, action }) {
+  const backButton = back && (
+    <button onClick={onBack} className="cin-btn-ghost mb-2 text-sm">
+      ← {back}
+    </button>
+  );
   return (
     // Pages pad their own sides; from a tablet up the title lines up with the content under it
     <div className="px-gutter tablet:px-0 pt-2 pb-3">
-      {back && (
-        <button onClick={onBack} className="cin-btn-ghost mb-2 text-sm">
-          ← {back}
-        </button>
-      )}
+      {action ? (
+        <div className="flex items-start justify-between gap-3">
+          {backButton || <span />}
+          {action}
+        </div>
+      ) : backButton}
       <h1 className="text-title font-display font-extrabold text-cin-cream cin-wrap">{title}</h1>
       {subtitle && <p className="text-sm text-cin-muted font-body mt-1 leading-relaxed cin-wrap">{subtitle}</p>}
     </div>

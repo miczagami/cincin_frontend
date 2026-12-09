@@ -148,8 +148,7 @@ test("Play Now after a bottle was picked from search opens the tasting's bottle,
   await page.getByText(BOTTLE).first().click();
   await expect(page).toHaveURL(/\/scan\/confirm$/);
   await expect(page.getByText(/^\d+%$/)).toHaveCount(1);
-  await page.goBack();
-  await page.goBack();
+  // The scan flow takes one place in history: one Back leaves it for where it began
   await page.goBack();
   await page.locator('a[href="/discover"]').click();
 

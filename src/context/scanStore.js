@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { scan as scanApi } from '../services/api';
+import { scan as scanApi, cellar as cellarApi } from '../services/api';
 import { prepareScanImage } from '../utils/scanImage';
 
 // Backend scan responses are { scanId, confidence, bottle, alternatives, noteRange }.
@@ -77,6 +77,9 @@ async function answerScan(set, generation, request, onFound = () => {}) {
 const useScanStore = create((set, get) => ({
   scanResult: null,
   confirmedBottle: null,
+  // The bottle just added to the Cellar from a scan, for the Cellar to mark (it then sets this back
+  // to null). Not part of the scan, so reset() keeps it.
+  cellarAdded: null,
   searchResults: [],
   searchQuery: '',
   isScanning: false,
@@ -182,6 +185,21 @@ const useScanStore = create((set, get) => ({
       set({ isSourcing: false });
       return { success: false, error: err.message };
     }
+  },
+
+  /** Put a bottle in the player's Cellar without playing it. Resolves to { success, error? }. */
+  addToCellar: async (bottleId) => {
+    try {
+      await cellarApi.add(bottleId);
+    } catch (err) {
+      // What the server said, if it answered; the screen words a lost connection itself
+      return { success: false, error: err?.response?.data?.error };
+    }
+    // Its tasting notes made ready for when it's played. They stay sealed until a game of it ends,
+    // so nothing is shown now, and a failure here doesn't matter: a game sources them again.
+    scanApi.sourceNotes(bottleId).catch(() => {});
+    set({ cellarAdded: bottleId });
+    return { success: true };
   },
 
   loadTaxonomy: async () => {

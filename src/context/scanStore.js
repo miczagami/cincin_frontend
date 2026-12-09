@@ -41,6 +41,9 @@ async function fileToBase64(file) {
 // Each bottle asked for, scanned or picked, or a reset, makes earlier confirms still answering
 // stale: their bottle must never replace the one the player chose since (#109)
 let confirmGeneration = 0;
+const supersedeConfirms = () => ++confirmGeneration;
+const isStale = (generation) => generation !== confirmGeneration;
+const supersededResult = () => ({ success: false, superseded: true });
 
 const useScanStore = create((set, get) => ({
   scanResult: null,
@@ -57,7 +60,7 @@ const useScanStore = create((set, get) => ({
 
   scanLabel: async (imageFile) => {
     dropLabelPhoto();
-    confirmGeneration += 1;
+    supersedeConfirms();
     set({ isScanning: true, scanError: null, scanResult: null, confirmedBottle: null, isSourcing: false });
     try {
       let image;
@@ -87,7 +90,7 @@ const useScanStore = create((set, get) => ({
 
   scanBarcode: async (barcodeData) => {
     dropLabelPhoto();
-    confirmGeneration += 1;
+    supersedeConfirms();
     set({ isScanning: true, scanError: null, scanResult: null, confirmedBottle: null, isSourcing: false });
     try {
       const data = toScanResult(await scanApi.barcode({ barcode: barcodeData }));
@@ -114,7 +117,7 @@ const useScanStore = create((set, get) => ({
 
   // A bottle picked from the search's results, shown as a scan of it would be
   pickBottle: (bottle) => {
-    confirmGeneration += 1;
+    supersedeConfirms();
     set({ scanResult: { topCandidate: bottle, candidates: [bottle] }, confirmedBottle: null, isSourcing: false });
   },
 
@@ -138,15 +141,15 @@ const useScanStore = create((set, get) => ({
   },
 
   confirmBottle: async (bottleId) => {
-    const generation = ++confirmGeneration;
+    const generation = supersedeConfirms();
     set({ isSourcing: true });
     try {
       const data = await scanApi.confirm(bottleId);
-      if (generation !== confirmGeneration) return { success: false, superseded: true };
+      if (isStale(generation)) return supersededResult();
       set({ confirmedBottle: { ...data.bottle, noteRange: data.noteRange }, isSourcing: false });
       return { success: true, data };
     } catch (err) {
-      if (generation !== confirmGeneration) return { success: false, superseded: true };
+      if (isStale(generation)) return supersededResult();
       set({ isSourcing: false });
       return { success: false, error: err.message };
     }
@@ -158,7 +161,7 @@ const useScanStore = create((set, get) => ({
     set({ isSourcing: true });
     try {
       const data = await scanApi.sourceNotes(bottleId);
-      if (generation !== confirmGeneration) return { success: false, superseded: true };
+      if (isStale(generation)) return supersededResult();
       // Only keep the count and the range — note content stays sealed until the game ends.
       // A bottle just found online has no notes, so no range, until this writes them.
       set((s) => ({
@@ -169,7 +172,7 @@ const useScanStore = create((set, get) => ({
       }));
       return { success: true, data };
     } catch (err) {
-      if (generation !== confirmGeneration) return { success: false, superseded: true };
+      if (isStale(generation)) return supersededResult();
       set({ isSourcing: false });
       return { success: false, error: err.message };
     }
@@ -185,7 +188,7 @@ const useScanStore = create((set, get) => ({
   },
 
   reset: () => {
-    confirmGeneration += 1;
+    supersedeConfirms();
     dropLabelPhoto();
     set({
     scanResult: null, confirmedBottle: null, searchResults: [], searchQuery: '',

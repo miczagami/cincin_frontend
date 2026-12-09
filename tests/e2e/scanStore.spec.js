@@ -144,3 +144,26 @@ test("an earlier bottle's confirm that fails while a later one is still loading 
   await later;
   expect(await inStore(page)).toEqual({ confirmed: 'cloudy', scanned: null, sourcing: false });
 });
+
+test("an earlier bottle's tasting notes answering after another bottle was chosen leave that bottle's notes alone", async ({ page }) => {
+  const notes = hold();
+  await answerConfirms(page);
+  await page.route('**/api/scan/source-notes/*', async (route) => {
+    await notes.promise;
+    await route.fulfill({ json: { bottleId: PENFOLDS.id, totalNotes: 8, noteRange: { low: 6, high: 10 } } });
+  });
+  await inStore(page, 'confirmBottle', 'penfolds');
+
+  const earlier = inStore(page, 'sourceNotes', 'penfolds');
+  await page.waitForRequest('**/api/scan/source-notes/penfolds');
+  await inStore(page, 'confirmBottle', 'cloudy');
+  notes.release();
+  await earlier;
+
+  const bottle = await page.evaluate(async () => {
+    const { default: useScanStore } = await import('/src/context/scanStore.js');
+    const { confirmedBottle, isSourcing } = useScanStore.getState();
+    return { id: confirmedBottle.id, noteCount: confirmedBottle.noteCount ?? null, noteRange: confirmedBottle.noteRange, isSourcing };
+  });
+  expect(bottle).toEqual({ id: 'cloudy', noteCount: null, noteRange: null, isSourcing: false });
+});

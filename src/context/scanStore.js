@@ -153,9 +153,12 @@ const useScanStore = create((set, get) => ({
   },
 
   sourceNotes: async (bottleId) => {
+    // Sourced for the bottle being confirmed: stale, like its confirm, once another is chosen
+    const generation = confirmGeneration;
     set({ isSourcing: true });
     try {
       const data = await scanApi.sourceNotes(bottleId);
+      if (generation !== confirmGeneration) return { success: false, superseded: true };
       // Only keep the count and the range — note content stays sealed until the game ends.
       // A bottle just found online has no notes, so no range, until this writes them.
       set((s) => ({
@@ -166,6 +169,7 @@ const useScanStore = create((set, get) => ({
       }));
       return { success: true, data };
     } catch (err) {
+      if (generation !== confirmGeneration) return { success: false, superseded: true };
       set({ isSourcing: false });
       return { success: false, error: err.message };
     }

@@ -70,6 +70,7 @@ export default function ScanConfirmPage() {
 
       // Source notes — non-blocking, game setup can proceed without tasting notes sourced yet
       const notesResult = await sourceNotes(bottle.id);
+      if (notesResult?.superseded) return;
       if (notesResult && !notesResult.success) {
         toast.warning('Tasting notes are loading in the background.');
       }

@@ -189,6 +189,37 @@ test("leaving a Confirm still answering for another Discover bottle shows no err
   expect(await toast(page, /could not confirm/i).count()).toBe(0);
 });
 
+for (const [ends, answer] of [
+  ['answer', (route) => route.continue()],
+  ['fail', (route) => route.fulfill({ status: 500, json: { error: 'Something went wrong' } })],
+]) {
+  test(`leaving a Confirm whose tasting notes ${ends} late keeps the player on the Discover bottle opened after`, async ({ browser }) => {
+    const page = await openDiscover(browser, [SPONSORED_SEEDED, SPONSORED_CLOUDY]);
+    await playNow(page, 0).click();
+    await expect(page.getByText(BOTTLE).first()).toBeVisible();
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route(`**/api/scan/source-notes/${BOTTLE_ID}`, async (route) => { await held; await answer(route); });
+    const sourcing = page.waitForRequest(`**/api/scan/source-notes/${BOTTLE_ID}`);
+    const answered = page.waitForResponse(`**/api/scan/source-notes/${BOTTLE_ID}`);
+    await page.getByRole('button', { name: /confirm/i }).click();
+    await sourcing;
+    await page.goBack();
+    await playNow(page, 1).click();
+    await expect(page.getByText(CLOUDY).first()).toBeVisible();
+
+    release();
+    await answered;
+    // The old Confirm carries on as its answer lands: give it time to move the player or warn if it would
+    await page.waitForTimeout(1000);
+
+    await expect(page).toHaveURL(/\/scan\/confirm$/);
+    await expect(page.getByText(CLOUDY).first()).toBeVisible();
+    // Counted now: a toast closes itself
+    expect(await toast(page, /tasting notes/i).count()).toBe(0);
+  });
+}
+
 test('the scan confirm screen opened with no scan and no bottle goes to the camera', async ({ browser }) => {
   const page = await signIn(browser, 'player2@test.com');
 

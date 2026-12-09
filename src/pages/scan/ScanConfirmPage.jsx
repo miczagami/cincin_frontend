@@ -18,7 +18,7 @@ import { Button, Card, Pill, ScreenHeader, Spinner } from '../../components/ui';
 import BottlePhoto from '../../components/ui/BottlePhoto';
 import useScanStore from '../../context/scanStore';
 import useToast from '../../hooks/useToast';
-import useLeaveScan, { useCellarScan, useScanNavigate } from './useLeaveScan';
+import useLeaveScan, { goBackOr, useCellarScan, useScanNavigate } from './useLeaveScan';
 
 export default function ScanConfirmPage() {
   const navigate = useNavigate();
@@ -49,8 +49,7 @@ export default function ScanConfirmPage() {
       toast.error("Couldn't open this bottle. Try another tasting.");
       // Back to the Discover it was opened from, so Discover isn't in history twice; with nothing
       // before this screen, Discover takes its place, so Back doesn't open the failed bottle again
-      if (window.history.state?.idx > 0) navigate(-1);
-      else navigate('/discover', { replace: true });
+      goBackOr(navigate, '/discover');
     });
     return () => { cancelled = true; };
   }, []);

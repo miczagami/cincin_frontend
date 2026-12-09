@@ -2,6 +2,7 @@
  * Discover shows a sponsored tasting's flat bonus from the field the API sends (cincin_backend#15),
  * and its Play Now opens the scan confirm screen with the tasting's bottle (#109).
  */
+import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import { signIn, toast, hold, BOTTLE, BOTTLE_ID } from './helpers';
 
@@ -141,6 +142,39 @@ test("Play Now after a bottle was picked from search opens the tasting's bottle,
   await expect(page.getByText(CLOUDY).first()).toBeVisible();
   await expect(page.getByText(BOTTLE)).toHaveCount(0);
   await expect(page.getByText(/^\d+%$/)).toHaveCount(0);
+});
+
+test("a label photo still being read when a Discover bottle is opened doesn't replace that bottle", async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com');
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => { throw new DOMException('denied', 'NotAllowedError'); };
+  });
+  await page.route('**/api/commerce/feed*', (route) => route.fulfill({ json: { items: [SPONSORED_CLOUDY], total: 1 } }));
+  const scan = hold();
+  await page.route('**/api/scan/label', async (route) => {
+    await scan.promise;
+    await route.fulfill({ json: { scanId: 'scan-1', confidence: 0.9, bottle: { id: BOTTLE_ID, name: BOTTLE }, alternatives: [] } });
+  });
+  await page.goto('/');
+  await page.locator('nav a[href="/scan"]').click();
+  const reading = page.waitForRequest('**/api/scan/label');
+  await page.locator('[data-testid="scan-upload"]').setInputFiles(fileURLToPath(new URL('../fixtures/small-label-with-gps.jpg', import.meta.url)));
+  await reading;
+  await page.goBack();
+  await page.locator('a[href="/discover"]').click();
+  await playNow(page, 0).click();
+  await expect(page.getByText(CLOUDY).first()).toBeVisible();
+
+  const answered = page.waitForResponse('**/api/scan/label');
+  scan.release();
+  await answered;
+  // The scan's answer is handled as it lands: give it time to show
+  await page.waitForTimeout(1000);
+
+  await expect(page).toHaveURL(/\/scan\/confirm$/);
+  await expect(page.getByText(CLOUDY).first()).toBeVisible();
+  expect(await page.getByText(BOTTLE).count()).toBe(0);
+  expect(await page.getByText(/^\d+%$/).count()).toBe(0);
 });
 
 test("a bottle picked from search after one was opened from Discover is the one shown, with its scan confidence", async ({ browser }) => {

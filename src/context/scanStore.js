@@ -60,7 +60,7 @@ const useScanStore = create((set, get) => ({
 
   scanLabel: async (imageFile) => {
     dropLabelPhoto();
-    supersedeConfirms();
+    const generation = supersedeConfirms();
     set({ isScanning: true, scanError: null, scanResult: null, confirmedBottle: null, isSourcing: false });
     try {
       let image;
@@ -74,6 +74,8 @@ const useScanStore = create((set, get) => ({
       }
       const imageBase64 = await fileToBase64(image);
       const data = toScanResult(await scanApi.label({ imageBase64, mimeType: image.type }));
+      // The player moved on while this scan was answering: what it found is no longer theirs
+      if (isStale(generation)) return supersededResult();
       if (!data.topCandidate) {
         set({ isScanning: false, scanError: 'No matching bottle found' });
         return { success: false, error: 'No matching bottle found' };
@@ -83,6 +85,7 @@ const useScanStore = create((set, get) => ({
       set({ scanResult: data, isScanning: false });
       return { success: true, data };
     } catch (err) {
+      if (isStale(generation)) return supersededResult();
       set({ isScanning: false, scanError: messageOf(err) });
       return { success: false, error: messageOf(err) };
     }
@@ -90,10 +93,11 @@ const useScanStore = create((set, get) => ({
 
   scanBarcode: async (barcodeData) => {
     dropLabelPhoto();
-    supersedeConfirms();
+    const generation = supersedeConfirms();
     set({ isScanning: true, scanError: null, scanResult: null, confirmedBottle: null, isSourcing: false });
     try {
       const data = toScanResult(await scanApi.barcode({ barcode: barcodeData }));
+      if (isStale(generation)) return supersededResult();
       if (!data.topCandidate) {
         set({ isScanning: false, scanError: 'No matching bottle found' });
         return { success: false, error: 'No matching bottle found' };
@@ -101,6 +105,7 @@ const useScanStore = create((set, get) => ({
       set({ scanResult: data, isScanning: false });
       return { success: true, data };
     } catch (err) {
+      if (isStale(generation)) return supersededResult();
       set({ isScanning: false, scanError: messageOf(err) });
       return { success: false, error: messageOf(err) };
     }

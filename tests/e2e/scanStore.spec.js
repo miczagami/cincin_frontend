@@ -162,3 +162,50 @@ test("an earlier bottle's tasting notes answering after another bottle was chose
   });
   expect(bottle).toEqual({ id: 'cloudy', noteCount: null, noteRange: null, isSourcing: false });
 });
+
+// A scan still answering when the player moves on, such as opening a bottle from Discover, is dropped
+for (const [what, method, arg, path] of [
+  ['label', 'scanLabel', fs.readFileSync(new URL('small-label-with-gps.jpg', FIXTURES)).toString('base64'), '**/api/scan/label'],
+  ['barcode', 'scanBarcode', '9300000000000', '**/api/scan/barcode'],
+]) {
+  test(`a ${what} scan answering after the store is reset leaves no bottle`, async ({ page }) => {
+    const scan = hold();
+    await page.route(path, async (route) => {
+      await scan.promise;
+      await route.fulfill({ json: { scanId: 'scan-1', confidence: 0.9, bottle: PENFOLDS, alternatives: [] } });
+    });
+
+    const earlier = inStore(page, method, arg);
+    await page.waitForRequest(path);
+    await inStore(page, 'reset');
+    scan.release();
+    await earlier;
+
+    expect(await inStore(page)).toEqual({ confirmed: null, scanned: null, sourcing: false });
+  });
+}
+
+for (const [what, method, arg, path] of [
+  ['label', 'scanLabel', fs.readFileSync(new URL('small-label-with-gps.jpg', FIXTURES)).toString('base64'), '**/api/scan/label'],
+  ['barcode', 'scanBarcode', '9300000000000', '**/api/scan/barcode'],
+]) {
+  test(`a ${what} scan failing after the store is reset leaves no scan error`, async ({ page }) => {
+    const scan = hold();
+    await page.route(path, async (route) => {
+      await scan.promise;
+      await route.fulfill({ status: 500, json: { error: 'Something went wrong' } });
+    });
+
+    const earlier = inStore(page, method, arg);
+    await page.waitForRequest(path);
+    await inStore(page, 'reset');
+    scan.release();
+    await earlier;
+
+    const { scanError, isScanning } = await page.evaluate(async () => {
+      const { default: useScanStore } = await import('/src/context/scanStore.js');
+      return useScanStore.getState();
+    });
+    expect({ scanError, isScanning }).toEqual({ scanError: null, isScanning: false });
+  });
+}

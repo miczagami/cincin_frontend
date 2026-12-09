@@ -8,7 +8,7 @@ import useScanStore from '../../context/scanStore';
 export default function ScanSearchPage() {
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const { search, searchResults, isSearching, searchQuery, lookup, isLookingUp, lookupError } = useScanStore();
+  const { search, searchResults, isSearching, searchQuery, lookup, isLookingUp, lookupError, pickBottle } = useScanStore();
   const [query, setQuery] = useState(searchQuery || '');
 
   useEffect(() => {
@@ -17,7 +17,7 @@ export default function ScanSearchPage() {
   }, [query, search]);
 
   const handleSelect = (bottle) => {
-    useScanStore.setState({ scanResult: { topCandidate: bottle, candidates: [bottle] }, confirmedBottle: null });
+    pickBottle(bottle);
     navigate('/scan/confirm');
   };
 

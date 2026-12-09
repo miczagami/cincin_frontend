@@ -39,8 +39,8 @@ async function inStore(page, method, arg) {
     } else if (method) {
       await store[method](arg);
     }
-    const { confirmedBottle, scanResult } = useScanStore.getState();
-    return { confirmed: confirmedBottle?.id ?? null, scanned: scanResult?.topCandidate?.id ?? null };
+    const { confirmedBottle, scanResult, isSourcing } = useScanStore.getState();
+    return { confirmed: confirmedBottle?.id ?? null, scanned: scanResult?.topCandidate?.id ?? null, sourcing: isSourcing };
   }, { method, arg });
 }
 
@@ -58,7 +58,7 @@ test("an earlier bottle's confirm that answers last doesn't replace the bottle c
   penfolds.release();
   await earlier;
 
-  expect(await inStore(page)).toEqual({ confirmed: 'cloudy', scanned: null });
+  expect(await inStore(page)).toEqual({ confirmed: 'cloudy', scanned: null, sourcing: false });
 });
 
 test('a confirm still answering when the store is reset leaves no bottle', async ({ page }) => {
@@ -71,7 +71,7 @@ test('a confirm still answering when the store is reset leaves no bottle', async
   penfolds.release();
   await earlier;
 
-  expect(await inStore(page)).toEqual({ confirmed: null, scanned: null });
+  expect(await inStore(page)).toEqual({ confirmed: null, scanned: null, sourcing: false });
 });
 
 test('a label scanned after a bottle was opened from Discover is the bottle shown, not the one opened', async ({ page }) => {
@@ -82,7 +82,7 @@ test('a label scanned after a bottle was opened from Discover is the bottle show
   const imageBase64 = fs.readFileSync(new URL('small-label-with-gps.jpg', FIXTURES)).toString('base64');
   const bottles = await inStore(page, 'scanLabel', imageBase64);
 
-  expect(bottles).toEqual({ confirmed: null, scanned: 'penfolds' });
+  expect(bottles).toEqual({ confirmed: null, scanned: 'penfolds', sourcing: false });
 });
 
 test('a barcode scanned after a bottle was opened from Discover is the bottle shown, not the one opened', async ({ page }) => {
@@ -92,5 +92,55 @@ test('a barcode scanned after a bottle was opened from Discover is the bottle sh
 
   const bottles = await inStore(page, 'scanBarcode', '9300000000000');
 
-  expect(bottles).toEqual({ confirmed: null, scanned: 'penfolds' });
+  expect(bottles).toEqual({ confirmed: null, scanned: 'penfolds', sourcing: false });
+});
+
+// A bottle the player scans or picks while a Discover bottle is still loading is the one kept
+for (const [how, method, arg] of [
+  ['a label is scanned', 'scanLabel', fs.readFileSync(new URL('small-label-with-gps.jpg', FIXTURES)).toString('base64')],
+  ['a barcode is scanned', 'scanBarcode', '9300000000000'],
+  ['a bottle is picked from search', 'pickBottle', CLOUDY],
+]) {
+  test(`a confirm still answering when ${how} doesn't replace the bottle scanned or picked`, async ({ page }) => {
+    const penfolds = hold();
+    await answerConfirms(page, { penfolds });
+    await page.route('**/api/scan/label', (route) => route.fulfill({ json: { scanId: 'scan-1', confidence: 0.93, bottle: CLOUDY, alternatives: [] } }));
+    await page.route('**/api/scan/barcode', (route) => route.fulfill({ json: { scanId: 'scan-1', confidence: 1, bottle: CLOUDY, alternatives: [] } }));
+
+    const earlier = inStore(page, 'confirmBottle', 'penfolds');
+    await page.waitForRequest('**/api/scan/confirm/penfolds');
+    const scanned = await inStore(page, method, arg);
+    penfolds.release();
+    await earlier;
+
+    expect(scanned).toEqual({ confirmed: null, scanned: 'cloudy', sourcing: false });
+    expect(await inStore(page)).toEqual({ confirmed: null, scanned: 'cloudy', sourcing: false });
+  });
+}
+
+test("an earlier bottle's confirm that fails while a later one is still loading leaves it loading", async ({ page }) => {
+  const penfolds = hold();
+  const cloudy = hold();
+  await page.route('**/api/scan/confirm/*', async (route) => {
+    const id = route.request().url().split('/').pop();
+    if (id === PENFOLDS.id) {
+      await penfolds.promise;
+      await route.fulfill({ status: 500, json: { error: 'Something went wrong' } });
+    } else {
+      await cloudy.promise;
+      await route.fulfill({ json: { bottle: CLOUDY, noteRange: null } });
+    }
+  });
+
+  const earlier = inStore(page, 'confirmBottle', 'penfolds');
+  await page.waitForRequest('**/api/scan/confirm/penfolds');
+  const later = inStore(page, 'confirmBottle', 'cloudy');
+  await page.waitForRequest('**/api/scan/confirm/cloudy');
+  penfolds.release();
+  await earlier;
+
+  expect(await inStore(page)).toEqual({ confirmed: null, scanned: null, sourcing: true });
+  cloudy.release();
+  await later;
+  expect(await inStore(page)).toEqual({ confirmed: 'cloudy', scanned: null, sourcing: false });
 });

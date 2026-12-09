@@ -38,8 +38,8 @@ async function fileToBase64(file) {
   return dataUrl.slice(dataUrl.indexOf(',') + 1);
 }
 
-// Each bottle asked for, or a reset, makes earlier confirms still answering stale: their bottle
-// must never replace the one the player chose since (#109)
+// Each bottle asked for, scanned or picked, or a reset, makes earlier confirms still answering
+// stale: their bottle must never replace the one the player chose since (#109)
 let confirmGeneration = 0;
 
 const useScanStore = create((set, get) => ({
@@ -57,7 +57,8 @@ const useScanStore = create((set, get) => ({
 
   scanLabel: async (imageFile) => {
     dropLabelPhoto();
-    set({ isScanning: true, scanError: null, scanResult: null, confirmedBottle: null });
+    confirmGeneration += 1;
+    set({ isScanning: true, scanError: null, scanResult: null, confirmedBottle: null, isSourcing: false });
     try {
       let image;
       try {
@@ -86,7 +87,8 @@ const useScanStore = create((set, get) => ({
 
   scanBarcode: async (barcodeData) => {
     dropLabelPhoto();
-    set({ isScanning: true, scanError: null, scanResult: null, confirmedBottle: null });
+    confirmGeneration += 1;
+    set({ isScanning: true, scanError: null, scanResult: null, confirmedBottle: null, isSourcing: false });
     try {
       const data = toScanResult(await scanApi.barcode({ barcode: barcodeData }));
       if (!data.topCandidate) {
@@ -108,6 +110,12 @@ const useScanStore = create((set, get) => ({
       const results = await scanApi.search({ q: query });
       set({ searchResults: Array.isArray(results) ? results : [], isSearching: false });
     } catch { set({ isSearching: false, searchResults: [] }); }
+  },
+
+  // A bottle picked from the search's results, shown as a scan of it would be
+  pickBottle: (bottle) => {
+    confirmGeneration += 1;
+    set({ scanResult: { topCandidate: bottle, candidates: [bottle] }, confirmedBottle: null, isSourcing: false });
   },
 
   clearScanError: () => set({ scanError: null }),
@@ -134,10 +142,11 @@ const useScanStore = create((set, get) => ({
     set({ isSourcing: true });
     try {
       const data = await scanApi.confirm(bottleId);
-      if (generation !== confirmGeneration) return { success: false, error: 'Another bottle was chosen' };
+      if (generation !== confirmGeneration) return { success: false, superseded: true };
       set({ confirmedBottle: { ...data.bottle, noteRange: data.noteRange }, isSourcing: false });
       return { success: true, data };
     } catch (err) {
+      if (generation !== confirmGeneration) return { success: false, superseded: true };
       set({ isSourcing: false });
       return { success: false, error: err.message };
     }

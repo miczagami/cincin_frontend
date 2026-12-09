@@ -61,6 +61,8 @@ export default function ScanConfirmPage() {
   const handleConfirm = async () => {
     if (bottle.id) {
       const confirmResult = await confirmBottle(bottle.id);
+      // Another bottle was chosen while this one was confirming: that one is the player's now
+      if (confirmResult?.superseded) return;
       if (confirmResult && !confirmResult.success) {
         toast.error('Could not confirm bottle. Please try scanning again.');
         return;

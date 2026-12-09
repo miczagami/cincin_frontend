@@ -3,7 +3,7 @@
  * and its Play Now opens the scan confirm screen with the tasting's bottle (#109).
  */
 import { test, expect } from '@playwright/test';
-import { signIn, BOTTLE, BOTTLE_ID } from './helpers';
+import { signIn, toast, BOTTLE, BOTTLE_ID } from './helpers';
 
 /** A sponsored tasting as GET /commerce/feed sends it (cincin_backend commerceService). */
 const SPONSORED = {
@@ -163,6 +163,30 @@ test("a bottle picked from search after one was opened from Discover is the one 
   await expect(page.getByText(BOTTLE).first()).toBeVisible();
   await expect(page.getByText(CLOUDY)).toHaveCount(0);
   await expect(page.getByText(/^\d+%$/)).toHaveCount(1);
+});
+
+test("leaving a Confirm still answering for another Discover bottle shows no error on the one opened after", async ({ browser }) => {
+  const page = await openDiscover(browser, [SPONSORED_SEEDED, SPONSORED_CLOUDY]);
+  await playNow(page, 0).click();
+  await expect(page.getByText(BOTTLE).first()).toBeVisible();
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route(`**/api/scan/confirm/${BOTTLE_ID}`, async (route) => { await held; await route.continue(); });
+  const answered = page.waitForResponse(`**/api/scan/confirm/${BOTTLE_ID}`);
+  await page.getByRole('button', { name: /confirm/i }).click();
+  await page.goBack();
+  await playNow(page, 1).click();
+  await expect(page.getByText(CLOUDY).first()).toBeVisible();
+
+  release();
+  await answered;
+  // The old Confirm's answer is handled as it lands: give any toast it raises time to show
+  await page.waitForTimeout(1000);
+
+  await expect(page).toHaveURL(/\/scan\/confirm$/);
+  await expect(page.getByText(CLOUDY).first()).toBeVisible();
+  // Counted now: a toast closes itself, so waiting for none would pass once it had
+  expect(await toast(page, /could not confirm/i).count()).toBe(0);
 });
 
 test('the scan confirm screen opened with no scan and no bottle goes to the camera', async ({ browser }) => {

@@ -5,6 +5,7 @@
  */
 import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
+import { hold } from './helpers';
 
 const FIXTURES = new URL('../fixtures/', import.meta.url);
 const PENFOLDS = { id: 'penfolds', name: 'Penfolds Bin 389' };
@@ -17,12 +18,6 @@ async function answerConfirms(page, held = {}) {
     await held[id]?.promise;
     await route.fulfill({ json: { bottle: id === CLOUDY.id ? CLOUDY : PENFOLDS, noteRange: null } });
   });
-}
-
-function hold() {
-  let release;
-  const promise = new Promise((resolve) => { release = resolve; });
-  return { promise, release };
 }
 
 /**

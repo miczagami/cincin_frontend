@@ -228,3 +228,10 @@ export function keepOfflineGames(page, games) {
     };
   }), { games, version: OFFLINE_DB_VERSION });
 }
+
+/** A promise held until its `release` is called: a route that awaits it answers only then. */
+export function hold() {
+  let release;
+  const promise = new Promise((resolve) => { release = resolve; });
+  return { promise, release };
+}

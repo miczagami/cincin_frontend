@@ -3,7 +3,7 @@
  * and its Play Now opens the scan confirm screen with the tasting's bottle (#109).
  */
 import { test, expect } from '@playwright/test';
-import { signIn, toast, BOTTLE, BOTTLE_ID } from './helpers';
+import { signIn, toast, hold, BOTTLE, BOTTLE_ID } from './helpers';
 
 /** A sponsored tasting as GET /commerce/feed sends it (cincin_backend commerceService). */
 const SPONSORED = {
@@ -74,14 +74,13 @@ test("a Discover bottle that can't be loaded tells the player and goes back to D
 
 test("while a Discover bottle loads, the confirm screen says so rather than showing nothing", async ({ browser }) => {
   const page = await openDiscover(browser, [SPONSORED_SEEDED]);
-  let release;
-  const held = new Promise((resolve) => { release = resolve; });
-  await page.route('**/api/scan/confirm/**', async (route) => { await held; await route.continue(); });
+  const held = hold();
+  await page.route('**/api/scan/confirm/**', async (route) => { await held.promise; await route.continue(); });
 
   await page.getByRole('button', { name: 'Play Now' }).click();
 
   await expect(page.getByRole('status')).toContainText(/opening/i);
-  release();
+  held.release();
   await expect(page.getByText(BOTTLE).first()).toBeVisible();
   await expect(page.getByRole('status')).toHaveCount(0);
 });
@@ -169,16 +168,15 @@ test("leaving a Confirm still answering for another Discover bottle shows no err
   const page = await openDiscover(browser, [SPONSORED_SEEDED, SPONSORED_CLOUDY]);
   await playNow(page, 0).click();
   await expect(page.getByText(BOTTLE).first()).toBeVisible();
-  let release;
-  const held = new Promise((resolve) => { release = resolve; });
-  await page.route(`**/api/scan/confirm/${BOTTLE_ID}`, async (route) => { await held; await route.continue(); });
+  const held = hold();
+  await page.route(`**/api/scan/confirm/${BOTTLE_ID}`, async (route) => { await held.promise; await route.continue(); });
   const answered = page.waitForResponse(`**/api/scan/confirm/${BOTTLE_ID}`);
   await page.getByRole('button', { name: /confirm/i }).click();
   await page.goBack();
   await playNow(page, 1).click();
   await expect(page.getByText(CLOUDY).first()).toBeVisible();
 
-  release();
+  held.release();
   await answered;
   // The old Confirm's answer is handled as it lands: give any toast it raises time to show
   await page.waitForTimeout(1000);
@@ -197,9 +195,8 @@ for (const [ends, answer] of [
     const page = await openDiscover(browser, [SPONSORED_SEEDED, SPONSORED_CLOUDY]);
     await playNow(page, 0).click();
     await expect(page.getByText(BOTTLE).first()).toBeVisible();
-    let release;
-    const held = new Promise((resolve) => { release = resolve; });
-    await page.route(`**/api/scan/source-notes/${BOTTLE_ID}`, async (route) => { await held; await answer(route); });
+    const held = hold();
+    await page.route(`**/api/scan/source-notes/${BOTTLE_ID}`, async (route) => { await held.promise; await answer(route); });
     const sourcing = page.waitForRequest(`**/api/scan/source-notes/${BOTTLE_ID}`);
     const answered = page.waitForResponse(`**/api/scan/source-notes/${BOTTLE_ID}`);
     await page.getByRole('button', { name: /confirm/i }).click();
@@ -208,7 +205,7 @@ for (const [ends, answer] of [
     await playNow(page, 1).click();
     await expect(page.getByText(CLOUDY).first()).toBeVisible();
 
-    release();
+    held.release();
     await answered;
     // The old Confirm carries on as its answer lands: give it time to move the player or warn if it would
     await page.waitForTimeout(1000);

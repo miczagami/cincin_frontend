@@ -8,7 +8,7 @@
  * - Errors no longer silently fail
  */
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink, X } from 'lucide-react';
@@ -18,14 +18,17 @@ import { Button, Card, Pill, ScreenHeader, Spinner } from '../../components/ui';
 import BottlePhoto from '../../components/ui/BottlePhoto';
 import useScanStore from '../../context/scanStore';
 import useToast from '../../hooks/useToast';
-import useLeaveScan, { useScanNavigate } from './useLeaveScan';
+import useLeaveScan, { useCellarScan, useScanNavigate } from './useLeaveScan';
 
 export default function ScanConfirmPage() {
   const navigate = useNavigate();
   const scanNavigate = useScanNavigate();
   const leaveScan = useLeaveScan();
+  // Started from the Cellar, to look the bottle up: adding it to the Cellar comes first, playing second
+  const forCellar = useCellarScan();
   const { t } = useTranslation();
-  const { scanResult, confirmedBottle, confirmBottle, sourceNotes, isSourcing, reset } = useScanStore();
+  const { scanResult, confirmedBottle, confirmBottle, sourceNotes, isSourcing, reset, addToCellar } = useScanStore();
+  const [adding, setAdding] = useState(false);
   const toast = useToast();
 
   // Opened with no bottle (a reload, an old link): to the camera. Only on opening: when the player
@@ -61,6 +64,23 @@ export default function ScanConfirmPage() {
     const { confirmedBottle: confirmed } = useScanStore.getState();
     navigate('/game/setup', { state: { bottle: confirmed || bottle, noteRange: confirmed?.noteRange ?? bottle.noteRange ?? null } });
   };
+
+  // Into the Cellar without a game: back to the Cellar when the scan began there, else to the Cellar
+  // in the scan's place, so Back from it goes where the scan began
+  const handleAddToCellar = async () => {
+    setAdding(true);
+    const result = await addToCellar(bottle.id);
+    if (!result.success) {
+      setAdding(false);
+      toast.error(result.error || t('scan.addFailed'));
+      return;
+    }
+    toast.success(t('scan.addedToCellar'));
+    if (forCellar) leaveScan();
+    else { reset(); navigate('/cellar', { replace: true }); }
+  };
+
+  const searchAgain = () => { reset(); scanNavigate('/scan/search'); };
 
   return (
     <div className="min-h-full bg-cin-espresso px-gutter pt-3 pb-10 animate-fade-in">
@@ -136,14 +156,27 @@ export default function ScanConfirmPage() {
           </a>
         ) : null}
 
-        <div className="mt-6 space-y-3">
-          <Button onClick={handleConfirm} disabled={isSourcing}>
-            {isSourcing ? t('scan.sourcingNotes') : t('scan.confirmAndSetup', 'Confirm & Setup Game')}
-          </Button>
-          <Button variant="outline" onClick={() => { reset(); scanNavigate('/scan/search'); }}>
-            {t('scan.searchManually', 'Search Manually')}
-          </Button>
-        </div>
+        {forCellar && bottle.id ? (
+          <div className="mt-6 space-y-3">
+            <Button onClick={handleAddToCellar} loading={adding}>{t('scan.addToCellar')}</Button>
+            <Button variant="outline" onClick={handleConfirm} disabled={isSourcing || adding}>
+              {isSourcing ? t('scan.sourcingNotes') : t('scan.playThisBottle')}
+            </Button>
+            <Button variant="text" onClick={searchAgain} disabled={adding}>{t('scan.searchManually', 'Search Manually')}</Button>
+          </div>
+        ) : (
+          <div className="mt-6 space-y-3">
+            <Button onClick={handleConfirm} disabled={isSourcing || adding}>
+              {isSourcing ? t('scan.sourcingNotes') : t('scan.confirmAndSetup', 'Confirm & Setup Game')}
+            </Button>
+            <Button variant="outline" onClick={searchAgain} disabled={adding}>
+              {t('scan.searchManually', 'Search Manually')}
+            </Button>
+            {bottle.id && (
+              <Button variant="text" onClick={handleAddToCellar} loading={adding}>{t('scan.justSaveToCellar')}</Button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -135,12 +135,14 @@ function Notes({ bottle, onSaveNotes }) {
   );
 }
 
-export default function CellarCard({ bottle, onSave, onBuy }) {
+/** `justAdded`: the bottle the player has just added from a scan, marked so they see where it went */
+export default function CellarCard({ bottle, onSave, onBuy, justAdded = false }) {
   const activity = activityLine(bottle);
   const headingId = useId();
   const details = detailLine(bottle);
   return (
-    <article aria-labelledby={headingId} className="cin-card p-3.5 space-y-3">
+    <article aria-labelledby={headingId} className={`cin-card p-3.5 space-y-3 ${justAdded ? 'border-cin-gold' : ''}`}>
+      {justAdded && <p className="text-[11px] font-display font-bold text-cin-gold">✓ Just added</p>}
       <div className="flex gap-3">
         <StyleTile bottle={bottle} />
         <div className="flex-1 min-w-0">

@@ -32,7 +32,8 @@ test('a new player is told how bottles land in their Cellar', async ({ page }) =
   await expect(page.getByRole('heading', { name: 'Cellar', level: 1 })).toBeVisible();
   await expect(page.getByText('No bottles yet')).toBeVisible();
   await page.getByRole('button', { name: 'Scan a Bottle' }).click();
-  await expect(page).toHaveURL(/\/scan$/);
+  // A scan from the Cellar is to look the bottle up: it ends in Add to Cellar (researchScan.spec.js)
+  await expect(page).toHaveURL(/\/scan\?for=cellar$/);
 });
 
 test('a played bottle shows its game, the notes found, and a rating and note that persist', async ({ page }) => {

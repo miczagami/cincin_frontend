@@ -361,6 +361,8 @@ export const cellar = {
   list: () => api.get('/cellar'),
   /** Save the player's rating (1–5 or null) and/or note (or null) for a bottle in their Cellar */
   save: (bottleId, changes) => api.put(`/cellar/${encodeURIComponent(bottleId)}`, changes),
+  /** Put a bottle in the player's Cellar without playing it (a scan to look it up): { bottleId } */
+  add: (bottleId) => api.post(`/cellar/${encodeURIComponent(bottleId)}`),
 };
 
 // ═══════════════════════════════════════════

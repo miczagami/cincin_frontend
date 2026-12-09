@@ -43,7 +43,7 @@ export default function DiscoveryPage() {
     }
     // Navigate to scan confirm with the bottle pre-loaded
     // The scan confirm page handles starting a game from here
-    navigate('/scan/confirm', { state: { bottleId: item.bottleId, fromDiscovery: true } });
+    navigate('/scan/confirm', { state: { bottleId: item.bottle?.id, fromDiscovery: true } });
   };
 
   return (

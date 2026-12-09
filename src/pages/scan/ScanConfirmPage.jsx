@@ -9,7 +9,7 @@
  */
 
 import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink } from 'lucide-react';
 import { Button, Card, Pill, ScreenHeader, Spinner } from '../../components/ui';
@@ -21,16 +21,38 @@ import useToast from '../../hooks/useToast';
 
 export default function ScanConfirmPage() {
   const navigate = useNavigate();
+  // A bottle chosen elsewhere (a Discover tasting, #109) rather than scanned: loaded here by its id
+  const bottleId = useLocation().state?.bottleId;
   const { t } = useTranslation();
   const { scanResult, confirmedBottle, confirmBottle, sourceNotes, isSourcing, reset } = useScanStore();
   const toast = useToast();
 
   useEffect(() => {
-    if (!scanResult && !confirmedBottle) navigate('/scan');
-  }, [scanResult, confirmedBottle, navigate]);
+    if (scanResult || confirmedBottle) return undefined;
+    if (!bottleId) {
+      navigate('/scan');
+      return undefined;
+    }
+    let cancelled = false;
+    confirmBottle(bottleId).then((result) => {
+      if (cancelled || result.success) return;
+      toast.error("Couldn't open this bottle. Try another tasting.");
+      navigate('/discover');
+    });
+    return () => { cancelled = true; };
+    // toast is a new object each render: the load runs once per bottle, not on every render
+  }, [scanResult, confirmedBottle, bottleId, confirmBottle, navigate]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const bottle = confirmedBottle || scanResult?.topCandidate || scanResult?.candidates?.[0];
-  if (!bottle) return null;
+  if (!bottle) {
+    if (!bottleId) return null;
+    return (
+      <div role="status" className="min-h-full bg-cin-espresso flex flex-col items-center justify-center gap-3 py-16">
+        <Spinner />
+        <p className="text-sm text-cin-muted font-body">Opening this bottle…</p>
+      </div>
+    );
+  }
 
   const pct = Math.round((bottle.confidence || bottle.score || 0.9) * 100);
   const color = pct >= 80 ? 'green' : pct >= 50 ? 'orange' : 'red';
@@ -88,7 +110,8 @@ export default function ScanConfirmPage() {
                   {[bottle.varietal, bottle.vintage].filter(Boolean).join(' · ')}
                 </p>
               </div>
-              <Pill color={color}>{pct}%</Pill>
+              {/* How sure the scan was: none for a bottle that wasn't scanned (#109) */}
+              {scanResult && <Pill color={color}>{pct}%</Pill>}
             </div>
             {tags.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">

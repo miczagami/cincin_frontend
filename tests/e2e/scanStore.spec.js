@@ -8,6 +8,8 @@ import { test, expect } from '@playwright/test';
 import { hold } from './helpers';
 
 const FIXTURES = new URL('../fixtures/', import.meta.url);
+/** A photo of a label, as scanLabel is called with it in the page (see inStore) */
+const LABEL_BASE64 = fs.readFileSync(new URL('small-label-with-gps.jpg', FIXTURES)).toString('base64');
 const PENFOLDS = { id: 'penfolds', name: 'Penfolds Bin 389' };
 const CLOUDY = { id: 'cloudy', name: 'Cloudy Bay Sauvignon Blanc' };
 
@@ -74,8 +76,7 @@ test('a label scanned after a bottle was opened from Discover is the bottle show
   await page.route('**/api/scan/label', (route) => route.fulfill({ json: { scanId: 'scan-1', confidence: 0.93, bottle: PENFOLDS, alternatives: [] } }));
   await inStore(page, 'confirmBottle', 'cloudy');
 
-  const imageBase64 = fs.readFileSync(new URL('small-label-with-gps.jpg', FIXTURES)).toString('base64');
-  const bottles = await inStore(page, 'scanLabel', imageBase64);
+  const bottles = await inStore(page, 'scanLabel', LABEL_BASE64);
 
   expect(bottles).toEqual({ confirmed: null, scanned: 'penfolds', sourcing: false });
 });
@@ -92,7 +93,7 @@ test('a barcode scanned after a bottle was opened from Discover is the bottle sh
 
 // A bottle the player scans or picks while a Discover bottle is still loading is the one kept
 for (const [how, method, arg] of [
-  ['a label is scanned', 'scanLabel', fs.readFileSync(new URL('small-label-with-gps.jpg', FIXTURES)).toString('base64')],
+  ['a label is scanned', 'scanLabel', LABEL_BASE64],
   ['a barcode is scanned', 'scanBarcode', '9300000000000'],
   ['a bottle is picked from search', 'pickBottle', CLOUDY],
 ]) {
@@ -165,42 +166,28 @@ test("an earlier bottle's tasting notes answering after another bottle was chose
 
 // A scan still answering when the player moves on, such as opening a bottle from Discover, is dropped
 for (const [what, method, arg, path] of [
-  ['label', 'scanLabel', fs.readFileSync(new URL('small-label-with-gps.jpg', FIXTURES)).toString('base64'), '**/api/scan/label'],
+  ['label', 'scanLabel', LABEL_BASE64, '**/api/scan/label'],
   ['barcode', 'scanBarcode', '9300000000000', '**/api/scan/barcode'],
 ]) {
-  test(`a ${what} scan answering after the store is reset leaves no bottle`, async ({ page }) => {
+  /** Starts the scan with its answer held, resets the store, then lets the scan `answer` */
+  async function scanThenReset(page, answer) {
     const scan = hold();
-    await page.route(path, async (route) => {
-      await scan.promise;
-      await route.fulfill({ json: { scanId: 'scan-1', confidence: 0.9, bottle: PENFOLDS, alternatives: [] } });
-    });
-
+    await page.route(path, async (route) => { await scan.promise; await answer(route); });
     const earlier = inStore(page, method, arg);
     await page.waitForRequest(path);
     await inStore(page, 'reset');
     scan.release();
     await earlier;
+  }
+
+  test(`a ${what} scan answering after the store is reset leaves no bottle`, async ({ page }) => {
+    await scanThenReset(page, (route) => route.fulfill({ json: { scanId: 'scan-1', confidence: 0.9, bottle: PENFOLDS, alternatives: [] } }));
 
     expect(await inStore(page)).toEqual({ confirmed: null, scanned: null, sourcing: false });
   });
-}
 
-for (const [what, method, arg, path] of [
-  ['label', 'scanLabel', fs.readFileSync(new URL('small-label-with-gps.jpg', FIXTURES)).toString('base64'), '**/api/scan/label'],
-  ['barcode', 'scanBarcode', '9300000000000', '**/api/scan/barcode'],
-]) {
   test(`a ${what} scan failing after the store is reset leaves no scan error`, async ({ page }) => {
-    const scan = hold();
-    await page.route(path, async (route) => {
-      await scan.promise;
-      await route.fulfill({ status: 500, json: { error: 'Something went wrong' } });
-    });
-
-    const earlier = inStore(page, method, arg);
-    await page.waitForRequest(path);
-    await inStore(page, 'reset');
-    scan.release();
-    await earlier;
+    await scanThenReset(page, (route) => route.fulfill({ status: 500, json: { error: 'Something went wrong' } }));
 
     const { scanError, isScanning } = await page.evaluate(async () => {
       const { default: useScanStore } = await import('/src/context/scanStore.js');

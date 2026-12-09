@@ -89,6 +89,39 @@ test("Back from Discover after a bottle couldn't be loaded doesn't try to open t
   expect(tries).toBe(triesBeforeBack);
 });
 
+test("after a Discover bottle that couldn't be loaded, one Back leaves Discover", async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com');
+  await page.route('**/api/commerce/feed*', (route) => route.fulfill({ json: { items: [SPONSORED_SEEDED], total: 1 } }));
+  await page.route('**/api/scan/confirm/**', (route) => route.fulfill({ status: 404, json: { error: 'Bottle not found' } }));
+  await page.goto('/');
+  await page.locator('a[href="/discover"]').click();
+  await page.getByRole('button', { name: 'Play Now' }).click();
+  await expect(page.getByText(/couldn.t open this bottle/i)).toBeVisible();
+  await expect(page).toHaveURL(/\/discover$/);
+
+  await page.goBack();
+
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("a Discover bottle reopened with nothing before it that can't be loaded goes to Discover", async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com');
+  await page.route('**/api/commerce/feed*', (route) => route.fulfill({ json: { items: [SPONSORED_SEEDED], total: 1 } }));
+  await page.route('**/api/scan/confirm/**', (route) => route.fulfill({ status: 404, json: { error: 'Bottle not found' } }));
+  // A page just loaded is the first place in the app's history: the confirm screen of a Discover
+  // bottle put there, as a browser restoring a closed tab might
+  await page.goto('/');
+  await expect(page.locator('nav a[href="/scan"]')).toBeVisible();
+  await page.evaluate((bottleId) => {
+    const state = { usr: { bottleId, fromDiscovery: true }, key: 'first', idx: 0 };
+    window.history.replaceState(state, '', '/scan/confirm');
+    window.dispatchEvent(new PopStateEvent('popstate', { state }));
+  }, BOTTLE_ID);
+
+  await expect(page.getByText(/couldn.t open this bottle/i)).toBeVisible();
+  await expect(page).toHaveURL(/\/discover$/);
+});
+
 test("while a Discover bottle loads, the confirm screen says so rather than showing nothing", async ({ browser }) => {
   const page = await openDiscover(browser, [SPONSORED_SEEDED]);
   const held = hold();

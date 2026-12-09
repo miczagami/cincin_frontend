@@ -47,8 +47,10 @@ export default function ScanConfirmPage() {
     confirmBottle(bottleId).then((result) => {
       if (cancelled || result.success) return;
       toast.error("Couldn't open this bottle. Try another tasting.");
-      // In place of this screen, so Back from Discover doesn't open the failed bottle again
-      navigate('/discover', { replace: true });
+      // Back to the Discover it was opened from, so Discover isn't in history twice; with nothing
+      // before this screen, Discover takes its place, so Back doesn't open the failed bottle again
+      if (window.history.state?.idx > 0) navigate(-1);
+      else navigate('/discover', { replace: true });
     });
     return () => { cancelled = true; };
   }, []);

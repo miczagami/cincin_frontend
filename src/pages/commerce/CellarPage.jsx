@@ -7,10 +7,11 @@
  * (utils/cellar.js).
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronDown, Plus, Search, X } from 'lucide-react';
 import useCellar from '../../hooks/useCellar';
+import useScanStore from '../../context/scanStore';
 import CellarCard from '../../components/cellar/CellarCard';
 import { Button, EmptyState, Spinner } from '../../components/ui';
 import { SORTS, cellarView, visibleFilters } from '../../utils/cellar';
@@ -47,6 +48,15 @@ export default function CellarPage() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [sort, setSort] = useState('recent');
+  // The bottle just added from a scan (Scan / Log): marked, and scrolled to once the Cellar loads
+  const [justAdded] = useState(() => useScanStore.getState().cellarAdded);
+  useEffect(() => {
+    if (justAdded) useScanStore.setState({ cellarAdded: null }); // marked this visit only
+  }, [justAdded]);
+  useEffect(() => {
+    if (!justAdded || status !== 'ready') return;
+    document.getElementById(`cellar-${justAdded}`)?.scrollIntoView({ block: 'nearest' });
+  }, [justAdded, status]);
 
   const filters = useMemo(() => visibleFilters(bottles), [bottles]);
   // A chip that empties (its last bottle re-rated, say) falls back to All
@@ -62,7 +72,7 @@ export default function CellarPage() {
         <h1 className="text-title font-display font-extrabold text-cin-cream">Cellar</h1>
         <button
           type="button"
-          onClick={() => navigate('/scan')}
+          onClick={() => navigate('/scan?for=cellar')}
           className="flex-shrink-0 inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-full bg-cin-gold text-cin-espresso text-sm font-display font-bold"
         >
           <Plus className="w-4 h-4" strokeWidth={2.6} aria-hidden="true" />
@@ -128,7 +138,7 @@ export default function CellarPage() {
             icon="🍷"
             title="No bottles yet"
             subtitle="Scan a bottle or play one with your table, and it lands here to rate, note and buy again."
-            action={<Button variant="outline" onClick={() => navigate('/scan')}>Scan a Bottle</Button>}
+            action={<Button variant="outline" onClick={() => navigate('/scan?for=cellar')}>Scan a Bottle</Button>}
           />
         ) : shown.length === 0 ? (
           <EmptyState
@@ -139,8 +149,8 @@ export default function CellarPage() {
         ) : (
           <ul className="cin-grid-list cin-grid-list-lg" aria-label="Your bottles">
             {shown.map((bottle) => (
-              <li key={bottle.bottleId}>
-                <CellarCard bottle={bottle} onSave={save} onBuy={buy} />
+              <li key={bottle.bottleId} id={`cellar-${bottle.bottleId}`}>
+                <CellarCard bottle={bottle} onSave={save} onBuy={buy} justAdded={bottle.bottleId === justAdded} />
               </li>
             ))}
           </ul>

@@ -17,7 +17,7 @@ export default function ScanSearchPage() {
   }, [query, search]);
 
   const handleSelect = (bottle) => {
-    useScanStore.setState({ scanResult: { topCandidate: bottle, candidates: [bottle] } });
+    useScanStore.setState({ scanResult: { topCandidate: bottle, candidates: [bottle] }, confirmedBottle: null });
     navigate('/scan/confirm');
   };
 

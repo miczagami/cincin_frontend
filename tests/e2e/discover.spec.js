@@ -144,6 +144,27 @@ test("Play Now after a bottle was picked from search opens the tasting's bottle,
   await expect(page.getByText(/^\d+%$/)).toHaveCount(0);
 });
 
+test("a bottle picked from search after one was opened from Discover is the one shown, with its scan confidence", async ({ browser }) => {
+  const page = await signIn(browser, 'player2@test.com');
+  await page.route('**/api/commerce/feed*', (route) => route.fulfill({ json: { items: [SPONSORED_CLOUDY], total: 1 } }));
+  await page.goto('/');
+  await page.locator('a[href="/discover"]').click();
+  await playNow(page, 0).click();
+  await expect(page.getByText(CLOUDY).first()).toBeVisible();
+  await page.goBack();
+  await page.goBack();
+  await page.locator('nav a[href="/scan"]').click();
+  await page.getByRole('button', { name: /^search$/i }).click();
+  await page.locator('input').first().fill('Penfolds');
+
+  await page.getByText(BOTTLE).first().click();
+
+  await expect(page).toHaveURL(/\/scan\/confirm$/);
+  await expect(page.getByText(BOTTLE).first()).toBeVisible();
+  await expect(page.getByText(CLOUDY)).toHaveCount(0);
+  await expect(page.getByText(/^\d+%$/)).toHaveCount(1);
+});
+
 test('the scan confirm screen opened with no scan and no bottle goes to the camera', async ({ browser }) => {
   const page = await signIn(browser, 'player2@test.com');
 

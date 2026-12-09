@@ -38,6 +38,10 @@ async function fileToBase64(file) {
   return dataUrl.slice(dataUrl.indexOf(',') + 1);
 }
 
+// Each bottle asked for, or a reset, makes earlier confirms still answering stale: their bottle
+// must never replace the one the player chose since (#109)
+let confirmGeneration = 0;
+
 const useScanStore = create((set, get) => ({
   scanResult: null,
   confirmedBottle: null,
@@ -53,7 +57,7 @@ const useScanStore = create((set, get) => ({
 
   scanLabel: async (imageFile) => {
     dropLabelPhoto();
-    set({ isScanning: true, scanError: null, scanResult: null });
+    set({ isScanning: true, scanError: null, scanResult: null, confirmedBottle: null });
     try {
       let image;
       try {
@@ -82,7 +86,7 @@ const useScanStore = create((set, get) => ({
 
   scanBarcode: async (barcodeData) => {
     dropLabelPhoto();
-    set({ isScanning: true, scanError: null, scanResult: null });
+    set({ isScanning: true, scanError: null, scanResult: null, confirmedBottle: null });
     try {
       const data = toScanResult(await scanApi.barcode({ barcode: barcodeData }));
       if (!data.topCandidate) {
@@ -126,9 +130,11 @@ const useScanStore = create((set, get) => ({
   },
 
   confirmBottle: async (bottleId) => {
+    const generation = ++confirmGeneration;
     set({ isSourcing: true });
     try {
       const data = await scanApi.confirm(bottleId);
+      if (generation !== confirmGeneration) return { success: false, error: 'Another bottle was chosen' };
       set({ confirmedBottle: { ...data.bottle, noteRange: data.noteRange }, isSourcing: false });
       return { success: true, data };
     } catch (err) {
@@ -166,6 +172,7 @@ const useScanStore = create((set, get) => ({
   },
 
   reset: () => {
+    confirmGeneration += 1;
     dropLabelPhoto();
     set({
     scanResult: null, confirmedBottle: null, searchResults: [], searchQuery: '',

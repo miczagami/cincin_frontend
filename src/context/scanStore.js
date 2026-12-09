@@ -127,7 +127,8 @@ const useScanStore = create((set, get) => ({
   // A bottle picked from the search's results, shown as a scan of it would be
   pickBottle: (bottle) => {
     supersedeAnswers();
-    set({ scanResult: { topCandidate: bottle, candidates: [bottle] }, confirmedBottle: null, isSourcing: false });
+    // A scan still answering is dropped: the camera is ready again, not left identifying it
+    set({ scanResult: { topCandidate: bottle, candidates: [bottle] }, confirmedBottle: null, isSourcing: false, isScanning: false });
   },
 
   clearScanError: () => set({ scanError: null }),
@@ -151,7 +152,8 @@ const useScanStore = create((set, get) => ({
 
   confirmBottle: async (bottleId) => {
     const generation = supersedeAnswers();
-    set({ isSourcing: true });
+    // A scan still answering is dropped for this bottle: the camera isn't left identifying it
+    set({ isSourcing: true, isScanning: false });
     try {
       const data = await scanApi.confirm(bottleId);
       if (isStale(generation)) return supersededResult();

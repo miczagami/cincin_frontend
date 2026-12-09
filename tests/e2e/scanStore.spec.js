@@ -196,3 +196,30 @@ for (const [what, method, arg, path] of [
     expect({ scanError, isScanning }).toEqual({ scanError: null, isScanning: false });
   });
 }
+
+// A scan the player moves on from by choosing a bottle another way leaves the camera ready to scan again
+for (const [how, method, arg] of [
+  ['a bottle is picked from search', 'pickBottle', CLOUDY],
+  ['a bottle is asked for by its id', 'confirmBottle', 'cloudy'],
+]) {
+  test(`a label scan answering after ${how} leaves the scan screen ready`, async ({ page }) => {
+    await answerConfirms(page);
+    const scan = hold();
+    await page.route('**/api/scan/label', async (route) => {
+      await scan.promise;
+      await route.fulfill({ json: { scanId: 'scan-1', confidence: 0.9, bottle: PENFOLDS, alternatives: [] } });
+    });
+
+    const earlier = inStore(page, 'scanLabel', LABEL_BASE64);
+    await page.waitForRequest('**/api/scan/label');
+    await inStore(page, method, arg);
+    scan.release();
+    await earlier;
+
+    const isScanning = await page.evaluate(async () => {
+      const { default: useScanStore } = await import('/src/context/scanStore.js');
+      return useScanStore.getState().isScanning;
+    });
+    expect(isScanning).toBe(false);
+  });
+}

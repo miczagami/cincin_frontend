@@ -96,11 +96,13 @@ function S({ children }) {
   return <Suspense fallback={<RouteSpinner />}>{children}</Suspense>;
 }
 
-// The shell's width per screen (ViewportFrame.jsx), from 600px wide: game screens and forms stay
-// phone-sized (480px, the default); content screens get 720px; lists that go to two columns on a
-// desktop get 1080px.
-const CONTENT = { width: 'content' };
-const WIDE = { width: 'wide' };
+// The app's screens (AppShell.jsx) as against its focused flows (ViewportFrame.jsx). SECONDARY: a
+// screen reached from a tab, with its own Back and no tab bar on a phone (the rail or sidebar stays
+// from a tablet up). NARROW: settings and lists of rows, kept to a readable width.
+const SECONDARY = { secondary: true };
+// A short form (signing in, the age check): centred top to bottom from a tablet up
+const CENTER = { center: true };
+const SECONDARY_NARROW = { secondary: true, narrow: true };
 
 const router = createBrowserRouter([
   // Every route renders in the app shell, sized to the visible screen
@@ -119,23 +121,24 @@ const router = createBrowserRouter([
             path: '/auth',
             children: [
               { index: true, element: <RedirectIfAuth><S><SplashPage /></S></RedirectIfAuth> },
-              { path: 'signup', element: <RedirectIfAuth><S><SignUpPage /></S></RedirectIfAuth> },
+              { path: 'signup', element: <RedirectIfAuth><S><SignUpPage /></S></RedirectIfAuth>, handle: CENTER },
               // Not RedirectIfAuth: the account is made here, and the step then goes on to the age check
-              { path: 'agree', element: <S><AgreePage /></S> },
-              { path: 'login', element: <RedirectIfAuth><S><LoginPage /></S></RedirectIfAuth> },
-              { path: 'forgot-password', element: <S><ForgotPasswordPage /></S> },
-              { path: 'verify-email', element: <S><VerifyEmailPage /></S> },
-              { path: 'age-verify', element: <S><AgeVerifyPage /></S> },
-              { path: 'notifications', element: <S><NotificationsOnboardPage /></S> },
+              { path: 'agree', element: <S><AgreePage /></S>, handle: CENTER },
+              { path: 'login', element: <RedirectIfAuth><S><LoginPage /></S></RedirectIfAuth>, handle: CENTER },
+              { path: 'forgot-password', element: <S><ForgotPasswordPage /></S>, handle: CENTER },
+              { path: 'verify-email', element: <S><VerifyEmailPage /></S>, handle: CENTER },
+              { path: 'age-verify', element: <S><AgeVerifyPage /></S>, handle: CENTER },
+              { path: 'notifications', element: <S><NotificationsOnboardPage /></S>, handle: CENTER },
             ],
           },
 
-          // ── Authenticated routes (with bottom nav via AppShell) ──
+          // ── The app's screens: the navigation (bottom bar, rail or sidebar by width) and the page ──
           {
             element: <RequireAuth><AppShell /></RequireAuth>,
-            handle: { nav: true, ...CONTENT },
+            handle: { layout: 'app' },
             children: [
-              { path: '/', element: <S><HomePage /></S>, handle: WIDE },
+              // The tabs
+              { path: '/', element: <S><HomePage /></S> },
               { path: '/clubs', element: <S><ClubsListPage /></S> },
               { path: '/clubs/join', element: <S><ClubsListPage /></S> }, // invite links: ?code=…
               { path: '/cellar', element: <S><CellarPage /></S> },
@@ -143,11 +146,23 @@ const router = createBrowserRouter([
               { path: '/buy', element: <Navigate to="/cellar" replace /> },
               { path: '/palate', element: <S><PalateLockedPage /></S> },
               { path: '/profile', element: <S><ProfilePage /></S> },
-              { path: '/notifications', element: <S><NotificationsPage /></S> },
+              // Reached from a tab
+              { path: '/notifications', element: <S><NotificationsPage /></S>, handle: SECONDARY_NARROW },
+              { path: '/game/open', element: <S><OpenGamesPage /></S>, handle: SECONDARY },
+              { path: '/game/history', element: <S><GameHistoryPage /></S>, handle: SECONDARY },
+              { path: '/discover', element: <S><DiscoveryPage /></S>, handle: SECONDARY },
+              { path: '/clubs/:clubId', element: <S><ClubDetailPage /></S>, handle: SECONDARY },
+              { path: '/palate/profile', element: <S><PalateProfilePage /></S>, handle: SECONDARY },
+              { path: '/settings', element: <S><SettingsPage /></S>, handle: SECONDARY_NARROW },
+              { path: '/settings/cached-bottles', element: <S><CachedBottlesPage /></S>, handle: SECONDARY_NARROW },
+              { path: '/subscription', element: <S><SubscriptionPage /></S>, handle: SECONDARY_NARROW },
+              { path: '/subscription/success', element: <S><SubscriptionPage /></S>, handle: SECONDARY_NARROW },
+              { path: '/subscription/cancel', element: <S><SubscriptionPage /></S>, handle: SECONDARY_NARROW },
             ],
           },
 
-          // ── Scan routes (full-screen, no bottom nav) ──
+          // ── Focused flows, with no navigation: one centred column from a tablet up (ViewportFrame.jsx) ──
+          // ── Scan ──
           {
             path: '/scan',
             children: [
@@ -157,72 +172,34 @@ const router = createBrowserRouter([
             ],
           },
 
-          // ── Game routes (full-screen, no bottom nav) ──
+          // ── A game ──
           {
             path: '/game',
             children: [
               { path: 'setup', element: <RequireAuth><S><GameSetupPage /></S></RequireAuth> },
               { path: 'join', element: <RequireAuth><S><JoinGamePage /></S></RequireAuth> },
-              { path: 'open', element: <RequireAuth><S><OpenGamesPage /></S></RequireAuth>, handle: WIDE },
               { path: 'lobby/:gameId', element: <RequireAuth><S><GameLobbyPage /></S></RequireAuth> },
               { path: 'play/:gameId', element: <RequireAuth><S><GamePlayPage /></S></RequireAuth> },
               { path: 'results/:gameId', element: <RequireAuth><S><GameResultsPage /></S></RequireAuth> },
-              { path: 'history', element: <RequireAuth><S><GameHistoryPage /></S></RequireAuth>, handle: WIDE },
             ],
           },
 
-          // ── Club routes (full-screen, no bottom nav) ──
+          // ── Club flows (no navigation) ──
           {
             path: '/clubs',
             children: [
               { path: 'create', element: <RequireAuth><S><ClubCreatePage /></S></RequireAuth> },
-              { path: ':clubId', element: <RequireAuth><S><ClubDetailPage /></S></RequireAuth>, handle: CONTENT },
-              { path: ':clubId/season-end/:seasonId', element: <RequireAuth><S><SeasonEndPage /></S></RequireAuth>, handle: CONTENT },
-              { path: ':clubId/season-end', element: <RequireAuth><S><SeasonEndPage /></S></RequireAuth>, handle: CONTENT },
+              { path: ':clubId/season-end/:seasonId', element: <RequireAuth><S><SeasonEndPage /></S></RequireAuth> },
+              { path: ':clubId/season-end', element: <RequireAuth><S><SeasonEndPage /></S></RequireAuth> },
             ],
           },
 
-          // ── Palate routes (full-screen) ──
+          // ── Palate Wrapped (no navigation) ──
           {
             path: '/palate',
             children: [
-              { path: 'profile', element: <RequireAuth><S><PalateProfilePage /></S></RequireAuth>, handle: CONTENT },
-              { path: 'wrapped', element: <RequireAuth><S><PalateWrappedPage /></S></RequireAuth>, handle: CONTENT },
+              { path: 'wrapped', element: <RequireAuth><S><PalateWrappedPage /></S></RequireAuth> },
             ],
-          },
-
-          // ── Profile sub-routes (full-screen) ──
-          {
-            path: '/settings',
-            element: <RequireAuth><S><SettingsPage /></S></RequireAuth>,
-            handle: CONTENT,
-          },
-          {
-            path: '/settings/cached-bottles',
-            element: <RequireAuth><S><CachedBottlesPage /></S></RequireAuth>,
-            handle: CONTENT,
-          },
-          {
-            path: '/subscription',
-            element: <RequireAuth><S><SubscriptionPage /></S></RequireAuth>,
-            handle: CONTENT,
-          },
-          {
-            path: '/subscription/success',
-            element: <RequireAuth><S><SubscriptionPage /></S></RequireAuth>,
-            handle: CONTENT,
-          },
-          {
-            path: '/subscription/cancel',
-            element: <RequireAuth><S><SubscriptionPage /></S></RequireAuth>,
-            handle: CONTENT,
-          },
-
-          // ── Discovery feed (full-screen) ──
-          {
-            path: '/discover',
-            element: <RequireAuth><S><DiscoveryPage /></S></RequireAuth>,
-            handle: WIDE,
           },
 
           // ── Fallback ──

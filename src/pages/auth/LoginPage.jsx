@@ -63,7 +63,7 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-full bg-cin-espresso px-gutter pt-5 pb-10 animate-fade-in">
-      <div className="px-gutter pt-2 pb-2"><Logo variant="mark" width={64} /></div>
+      <div className="px-gutter tablet:px-0 pt-2 pb-2"><Logo variant="mark" width={64} /></div>
       <ScreenHeader title={t('auth.signIn')} subtitle="Welcome back. Your table's waiting." />
       <div className="mt-6 space-y-3">
         <SocialSignIn onResult={handleSocial} />

@@ -88,7 +88,7 @@ export default function CellarPage() {
         </label>
       </div>
 
-      <div className="relative mt-4">
+      <div className="relative mt-4 tablet:max-w-md">
         <Search className="w-4 h-4 text-cin-muted absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
         <input
           type="search"
@@ -137,7 +137,7 @@ export default function CellarPage() {
             action={narrowed && <Button variant="outline" onClick={clear}>Show everything</Button>}
           />
         ) : (
-          <ul className="space-y-3" aria-label="Your bottles">
+          <ul className="cin-grid-list cin-grid-list-lg" aria-label="Your bottles">
             {shown.map((bottle) => (
               <li key={bottle.bottleId}>
                 <CellarCard bottle={bottle} onSave={save} onBuy={buy} />

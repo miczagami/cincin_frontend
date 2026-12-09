@@ -165,6 +165,6 @@ test('the bottom nav has the Cellar, and the old Buy address lands on it', async
   await page.goto('/buy');
   await expect(page).toHaveURL(/\/cellar$/);
   const nav = page.getByRole('navigation', { name: 'Main' });
-  await expect(nav.getByRole('button', { name: 'Cellar' })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link', { name: 'Cellar' })).toHaveAttribute('aria-current', 'page');
   await expect(nav.getByRole('button', { name: 'Buy' })).toHaveCount(0);
 });

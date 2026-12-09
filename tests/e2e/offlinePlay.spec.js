@@ -1000,7 +1000,7 @@ function offlineData(page) {
  * screen's code with no connection (the installed app's worker keeps it, tests/pwa).
  */
 async function settingsInApp(page) {
-  await page.getByRole('button', { name: 'Profile' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Profile' }).click();
   await page.getByText('Settings', { exact: true }).click();
   await expect(page.getByRole('button', { name: 'Log Out' })).toBeVisible();
 }

@@ -84,11 +84,11 @@ export default function ClubsListPage() {
       <div className="flex gap-2 mt-4 mb-6">
         {canCreateOrJoin ? (
           <>
-            <Button variant="primary" className="flex-1" onClick={() => navigate('/clubs/create')}>+ Create Club</Button>
-            <Button variant="outline" className="flex-1" onClick={() => setShowJoin(!showJoin)}>Join Club</Button>
+            <Button variant="primary" className="flex-1 tablet:flex-none tablet:!w-auto" onClick={() => navigate('/clubs/create')}>+ Create Club</Button>
+            <Button variant="outline" className="flex-1 tablet:flex-none tablet:!w-auto tablet:px-7" onClick={() => setShowJoin(!showJoin)}>Join Club</Button>
           </>
         ) : (
-          <Card className="w-full text-center py-4">
+          <Card className="w-full tablet:max-w-md text-center py-4">
             <p className="text-sm text-cin-muted">{freeClubLimitText(freeMaxCellarClubs)}</p>
             <button className="text-xs text-cin-gold mt-1" onClick={() => navigate('/subscription')}>Upgrade to Pro for unlimited →</button>
           </Card>
@@ -96,7 +96,7 @@ export default function ClubsListPage() {
       </div>
 
       {showJoin && (
-        <Card className="mb-6">
+        <Card className="mb-6 tablet:max-w-md">
           <p className="text-xs text-cin-muted mb-2">Enter invite code</p>
           <div className="flex gap-2">
             <Input value={joinCode} onChange={(e) => setJoinCode(cleanJoinCode(e.target.value))} placeholder="e.g. A7K3M2" className="flex-1 uppercase tracking-widest text-center font-bold" autoFocus />
@@ -107,16 +107,17 @@ export default function ClubsListPage() {
       )}
 
       {isLoading ? (
-        <div className="space-y-3">{[1, 2].map((i) => <div key={i} className="h-20 rounded-xl bg-cin-surface animate-pulse" />)}</div>
+        <div className="cin-grid-list">{[1, 2].map((i) => <div key={i} className="h-20 rounded-xl bg-cin-surface animate-pulse" />)}</div>
       ) : clubs.length === 0 ? (
         <EmptyState icon="🏆" title="No clubs yet" subtitle="Create a Cellar Club and invite your mates, or join one with an invite code." />
       ) : (
-        <div className="space-y-3">
+        <ul className="cin-grid-list" aria-label="Your clubs">
           {clubs.map((club) => {
             const daysLeft = getDaysRemaining(club.currentSeason?.endDate);
             return (
-              <button key={club.id} onClick={() => navigate(`/clubs/${club.id}`)} className="w-full text-left">
-                <Card className="border-l-[3px] border-l-cin-gold">
+              <li key={club.id}>
+              <button onClick={() => navigate(`/clubs/${club.id}`)} className="w-full h-full text-left">
+                <Card className="h-full border-l-[3px] border-l-cin-gold">
                   <div className="flex justify-between items-start">
                     <div className="flex-1 min-w-0">
                       <p className="text-base font-bold text-cin-cream truncate">{club.name}</p>
@@ -130,9 +131,10 @@ export default function ClubsListPage() {
                   </div>
                 </Card>
               </button>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
       {error && <p className="text-xs text-cin-red text-center mt-4">{error}</p>}
     </div>

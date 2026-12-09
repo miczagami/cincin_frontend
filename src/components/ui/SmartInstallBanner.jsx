@@ -23,7 +23,7 @@ export default function SmartInstallBanner() {
   return (
     <div
       className="fixed left-0 right-0 z-40 px-4 animate-slide-up"
-      // Above the bottom nav (BottomNav.jsx) and the home indicator
+      // Above the phone's tab bar (AppNav.jsx) and the home indicator
       style={{ bottom: 'calc(var(--cin-nav-h) + env(safe-area-inset-bottom, 0px) + 0.5rem)' }}
       role="complementary"
       aria-label="Install app banner"

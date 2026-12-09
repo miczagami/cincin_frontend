@@ -123,16 +123,25 @@ export default function HomePage() {
 
   return (
     <div className="animate-fade-in">
-      <div className="px-gutter pt-3 flex justify-between items-center">
-        <h1 ref={homeHeading} tabIndex={-1} className="m-0 focus:outline-none"><Logo variant="horizontal" height={30} /></h1>
-        <button onClick={() => navigate('/notifications')} aria-label="Notifications" className="relative w-11 h-11 rounded-full bg-cin-card border border-cin-border flex items-center justify-center">
+      {/* The logo, the bell, then the welcome below them. On a desktop the sidebar carries the
+          logo (the h1 stays for screen readers and focus), so the welcome takes its place */}
+      <div className="px-gutter pt-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
+        <h1 ref={homeHeading} tabIndex={-1} className="m-0 col-start-1 row-start-1 focus:outline-none desktop:sr-only"><Logo variant="horizontal" height={30} /></h1>
+        <button onClick={() => navigate('/notifications')} aria-label="Notifications" className="col-start-2 row-start-1 relative w-11 h-11 rounded-full bg-cin-card border border-cin-border flex items-center justify-center">
           <Bell className="w-4 h-4 text-cin-text" />
           <div className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-cin-red border-2 border-cin-espresso" />
         </button>
+        {user && (
+          <p className="col-span-2 row-start-2 mt-2 desktop:col-span-1 desktop:row-start-1 desktop:mt-0 text-sm desktop:text-headline desktop:font-display desktop:font-bold text-cin-muted font-body cin-wrap">
+            Welcome back, <span className="text-cin-cream font-semibold desktop:font-bold">{user.displayName || 'taster'}</span>
+          </p>
+        )}
       </div>
 
-      {user && <div className="px-gutter mt-2"><p className="text-sm text-cin-muted font-body">Welcome back, <span className="text-cin-cream font-semibold">{user.displayName || 'taster'}</span></p></div>}
-
+      {/* On a desktop, two columns: playing on the left (scan, join, your games), your club and
+          Discover on the right. One column below, in this order */}
+      <div className="desktop:grid desktop:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] desktop:items-start">
+      <div className="min-w-0">
       <div className="px-gutter mt-5">
         <Card interactive gradient="hero" className="text-center py-7 px-5 border-cin-gold/20" onClick={() => navigate('/scan')}>
           <div className="flex justify-center mb-3">
@@ -159,9 +168,6 @@ export default function HomePage() {
         <HomeAction to="/game/join" icon={KeyRound} title={t('home.joinWithCode')} subtitle={t('home.joinWithCodeSubtitle')} />
       </nav>
 
-      {/* On a desktop, two columns: your games on the left, your club and Discover on the right */}
-      <div className="desktop:grid desktop:grid-cols-2 desktop:items-start">
-      <div className="min-w-0">
       {/* An offline game left in progress (#74): game setup, where it is played, resumes it */}
       <OfflineGameInProgress
         hostId={user?.id}
@@ -176,7 +182,7 @@ export default function HomePage() {
             {/* Every game, a page at a time (#80) */}
             <Link to="/game/history" aria-label={t('home.seeAllGames')} className="min-h-[44px] -my-3 text-xs text-cin-gold font-body flex items-center gap-0.5">{t('home.seeAll')} <ChevronRight className="w-3 h-3" /></Link>
           </div>
-          <ul className="space-y-2">
+          <ul className="cin-grid-list">
             {recentGames.map((g) => (
               <li key={g.gameId}>
                 <GameHistoryCard game={g} />

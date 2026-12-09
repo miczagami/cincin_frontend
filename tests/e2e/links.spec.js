@@ -39,7 +39,7 @@ const heading = (page, name) => page.getByRole('heading', { name });
  * fails the test below until it is given its screen here.
  */
 const SCREENS = {
-  home: (page) => page.getByText('Scan a Bottle'),
+  home: (page) => page.getByRole('main').getByText('Scan a Bottle'),
   gameJoin: (page) => heading(page, 'Join Game'),
   clubJoin: (page) => page.getByPlaceholder('e.g. A7K3M2'),
   club: (page, club) => heading(page, club.name),

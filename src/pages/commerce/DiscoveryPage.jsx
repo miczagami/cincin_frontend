@@ -18,6 +18,7 @@ import { useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useCommerceStore from '../../context/commerceStore';
 import useSubscriptionStore from '../../context/subscriptionStore';
+import useScanStore from '../../context/scanStore';
 import { ScreenHeader, Button, Card, Pill, Spinner } from '../../components/ui';
 import { colors, alpha } from '../../theme/brand';
 import { sponsoredBonusText } from '../../utils/sponsoredBonus';
@@ -41,9 +42,11 @@ export default function DiscoveryPage() {
     if (item.type === 'sponsored') {
       trackSponsoredStart(item.id);
     }
+    // A bottle scanned or confirmed earlier this session must not stand in for the tasting's (#109)
+    useScanStore.getState().reset();
     // Navigate to scan confirm with the bottle pre-loaded
     // The scan confirm page handles starting a game from here
-    navigate('/scan/confirm', { state: { bottleId: item.bottleId, fromDiscovery: true } });
+    navigate('/scan/confirm', { state: { bottleId: item.bottle?.id, fromDiscovery: true } });
   };
 
   return (

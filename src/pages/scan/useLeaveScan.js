@@ -27,6 +27,15 @@ export function useScanNavigate() {
   );
 }
 
+/**
+ * Goes back to the screen before this one, or, with nothing before it in the app's history, to
+ * `fallback` in this one's place
+ */
+export function goBackOr(navigate, fallback) {
+  if (window.history.state?.idx > 0) navigate(-1);
+  else navigate(fallback, { replace: true });
+}
+
 /** Leaves the scan flow, forgetting the scan */
 export default function useLeaveScan() {
   const navigate = useNavigate();
@@ -34,7 +43,6 @@ export default function useLeaveScan() {
   const forCellar = useCellarScan();
   return useCallback(() => {
     reset();
-    if (window.history.state?.idx > 0) navigate(-1);
-    else navigate(forCellar ? '/cellar' : '/', { replace: true });
+    goBackOr(navigate, forCellar ? '/cellar' : '/');
   }, [navigate, reset, forCellar]);
 }

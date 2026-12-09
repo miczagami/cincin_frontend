@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink, X } from 'lucide-react';
 import { Button, Card, Pill, ScreenHeader, Spinner } from '../../components/ui';
@@ -18,10 +18,12 @@ import { Button, Card, Pill, ScreenHeader, Spinner } from '../../components/ui';
 import BottlePhoto from '../../components/ui/BottlePhoto';
 import useScanStore from '../../context/scanStore';
 import useToast from '../../hooks/useToast';
-import useLeaveScan, { useCellarScan, useScanNavigate } from './useLeaveScan';
+import useLeaveScan, { goBackOr, useCellarScan, useScanNavigate } from './useLeaveScan';
 
 export default function ScanConfirmPage() {
   const navigate = useNavigate();
+  // A bottle chosen elsewhere (a Discover tasting, #109) rather than scanned: loaded here by its id
+  const bottleId = useLocation().state?.bottleId;
   const scanNavigate = useScanNavigate();
   const leaveScan = useLeaveScan();
   // Started from the Cellar, to look the bottle up: adding it to the Cellar comes first, playing second
@@ -31,15 +33,37 @@ export default function ScanConfirmPage() {
   const [adding, setAdding] = useState(false);
   const toast = useToast();
 
-  // Opened with no bottle (a reload, an old link): to the camera. Only on opening: when the player
-  // leaves the scan, the bottle is forgotten as the screen closes, and that is not a reason to scan.
+  // Opened with no bottle: one chosen elsewhere is loaded by its id, and with none (a reload, an old
+  // link) the player goes to the camera. Only on opening: when the player leaves the scan, the bottle
+  // is forgotten as the screen closes, and that is not a reason to scan or to load it again.
   useEffect(() => {
     const { scanResult: scanned, confirmedBottle: confirmed } = useScanStore.getState();
-    if (!scanned && !confirmed) scanNavigate('/scan');
+    if (scanned || confirmed) return undefined;
+    if (!bottleId) {
+      scanNavigate('/scan');
+      return undefined;
+    }
+    let cancelled = false;
+    confirmBottle(bottleId).then((result) => {
+      if (cancelled || result.success) return;
+      toast.error("Couldn't open this bottle. Try another tasting.");
+      // Back to the Discover it was opened from, so Discover isn't in history twice; with nothing
+      // before this screen, Discover takes its place, so Back doesn't open the failed bottle again
+      goBackOr(navigate, '/discover');
+    });
+    return () => { cancelled = true; };
   }, []);
 
   const bottle = confirmedBottle || scanResult?.topCandidate || scanResult?.candidates?.[0];
-  if (!bottle) return null;
+  if (!bottle) {
+    if (!bottleId) return null;
+    return (
+      <div role="status" className="min-h-full bg-cin-espresso flex flex-col items-center justify-center gap-3 py-16">
+        <Spinner />
+        <p className="text-sm text-cin-muted font-body">Opening this bottle…</p>
+      </div>
+    );
+  }
 
   const pct = Math.round((bottle.confidence || bottle.score || 0.9) * 100);
   const color = pct >= 80 ? 'green' : pct >= 50 ? 'orange' : 'red';
@@ -48,6 +72,8 @@ export default function ScanConfirmPage() {
   const handleConfirm = async () => {
     if (bottle.id) {
       const confirmResult = await confirmBottle(bottle.id);
+      // Another bottle was chosen while this one was confirming: that one is the player's now
+      if (confirmResult?.superseded) return;
       if (confirmResult && !confirmResult.success) {
         toast.error('Could not confirm bottle. Please try scanning again.');
         return;
@@ -55,6 +81,7 @@ export default function ScanConfirmPage() {
 
       // Source notes — non-blocking, game setup can proceed without tasting notes sourced yet
       const notesResult = await sourceNotes(bottle.id);
+      if (notesResult?.superseded) return;
       if (notesResult && !notesResult.success) {
         toast.warning('Tasting notes are loading in the background.');
       }
@@ -119,7 +146,8 @@ export default function ScanConfirmPage() {
                   {[bottle.varietal, bottle.vintage].filter(Boolean).join(' · ')}
                 </p>
               </div>
-              <Pill color={color}>{pct}%</Pill>
+              {/* How sure the scan was: none for a bottle that wasn't scanned (#109) */}
+              {scanResult && <Pill color={color}>{pct}%</Pill>}
             </div>
             {tags.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">

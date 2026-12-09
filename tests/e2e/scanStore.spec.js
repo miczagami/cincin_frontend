@@ -12,6 +12,9 @@ const FIXTURES = new URL('../fixtures/', import.meta.url);
 const LABEL_BASE64 = fs.readFileSync(new URL('small-label-with-gps.jpg', FIXTURES)).toString('base64');
 const PENFOLDS = { id: 'penfolds', name: 'Penfolds Bin 389' };
 const CLOUDY = { id: 'cloudy', name: 'Cloudy Bay Sauvignon Blanc' };
+/** Answers a scan with `bottle` as its match */
+const scanFinds = (bottle, confidence = 0.9) => (route) =>
+  route.fulfill({ json: { scanId: 'scan-1', confidence, bottle, alternatives: [] } });
 
 /** Answers the confirm of each bottle when its `release` is called, or at once if it has none. */
 async function answerConfirms(page, held = {}) {
@@ -73,7 +76,7 @@ test('a confirm still answering when the store is reset leaves no bottle', async
 
 test('a label scanned after a bottle was opened from Discover is the bottle shown, not the one opened', async ({ page }) => {
   await answerConfirms(page);
-  await page.route('**/api/scan/label', (route) => route.fulfill({ json: { scanId: 'scan-1', confidence: 0.93, bottle: PENFOLDS, alternatives: [] } }));
+  await page.route('**/api/scan/label', scanFinds(PENFOLDS, 0.93));
   await inStore(page, 'confirmBottle', 'cloudy');
 
   const bottles = await inStore(page, 'scanLabel', LABEL_BASE64);
@@ -83,7 +86,7 @@ test('a label scanned after a bottle was opened from Discover is the bottle show
 
 test('a barcode scanned after a bottle was opened from Discover is the bottle shown, not the one opened', async ({ page }) => {
   await answerConfirms(page);
-  await page.route('**/api/scan/barcode', (route) => route.fulfill({ json: { scanId: 'scan-1', confidence: 1, bottle: PENFOLDS, alternatives: [] } }));
+  await page.route('**/api/scan/barcode', scanFinds(PENFOLDS, 1));
   await inStore(page, 'confirmBottle', 'cloudy');
 
   const bottles = await inStore(page, 'scanBarcode', '9300000000000');
@@ -100,8 +103,8 @@ for (const [how, method, arg] of [
   test(`a confirm still answering when ${how} doesn't replace the bottle scanned or picked`, async ({ page }) => {
     const penfolds = hold();
     await answerConfirms(page, { penfolds });
-    await page.route('**/api/scan/label', (route) => route.fulfill({ json: { scanId: 'scan-1', confidence: 0.93, bottle: CLOUDY, alternatives: [] } }));
-    await page.route('**/api/scan/barcode', (route) => route.fulfill({ json: { scanId: 'scan-1', confidence: 1, bottle: CLOUDY, alternatives: [] } }));
+    await page.route('**/api/scan/label', scanFinds(CLOUDY, 0.93));
+    await page.route('**/api/scan/barcode', scanFinds(CLOUDY, 1));
 
     const earlier = inStore(page, 'confirmBottle', 'penfolds');
     await page.waitForRequest('**/api/scan/confirm/penfolds');
@@ -166,19 +169,19 @@ test("an earlier bottle's tasting notes answering after another bottle was chose
 
 const LABEL_SCAN = { method: 'scanLabel', arg: LABEL_BASE64, path: '**/api/scan/label' };
 const BARCODE_SCAN = { method: 'scanBarcode', arg: '9300000000000', path: '**/api/scan/barcode' };
-const scanFinds = (bottle) => (route) => route.fulfill({ json: { scanId: 'scan-1', confidence: 0.9, bottle, alternatives: [] } });
+const RESET = { method: 'reset' };
 const scanFails = (route) => route.fulfill({ status: 500, json: { error: 'Something went wrong' } });
 
 /**
- * Starts `scan` with its answer held, calls the store's `then` (a method and its argument) while it
+ * Starts `scan` with its answer held, calls the store's `then` ({ method, arg }) while it
  * is still answering, then lets the scan `answer` and waits for it to land
  */
-async function scanThen(page, scan, [method, arg], answer) {
+async function scanThen(page, scan, then, answer) {
   const held = hold();
   await page.route(scan.path, async (route) => { await held.promise; await answer(route); });
   const earlier = inStore(page, scan.method, scan.arg);
   await page.waitForRequest(scan.path);
-  await inStore(page, method, arg);
+  await inStore(page, then.method, then.arg);
   held.release();
   await earlier;
 }
@@ -195,13 +198,13 @@ function scanState(page) {
 // A scan still answering when the player moves on, such as opening a bottle from Discover, is dropped
 for (const [what, scan] of [['label', LABEL_SCAN], ['barcode', BARCODE_SCAN]]) {
   test(`a ${what} scan answering after the store is reset leaves no bottle`, async ({ page }) => {
-    await scanThen(page, scan, ['reset'], scanFinds(PENFOLDS));
+    await scanThen(page, scan, RESET, scanFinds(PENFOLDS));
 
     expect(await inStore(page)).toEqual({ confirmed: null, scanned: null, sourcing: false });
   });
 
   test(`a ${what} scan failing after the store is reset leaves no scan error`, async ({ page }) => {
-    await scanThen(page, scan, ['reset'], scanFails);
+    await scanThen(page, scan, RESET, scanFails);
 
     expect(await scanState(page)).toEqual({ isScanning: false, scanError: null });
   });
@@ -209,8 +212,8 @@ for (const [what, scan] of [['label', LABEL_SCAN], ['barcode', BARCODE_SCAN]]) {
 
 // A scan the player moves on from by choosing a bottle another way leaves the camera ready to scan again
 for (const [how, choice] of [
-  ['a bottle is picked from search', ['pickBottle', CLOUDY]],
-  ['a bottle is asked for by its id', ['confirmBottle', 'cloudy']],
+  ['a bottle is picked from search', { method: 'pickBottle', arg: CLOUDY }],
+  ['a bottle is asked for by its id', { method: 'confirmBottle', arg: 'cloudy' }],
 ]) {
   test(`a label scan answering after ${how} leaves the scan screen ready`, async ({ page }) => {
     await answerConfirms(page);

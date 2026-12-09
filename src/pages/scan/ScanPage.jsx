@@ -1,7 +1,7 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { X, Zap, ZapOff } from 'lucide-react';
+import { ImageUp, X, Zap, ZapOff } from 'lucide-react';
 import { Spinner } from '../../components/ui';
 import useScanStore from '../../context/scanStore';
 
@@ -11,6 +11,7 @@ export default function ScanPage() {
   const { scanLabel, isScanning, scanError, clearScanError } = useScanStore();
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
+  const uploadRef = useRef(null);
   const [stream, setStream] = useState(null);
   const [mode, setMode] = useState('camera');
   const [flash, setFlash] = useState(false);
@@ -47,8 +48,19 @@ export default function ScanPage() {
     }, 'image/jpeg', 0.85);
   }, [scanLabel, navigate]);
 
+  // A photo of the label or bottle chosen from the device instead of taken now: scanned the same way
+  const handleUpload = useCallback(async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = ''; // so choosing the same photo again still scans it
+    if (!file) return;
+    const result = await scanLabel(file);
+    if (result.success) navigate('/scan/confirm');
+  }, [scanLabel, navigate]);
+  const chooseUpload = () => uploadRef.current?.click();
+
   return (
     <div className="h-full relative bg-black overflow-hidden">
+      <input ref={uploadRef} type="file" accept="image/*" onChange={handleUpload} className="hidden" data-testid="scan-upload" />
       <video ref={videoRef} autoPlay playsInline muted className="absolute inset-0 w-full h-full object-cover" />
       <canvas ref={canvasRef} className="hidden" />
 
@@ -56,7 +68,8 @@ export default function ScanPage() {
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-cin-espresso/90 px-8 text-center z-10">
           <span className="text-4xl mb-4">📷</span>
           <p className="text-sm text-cin-text font-body leading-relaxed">{cameraError}</p>
-          <button onClick={() => navigate('/scan/search')} className="cin-btn-outline mt-6 w-auto px-8">Use manual search instead</button>
+          <button onClick={chooseUpload} className="cin-btn-primary mt-6 w-auto px-8">{t('scan.uploadInstead')}</button>
+          <button onClick={() => navigate('/scan/search')} className="cin-btn-outline mt-3 w-auto px-8">Use manual search instead</button>
         </div>
       )}
 
@@ -69,7 +82,7 @@ export default function ScanPage() {
         <p className="absolute bottom-[-40px] inset-x-0 text-center text-sm text-cin-text font-body short:hidden">{t('scan.pointCamera')}</p>
       </div>
 
-      {scanError && !isScanning && !cameraError && (
+      {scanError && !isScanning && (
         <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center bg-cin-espresso/90 px-8 text-center z-20">
           <span className="text-4xl mb-4">🍷</span>
           <p className="text-base text-cin-cream font-display font-semibold">
@@ -105,6 +118,14 @@ export default function ScanPage() {
             {t(`scan.${m}`)}
           </button>
         ))}
+      </div>
+
+      <div className="absolute bottom-7 left-gutter short:bottom-auto short:left-auto short:top-[calc(50%+2.75rem)] short:right-gutter z-10">
+        <button onClick={chooseUpload} disabled={isScanning} aria-label={t('scan.upload')} title={t('scan.upload')}
+          className="w-14 h-14 rounded-full bg-white/10 hover:bg-white/15 flex flex-col items-center justify-center text-cin-cream disabled:opacity-40">
+          <ImageUp className="w-5 h-5" />
+          <span className="text-[10px] font-body mt-0.5">{t('scan.uploadShort')}</span>
+        </button>
       </div>
 
       <div className="absolute bottom-6 left-1/2 -translate-x-1/2 short:bottom-auto short:left-auto short:top-1/2 short:-translate-y-1/2 short:translate-x-0 short:right-gutter z-10">

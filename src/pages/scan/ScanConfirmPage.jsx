@@ -11,23 +11,29 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, X } from 'lucide-react';
 import { Button, Card, Pill, ScreenHeader, Spinner } from '../../components/ui';
 // The player's own photo when they scanned the label, so they can check it against the bottle
 // found; else the catalogue's picture of the bottle, if it has one
 import BottlePhoto from '../../components/ui/BottlePhoto';
 import useScanStore from '../../context/scanStore';
 import useToast from '../../hooks/useToast';
+import useLeaveScan, { useScanNavigate } from './useLeaveScan';
 
 export default function ScanConfirmPage() {
   const navigate = useNavigate();
+  const scanNavigate = useScanNavigate();
+  const leaveScan = useLeaveScan();
   const { t } = useTranslation();
   const { scanResult, confirmedBottle, confirmBottle, sourceNotes, isSourcing, reset } = useScanStore();
   const toast = useToast();
 
+  // Opened with no bottle (a reload, an old link): to the camera. Only on opening: when the player
+  // leaves the scan, the bottle is forgotten as the screen closes, and that is not a reason to scan.
   useEffect(() => {
-    if (!scanResult && !confirmedBottle) navigate('/scan');
-  }, [scanResult, confirmedBottle, navigate]);
+    const { scanResult: scanned, confirmedBottle: confirmed } = useScanStore.getState();
+    if (!scanned && !confirmed) scanNavigate('/scan');
+  }, []);
 
   const bottle = confirmedBottle || scanResult?.topCandidate || scanResult?.candidates?.[0];
   if (!bottle) return null;
@@ -61,7 +67,12 @@ export default function ScanConfirmPage() {
       <ScreenHeader
         title={t('scan.bottleIdentified')}
         back={t('scan.scanAgain')}
-        onBack={() => { reset(); navigate('/scan'); }}
+        onBack={() => { reset(); scanNavigate('/scan'); }}
+        action={(
+          <button onClick={leaveScan} className="cin-btn-ghost mb-2 text-sm flex items-center gap-1">
+            <X className="w-4 h-4" /> {t('scan.close')}
+          </button>
+        )}
       />
       <div className="mt-4">
         <Card className="p-0 overflow-hidden">
@@ -129,7 +140,7 @@ export default function ScanConfirmPage() {
           <Button onClick={handleConfirm} disabled={isSourcing}>
             {isSourcing ? t('scan.sourcingNotes') : t('scan.confirmAndSetup', 'Confirm & Setup Game')}
           </Button>
-          <Button variant="outline" onClick={() => { reset(); navigate('/scan/search'); }}>
+          <Button variant="outline" onClick={() => { reset(); scanNavigate('/scan/search'); }}>
             {t('scan.searchManually', 'Search Manually')}
           </Button>
         </div>

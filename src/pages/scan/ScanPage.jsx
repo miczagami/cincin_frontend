@@ -1,18 +1,20 @@
 import { useRef, useState, useCallback, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ImageUp, X, Zap, ZapOff } from 'lucide-react';
 import { Spinner } from '../../components/ui';
 import useScanStore from '../../context/scanStore';
+import useLeaveScan, { useScanNavigate } from './useLeaveScan';
 
 export default function ScanPage() {
-  const navigate = useNavigate();
+  const navigate = useScanNavigate();
+  const leaveScan = useLeaveScan();
   const { t } = useTranslation();
   const { scanLabel, isScanning, scanError, clearScanError } = useScanStore();
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const uploadRef = useRef(null);
   const [stream, setStream] = useState(null);
+  const streamRef = useRef(null); // the camera now, for stopping it when the screen closes
   const [mode, setMode] = useState('camera');
   const [flash, setFlash] = useState(false);
   const [cameraError, setCameraError] = useState(null);
@@ -22,13 +24,14 @@ export default function ScanPage() {
     const start = async () => {
       try {
         const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
-        if (active && videoRef.current) { videoRef.current.srcObject = s; setStream(s); }
+        if (active && videoRef.current) { videoRef.current.srcObject = s; streamRef.current = s; setStream(s); }
+        else s.getTracks().forEach(t => t.stop());
       } catch (err) {
         if (active) setCameraError(err.name === 'NotAllowedError' ? 'Camera access denied. Enable it in your device settings.' : 'Could not access camera.');
       }
     };
     if (mode === 'camera') start();
-    return () => { active = false; stream?.getTracks().forEach(t => t.stop()); };
+    return () => { active = false; streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null; };
   }, [mode]);
 
   const toggleFlash = useCallback(async () => {
@@ -107,7 +110,7 @@ export default function ScanPage() {
       )}
 
       <div className="absolute top-1 left-gutter right-gutter flex justify-between z-10">
-        <button onClick={() => { stream?.getTracks().forEach(t => t.stop()); navigate(-1); }} className="min-h-[44px] px-1 text-cin-cream text-sm font-body flex items-center gap-1"><X className="w-4 h-4" /> {t('scan.close')}</button>
+        <button onClick={leaveScan} className="min-h-[44px] px-1 text-cin-cream text-sm font-body flex items-center gap-1"><X className="w-4 h-4" /> {t('scan.close')}</button>
         <button onClick={toggleFlash} className="min-h-[44px] px-1 text-cin-muted text-xs font-body flex items-center gap-1">{flash ? <Zap className="w-3.5 h-3.5 text-cin-gold" /> : <ZapOff className="w-3.5 h-3.5" />} {t('scan.flash')}</button>
       </div>
 

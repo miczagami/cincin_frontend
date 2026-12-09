@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Search, Loader2, Globe } from 'lucide-react';
 import { ScreenHeader } from '../../components/ui';
 import useScanStore from '../../context/scanStore';
+import { useScanNavigate } from './useLeaveScan';
 
 export default function ScanSearchPage() {
-  const navigate = useNavigate();
+  const navigate = useScanNavigate();
   const { t } = useTranslation();
   const { search, searchResults, isSearching, searchQuery, lookup, isLookingUp, lookupError } = useScanStore();
   const [query, setQuery] = useState(searchQuery || '');

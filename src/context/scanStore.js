@@ -38,12 +38,41 @@ async function fileToBase64(file) {
   return dataUrl.slice(dataUrl.indexOf(',') + 1);
 }
 
-// Each bottle asked for, scanned or picked, or a reset, makes earlier confirms still answering
-// stale: their bottle must never replace the one the player chose since (#109)
-let confirmGeneration = 0;
-const supersedeConfirms = () => ++confirmGeneration;
-const isStale = (generation) => generation !== confirmGeneration;
+// Each bottle asked for, scanned or picked, or a reset, makes earlier scans and confirms still
+// answering stale: what they find must never replace the bottle the player chose since (#109)
+let choiceGeneration = 0;
+const supersedeAnswers = () => ++choiceGeneration;
+const isStale = (generation) => generation !== choiceGeneration;
 const supersededResult = () => ({ success: false, superseded: true });
+
+// A label or barcode scan starts afresh: no bottle, photo or error from before it
+function startScan(set) {
+  dropLabelPhoto();
+  const generation = supersedeAnswers();
+  set({ isScanning: true, scanError: null, scanResult: null, confirmedBottle: null, isSourcing: false });
+  return generation;
+}
+
+// Shows what a scan's `request` found, unless the player moved on while it was answering.
+// `onFound` adds to a found bottle's result before it is shown.
+async function answerScan(set, generation, request, onFound = () => {}) {
+  try {
+    const data = toScanResult(await request());
+    // The player moved on while this scan was answering: what it found is no longer theirs
+    if (isStale(generation)) return supersededResult();
+    if (!data.topCandidate) {
+      set({ isScanning: false, scanError: 'No matching bottle found' });
+      return { success: false, error: 'No matching bottle found' };
+    }
+    onFound(data);
+    set({ scanResult: data, isScanning: false });
+    return { success: true, data };
+  } catch (err) {
+    if (isStale(generation)) return supersededResult();
+    set({ isScanning: false, scanError: messageOf(err) });
+    return { success: false, error: messageOf(err) };
+  }
+}
 
 const useScanStore = create((set, get) => ({
   scanResult: null,
@@ -59,56 +88,28 @@ const useScanStore = create((set, get) => ({
   taxonomyTree: null,
 
   scanLabel: async (imageFile) => {
-    dropLabelPhoto();
-    const generation = supersedeConfirms();
-    set({ isScanning: true, scanError: null, scanResult: null, confirmedBottle: null, isSourcing: false });
+    const generation = startScan(set);
+    let image;
     try {
-      let image;
-      try {
-        image = await prepareScanImage(imageFile);
-      } catch {
-        // Not an image this browser can open (e.g. a HEIC photo on some browsers)
-        const error = "We couldn't open that photo. Try a JPEG or PNG, or take one with the camera.";
-        set({ isScanning: false, scanError: error });
-        return { success: false, error };
-      }
+      image = await prepareScanImage(imageFile);
+    } catch {
+      // Not an image this browser can open (e.g. a HEIC photo on some browsers)
+      const error = "We couldn't open that photo. Try a JPEG or PNG, or take one with the camera.";
+      set({ isScanning: false, scanError: error });
+      return { success: false, error };
+    }
+    return answerScan(set, generation, async () => {
       const imageBase64 = await fileToBase64(image);
-      const data = toScanResult(await scanApi.label({ imageBase64, mimeType: image.type }));
-      // The player moved on while this scan was answering: what it found is no longer theirs
-      if (isStale(generation)) return supersededResult();
-      if (!data.topCandidate) {
-        set({ isScanning: false, scanError: 'No matching bottle found' });
-        return { success: false, error: 'No matching bottle found' };
-      }
+      return scanApi.label({ imageBase64, mimeType: image.type });
+    }, (data) => {
       // The photo sent is the one Claude read: show the player that one
       data.labelPhoto = keepLabelPhoto(image);
-      set({ scanResult: data, isScanning: false });
-      return { success: true, data };
-    } catch (err) {
-      if (isStale(generation)) return supersededResult();
-      set({ isScanning: false, scanError: messageOf(err) });
-      return { success: false, error: messageOf(err) };
-    }
+    });
   },
 
   scanBarcode: async (barcodeData) => {
-    dropLabelPhoto();
-    const generation = supersedeConfirms();
-    set({ isScanning: true, scanError: null, scanResult: null, confirmedBottle: null, isSourcing: false });
-    try {
-      const data = toScanResult(await scanApi.barcode({ barcode: barcodeData }));
-      if (isStale(generation)) return supersededResult();
-      if (!data.topCandidate) {
-        set({ isScanning: false, scanError: 'No matching bottle found' });
-        return { success: false, error: 'No matching bottle found' };
-      }
-      set({ scanResult: data, isScanning: false });
-      return { success: true, data };
-    } catch (err) {
-      if (isStale(generation)) return supersededResult();
-      set({ isScanning: false, scanError: messageOf(err) });
-      return { success: false, error: messageOf(err) };
-    }
+    const generation = startScan(set);
+    return answerScan(set, generation, () => scanApi.barcode({ barcode: barcodeData }));
   },
 
   search: async (query) => {
@@ -122,7 +123,7 @@ const useScanStore = create((set, get) => ({
 
   // A bottle picked from the search's results, shown as a scan of it would be
   pickBottle: (bottle) => {
-    supersedeConfirms();
+    supersedeAnswers();
     set({ scanResult: { topCandidate: bottle, candidates: [bottle] }, confirmedBottle: null, isSourcing: false });
   },
 
@@ -146,7 +147,7 @@ const useScanStore = create((set, get) => ({
   },
 
   confirmBottle: async (bottleId) => {
-    const generation = supersedeConfirms();
+    const generation = supersedeAnswers();
     set({ isSourcing: true });
     try {
       const data = await scanApi.confirm(bottleId);
@@ -162,7 +163,7 @@ const useScanStore = create((set, get) => ({
 
   sourceNotes: async (bottleId) => {
     // Sourced for the bottle being confirmed: stale, like its confirm, once another is chosen
-    const generation = confirmGeneration;
+    const generation = choiceGeneration;
     set({ isSourcing: true });
     try {
       const data = await scanApi.sourceNotes(bottleId);
@@ -193,7 +194,7 @@ const useScanStore = create((set, get) => ({
   },
 
   reset: () => {
-    supersedeConfirms();
+    supersedeAnswers();
     dropLabelPhoto();
     set({
     scanResult: null, confirmedBottle: null, searchResults: [], searchQuery: '',

@@ -120,6 +120,13 @@ test("a Discover bottle reopened with nothing before it that can't be loaded goe
 
   await expect(page.getByText(/couldn.t open this bottle/i)).toBeVisible();
   await expect(page).toHaveURL(/\/discover$/);
+
+  // Discover took the failed screen's place: Back doesn't open the failed bottle again
+  let tries = 0;
+  page.on('request', (request) => { if (request.url().includes('/api/scan/confirm/')) tries += 1; });
+  await page.goBack();
+  await page.waitForTimeout(1000);
+  expect(tries).toBe(0);
 });
 
 test("while a Discover bottle loads, the confirm screen says so rather than showing nothing", async ({ browser }) => {

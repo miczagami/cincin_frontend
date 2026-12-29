@@ -60,3 +60,12 @@ export function startAnalytics(router, win = window) {
 export function track(name, params = {}, win = window) {
   if (isLive(win)) gtag(win, 'event', name, params);
 }
+
+/**
+ * The random number Google Analytics knows this browser by, from its _ga cookie (GA1.1.<id>), or
+ * undefined when it isn't running here. Sent with a Pro checkout, so the API can count the payments
+ * Stripe takes later (cincin_backend analyticsService).
+ */
+export function analyticsClientId(cookies = document.cookie) {
+  return cookies.match(/(?:^|;\s*)_ga=GA\d+\.\d+\.(\d+\.\d+)(?:;|$)/)?.[1];
+}

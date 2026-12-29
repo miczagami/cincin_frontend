@@ -16,6 +16,7 @@
 import { create } from 'zustand';
 import { subscription } from '../services/api';
 import { rememberCheckout } from '../services/checkoutTracking';
+import { analyticsClientId } from '../services/analytics';
 
 /**
  * Settle an action the server refused: keep its reason as the store's error and hand it to the
@@ -66,7 +67,7 @@ const useSubscriptionStore = create((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       // The API sets where Stripe returns the player (the app's /subscription screens)
-      const data = await subscription.createCheckout({ plan });
+      const data = await subscription.createCheckout({ plan, gaClientId: analyticsClientId() });
 
       // Redirect to Stripe Checkout (or mock URL in dev)
       if (data.url) {

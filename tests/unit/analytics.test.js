@@ -1,7 +1,7 @@
 // Unit tests: npm run test:unit
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startAnalytics, track, GTM_SCRIPT } from '../../src/services/analytics.js';
+import { startAnalytics, track, analyticsClientId, GTM_SCRIPT } from '../../src/services/analytics.js';
 
 /** A window on `hostname` that keeps the scripts added to it. */
 function fakeWindow(hostname = 'app.playcincin.com') {
@@ -68,4 +68,10 @@ test('no event is recorded off the live site', () => {
   const win = fakeWindow('localhost');
   track('sign_up', { method: 'email' }, win);
   assert.equal(win.dataLayer, undefined);
+});
+
+test("the browser's client ID is read from Google's cookie, when there is one", () => {
+  assert.equal(analyticsClientId('a=1; _ga_1CKXF0V9GF=GS2.1.s1767$o1; _ga=GA1.1.123456789.1767000000; b=2'), '123456789.1767000000');
+  assert.equal(analyticsClientId('_ga=GA1.2.1.2'), '1.2');
+  for (const cookies of ['', '_ga_1CKXF0V9GF=GS2.1.s1767', '_ga=nonsense']) assert.equal(analyticsClientId(cookies), undefined);
 });

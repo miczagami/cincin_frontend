@@ -1,7 +1,7 @@
 // Unit tests: npm run test:unit
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startAnalytics, GTM_SCRIPT } from '../../src/services/analytics.js';
+import { startAnalytics, track, GTM_SCRIPT } from '../../src/services/analytics.js';
 
 /** A window on `hostname` that keeps the scripts added to it. */
 function fakeWindow(hostname = 'app.playcincin.com') {
@@ -53,4 +53,19 @@ test('a URL with a token or Stripe session is never seen: the container loads on
     router.go('?tab=clubs');
     assert.equal(win.scripts.length, 1, search);
   }
+});
+
+test('an event recorded while the container waits is queued after its start command', () => {
+  const win = fakeWindow();
+  startAnalytics(fakeRouter('?session_id=cs_live_1'), win);
+  track('sign_up', { method: 'email' }, win);
+  assert.equal(win.dataLayer[0][0], 'js');
+  assert.equal(Object.prototype.toString.call(win.dataLayer[1]), '[object Arguments]');
+  assert.deepEqual([...win.dataLayer[1]], ['event', 'sign_up', { method: 'email' }]);
+});
+
+test('no event is recorded off the live site', () => {
+  const win = fakeWindow('localhost');
+  track('sign_up', { method: 'email' }, win);
+  assert.equal(win.dataLayer, undefined);
 });

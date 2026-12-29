@@ -17,6 +17,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import useSubscriptionStore from '../../context/subscriptionStore';
 import useAuthStore from '../../context/authStore';
 import useToast from '../../hooks/useToast';
+import { trackCheckoutReturn } from '../../services/checkoutTracking';
 import { ScreenHeader, Button, Card, Pill, Spinner } from '../../components/ui';
 
 const PRO_FEATURES = [
@@ -58,15 +59,18 @@ export default function SubscriptionPage() {
 
   // Checkout returns the player to /subscription/success or /subscription/cancel. Say how it went
   // once, though React runs this twice in development.
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const checkoutReturn = CHECKOUT_RETURNS[pathname];
   const toldCheckoutReturn = useRef(false);
   useEffect(() => {
     if (!checkoutReturn || toldCheckoutReturn.current) return;
     toldCheckoutReturn.current = true;
+    trackCheckoutReturn(checkoutReturn === 'success');
     if (checkoutReturn === 'success') toast.success('Subscription activated! Welcome to Pro.');
     else toast.info('Checkout cancelled — you can upgrade any time.');
-  }, [checkoutReturn]);
+    // Analytics doesn't load while the URL has Stripe's session ID, which nothing here needs
+    if (search) navigate(pathname, { replace: true });
+  }, [checkoutReturn, pathname, search, navigate]);
 
   const handleCheckout = async () => {
     // Email verification gate

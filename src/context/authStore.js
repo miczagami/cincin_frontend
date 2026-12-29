@@ -7,6 +7,7 @@ import { maintenanceMessageOf } from '../utils/appSettings';
 import useAppConfigStore from './appConfigStore';
 import useConsentStore from './consentStore';
 import { consentErrorOf } from '../utils/consents';
+import { track } from '../services/analytics';
 
 /**
  * A player is signing in on this tab. A tab left open signed out may have outlived the last
@@ -99,7 +100,9 @@ const useAuthStore = create((set, get) => {
     register: async ({ displayName, email, password, consents }) => {
       set({ isSubmitting: true });
       try {
-        return await signedIn(await authApi.register({ displayName, email, password, consents }));
+        const result = await signedIn(await authApi.register({ displayName, email, password, consents }));
+        track('sign_up', { method: 'email' });
+        return result;
       } catch (err) {
         set({ isSubmitting: false });
         return failure(err);
@@ -141,7 +144,10 @@ const useAuthStore = create((set, get) => {
     completeSocialSignUp: async ({ signupToken, consents }) => {
       set({ isSubmitting: true });
       try {
-        return await signedIn(await authApi.completeSocialSignUp({ signupToken, consents }));
+        const method = get().pendingSignUp?.provider?.toLowerCase(); // signing in forgets it
+        const result = await signedIn(await authApi.completeSocialSignUp({ signupToken, consents }));
+        track('sign_up', { method });
+        return result;
       } catch (err) {
         set({ isSubmitting: false });
         return failure(err);

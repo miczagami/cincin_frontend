@@ -19,7 +19,8 @@ import { defaultGameSetup } from '../utils/gameLimits';
 import { appSettings } from './appConfigStore';
 import { isNoConnection } from '../utils/offlinePlay';
 import { toStatus } from '../utils/gameStatus';
-import { SOLO_MODE } from '../utils/soloGame';
+import { SOLO_MODE, gameTypeOf } from '../utils/soloGame';
+import { track } from '../services/analytics';
 import { TREE_DRINKS } from '../utils/wheelTree';
 import { VISIBILITY, visibilityFor } from '../utils/openGames';
 
@@ -132,6 +133,7 @@ const useGameStore = create((set, get) => ({
   waitingForResults: false,
   disconnectedPlayers: [],
   gamePaused: false,
+  countedGameId: null, // the finished game analytics has counted
   endFailedGameId: null, // the game the server couldn't end itself: its host has to (game:end-failed)
 
   // ── Taxonomy ──
@@ -328,8 +330,23 @@ const useGameStore = create((set, get) => ({
   },
 
   loadResults: async (gameId = get().gameId) => {
-    try { return { success: true, data: toResults(await gamesApi.results(gameId)) }; }
+    try {
+      const results = toResults(await gamesApi.results(gameId));
+      get()._countGame(gameId, results);
+      return { success: true, data: results };
+    }
     catch (err) { return { success: false, error: errorMessage(err) }; }
+  },
+
+  // Counts a game once, as its results first show after it was played here (not when they are opened
+  // from history), and on its host's device only, or a game of four would count as four. One that
+  // expired or was abandoned shows as ENDED too, but wasn't played to its end
+  _countGame: (gameId, { game, leaderboard }) => {
+    const s = get();
+    if (s.gameId !== gameId || s.status !== 'ENDED' || !s.isHost || s.countedGameId === gameId) return;
+    if (game?.status !== 'COMPLETED') return;
+    set({ countedGameId: gameId });
+    track('game_played', { game_type: gameTypeOf(game.multiplayerType, leaderboard.length) });
   },
 
   // ── Taxonomy ──

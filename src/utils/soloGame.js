@@ -16,6 +16,10 @@ export function isSoloGame(multiplayerType, playerCount) {
   return multiplayerType === 'PASS_THE_PHONE' && playerCount === 1;
 }
 
+/** The game's type for analytics: solo, pass_the_phone, multi_device or remote. */
+export const gameTypeOf = (multiplayerType, playerCount) => (
+  isSoloGame(multiplayerType, playerCount) ? SOLO : multiplayerType).toLowerCase();
+
 /**
  * Whether a game of the player's history (GET /games/history) is solo: it lists the game's mode,
  * not its type, but only a pass-the-phone game can start with one player.

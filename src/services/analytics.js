@@ -1,6 +1,8 @@
 /**
- * Loads Google Tag Manager on the live app. What it measures is set in the GTM container, not here;
- * playcincin.com (cincin_www) loads the same container.
+ * Loads Google Tag Manager on the live app. Page views and clicks are set up in the GTM container, not
+ * here; playcincin.com (cincin_www) loads the same container. The app sends its own events with track():
+ * sign_up (authStore), game_played (gameStore, useOfflineSync), start_trial and purchase
+ * (checkoutTracking). A new event belongs in the privacy policy too (cincin_www public/privacy).
  *
  * Only on the live site: development, tests and Sevalla previews would otherwise count as visits.
  */
@@ -13,13 +15,16 @@ const LIVE_HOST = 'app.playcincin.com';
 const PRIVATE_PARAMS = ['token', 'session_id'];
 const isPrivate = ({ search }) => PRIVATE_PARAMS.some((name) => new URLSearchParams(search).has(name));
 
-/** Google's snippet, as script: its commands queue in dataLayer until gtm.js has loaded. */
-function loadTagManager(win) {
+const isLive = (win) => win.location.hostname === LIVE_HOST;
+
+/** Google's gtag(command, ...): queues in dataLayer until gtm.js has loaded. */
+function gtag(win, ...command) {
   win.dataLayer = win.dataLayer || [];
   // Tag Manager reads only an `arguments` object as a command, not an array
-  function gtag() { win.dataLayer.push(arguments); }
-  gtag('js', new Date());
+  (function push() { win.dataLayer.push(arguments); })(...command);
+}
 
+function loadTagManager(win) {
   const script = win.document.createElement('script');
   script.async = true;
   script.src = GTM_SCRIPT;
@@ -33,7 +38,8 @@ function loadTagManager(win) {
  * @param {Window} [win] - for tests
  */
 export function startAnalytics(router, win = window) {
-  if (win.location.hostname !== LIVE_HOST) return;
+  if (!isLive(win)) return;
+  gtag(win, 'js', new Date());
   if (!isPrivate(router.state.location)) {
     loadTagManager(win);
     return;
@@ -43,4 +49,14 @@ export function startAnalytics(router, win = window) {
     stop();
     loadTagManager(win);
   });
+}
+
+/**
+ * Records an event in Google Analytics. Send nothing that identifies a player: no name, email or ID.
+ * @param {string} name - Google's own name for the event where it has one (sign_up, purchase)
+ * @param {object} [params]
+ * @param {Window} [win] - for tests
+ */
+export function track(name, params = {}, win = window) {
+  if (isLive(win)) gtag(win, 'event', name, params);
 }

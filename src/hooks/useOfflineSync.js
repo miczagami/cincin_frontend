@@ -21,7 +21,9 @@ import {
   onOfflineGameSaved,
 } from '../utils/offlineGame';
 import { syncOfflineGames, gamesToSync, syncStatusAfter } from '../utils/offlineSync';
+import { gameTypeOf } from '../utils/soloGame';
 import { offlineSync } from '../services/api';
+import { track } from '../services/analytics';
 import useAuthStore from '../context/authStore';
 
 /** Syncs the games played offline on this device that `hostId`, the signed-in player, hosted. */
@@ -71,7 +73,11 @@ export default function useOfflineSync({ hostId } = {}) {
     try {
       counts = await syncOfflineGames(toSync, {
         // Include localId so the backend can deduplicate on its end too
-        send: (game) => offlineSync.sync({ ...game, localId: game.localId }),
+        send: async (game) => {
+          await offlineSync.sync({ ...game, localId: game.localId });
+          // Counted now rather than as it ended, when there was no connection to tell analytics over
+          track('game_played', { game_type: gameTypeOf('PASS_THE_PHONE', 1 + (game.guestPlayerNames?.length ?? 0)) });
+        },
         markSynced: markGameSynced,
         markRefused: markGameRefused,
         // Who is signed in as each game is sent: a sync under way when the host signs out stops

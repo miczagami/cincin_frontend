@@ -15,6 +15,7 @@
 
 import { create } from 'zustand';
 import { subscription } from '../services/api';
+import { rememberCheckout } from '../services/checkoutTracking';
 
 /**
  * Settle an action the server refused: keep its reason as the store's error and hand it to the
@@ -69,6 +70,7 @@ const useSubscriptionStore = create((set, get) => ({
 
       // Redirect to Stripe Checkout (or mock URL in dev)
       if (data.url) {
+        rememberCheckout({ plan, trialApplied: data.trialApplied });
         window.location.href = data.url;
       }
 

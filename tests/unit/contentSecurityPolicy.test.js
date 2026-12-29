@@ -3,6 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { contentSecurityPolicy, policyForBuild } from '../../build/contentSecurityPolicy.js';
+import { GTM_SCRIPT } from '../../src/services/analytics.js';
+
+const GOOGLE_TAGS = 'https://*.googletagmanager.com';
 
 /** The policy's sources for `directive`, as a list. */
 function sources(policy, directive) {
@@ -19,7 +22,7 @@ test("the app may call its API and open its socket on the API's own origin", () 
 });
 
 test("a build that calls the app's own /api (no VITE_API_URL) allows only the app's own origin to connect", () => {
-  assert.deepEqual(sources(contentSecurityPolicy({}), 'connect-src')?.filter((source) => !source.includes('googleapis')), ["'self'"]);
+  assert.deepEqual(sources(contentSecurityPolicy({}), 'connect-src')?.filter((source) => !source.includes('google')), ["'self'"]);
 });
 
 test('a socket on its own host is allowed there, over ws:// when the API is plain http', () => {
@@ -104,16 +107,16 @@ test('a VITE_SENTRY_DSN that is not a URL stops the build with an error that nam
     (error) => error.message.includes('VITE_SENTRY_DSN'));
 });
 
-test('a build without Apple or Google sign-in allows neither, and keeps scripts and frames to the app itself', () => {
+test('a build without Apple or Google sign-in allows neither, and keeps scripts to the app and Google Tag Manager', () => {
   const policy = contentSecurityPolicy(PRODUCTION);
-  assert.equal(sources(policy, 'script-src'), undefined);
+  assert.deepEqual(sources(policy, 'script-src'), ["'self'", GOOGLE_TAGS]);
   assert.equal(sources(policy, 'frame-src'), undefined);
   assert.ok(!policy.includes('accounts.google.com') && !policy.includes('apple'), policy);
 });
 
 test("a build with Google sign-in allows Google's script, its button's frame and stylesheet, and its calls", () => {
   const policy = policyForBuild({ VITE_GOOGLE_CLIENT_ID: '123-abc.apps.googleusercontent.com' }, '<html></html>');
-  assert.deepEqual(sources(policy, 'script-src'), ["'self'", 'https://accounts.google.com/gsi/client']);
+  assert.deepEqual(sources(policy, 'script-src'), ["'self'", GOOGLE_TAGS, 'https://accounts.google.com/gsi/client']);
   assert.deepEqual(sources(policy, 'frame-src'), ['https://accounts.google.com/gsi/']);
   assert.ok(sources(policy, 'style-src')?.includes('https://accounts.google.com/gsi/style'), `style-src: ${sources(policy, 'style-src')}`);
   assert.ok(sources(policy, 'connect-src')?.includes('https://accounts.google.com/gsi/'), `connect-src: ${sources(policy, 'connect-src')}`);
@@ -122,9 +125,18 @@ test("a build with Google sign-in allows Google's script, its button's frame and
 
 test("a build with Apple sign-in allows Apple's script, and nothing of Google's", () => {
   const policy = policyForBuild({ VITE_APPLE_SERVICES_ID: 'com.playcincin.web' }, '<html></html>');
-  assert.deepEqual(sources(policy, 'script-src'), ["'self'", 'https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/']);
+  assert.deepEqual(sources(policy, 'script-src'), ["'self'", GOOGLE_TAGS, 'https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/']);
   assert.equal(sources(policy, 'frame-src'), undefined);
   assert.ok(!policy.includes('accounts.google.com'), policy);
+});
+
+test('analytics may load its container and send what it measures', () => {
+  const policy = contentSecurityPolicy(PRODUCTION);
+  assert.ok(new URL(GTM_SCRIPT).hostname.endsWith('.googletagmanager.com'));
+  assert.ok(sources(policy, 'script-src').includes(GOOGLE_TAGS));
+  for (const source of [GOOGLE_TAGS, 'https://*.google-analytics.com', 'https://*.analytics.google.com']) {
+    assert.ok(sources(policy, 'connect-src').includes(source), source);
+  }
 });
 
 test("the policy allows the exact scripts the app loads for sign-in", () => {

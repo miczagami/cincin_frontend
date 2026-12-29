@@ -23,6 +23,7 @@ import AppShell from './components/layout/AppShell';
 import ViewportFrame, { PassToAppBoundary } from './components/layout/ViewportFrame';
 import { RequireAuth, RedirectIfAuth } from './components/layout/AuthGuard';
 import RouteErrorBoundary from './components/layout/RouteErrorBoundary';
+import { startAnalytics } from './services/analytics';
 
 // ── Lazy-loaded page groups ──
 
@@ -209,6 +210,8 @@ const router = createBrowserRouter([
     ],
   },
 ]);
+
+startAnalytics(router);
 
 export default function AppRouter() {
   return <RouterProvider router={router} />;

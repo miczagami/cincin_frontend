@@ -45,9 +45,12 @@ export function contentSecurityPolicy({ apiUrl, wsUrl, sentryDsn, googleClientId
     const { host, protocol } = parseUrl('VITE_SENTRY_DSN', sentryDsn);
     connect.push(`${protocol}//${host}`);
   }
+  // Google Tag Manager and Analytics (src/services/analytics.js), as Google's CSP guide lists them
+  const googleTags = 'https://*.googletagmanager.com';
+  connect.push(googleTags, 'https://*.google-analytics.com', 'https://*.analytics.google.com');
   // Sign in with Google and Apple (src/services/socialSignIn.js): each provider's script, and for
   // Google the button it draws in a frame, its stylesheet and its calls
-  const scripts = ["'self'"];
+  const scripts = ["'self'", googleTags];
   const styles = ["'self'", 'https://fonts.googleapis.com'];
   const frames = [];
   if (googleClientId) {
@@ -61,8 +64,8 @@ export function contentSecurityPolicy({ apiUrl, wsUrl, sentryDsn, googleClientId
   const styleHashes = inlineStyles.map((css) => `'sha256-${createHash('sha256').update(css).digest('base64')}'`);
   return [
     "default-src 'self'",
-    // Without sign-in, scripts and frames fall back to default-src
-    ...(scripts.length > 1 ? [`script-src ${scripts.join(' ')}`] : []),
+    `script-src ${scripts.join(' ')}`,
+    // Without Google sign-in, frames fall back to default-src
     ...(frames.length ? [`frame-src ${frames.join(' ')}`] : []),
     `connect-src ${[...new Set(connect)].join(' ')}`,
     // Google Fonts: the stylesheet in index.html, and the font files it loads
